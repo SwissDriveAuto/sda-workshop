@@ -93,6 +93,12 @@ test('three.js is in one file, which only the page of an object loads, later', a
   assert.ok([...gallery.values()].join('').length < 5000);
 });
 
+test('three.js is the one of the engine', async () => {
+  const [own, engine] = await Promise.all(['package.json', 'upstream/package.json'].map(async (file) => JSON.parse(await readFile(path.join(root, file), 'utf8'))));
+  assert.equal(own.dependencies.three, engine.dependencies.three);
+  assert.equal(own.devDependencies['@types/three'], engine.devDependencies['@types/three']);
+});
+
 test('the check of a zip runs in a worker, and the licences of the code of others are there', async () => {
   assert.ok(files.some((name) => /check-worker.*\.js$/.test(name)));
   const licences = await readFile(path.join(out, 'licences.txt'), 'utf8');

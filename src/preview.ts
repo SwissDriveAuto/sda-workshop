@@ -49,7 +49,9 @@ export async function startPreview(box: HTMLElement, state: (name: 'ready' | 'fa
   let frame = 0;
   function draw(): void {
     frame = 0;
-    aim(camera, shown.getCenter(new Vector3()), distanceAround(shown) * nearer, view);
+    // the closer one looks, the more the object itself is in the middle
+    const middle = alone.getCenter(new Vector3()).lerp(shown.getCenter(new Vector3()), Math.min(1, nearer));
+    aim(camera, middle, distanceAround(shown) * nearer, view);
     renderer.render(scene, camera);
   }
   const change = (): void => {

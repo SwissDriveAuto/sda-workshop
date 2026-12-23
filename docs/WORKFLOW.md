@@ -1,0 +1,47 @@
+# From an idea to the map
+
+## Three ways to contribute
+
+| Way | For whom | How |
+|---|---|---|
+| **Chat AI** | You have ChatGPT, Claude or similar, and nothing installed | Copy a prompt from the site. The AI makes a zip. Send it |
+| **Own model** | You use Blender or similar | Follow the object standard and send the GLB |
+| **Public tools** | You have Your Map, Your Rules installed | Make the object, run the check, send it |
+
+All ways end in the same place, with the same check.
+
+## States
+
+| State | Who sees it | How it gets there |
+|---|---|---|
+| Draft | The author, and people with the preview link | Upload |
+| In review | Everybody who is signed in, marked "not reviewed" | The automatic check passed, and the author asked for a review |
+| Approved | Everybody, and it is in the next object release | Two reviewers said yes, or one maintainer |
+| Needs changes | As before, with the comments | A reviewer asked for a change |
+| Hidden | The author and maintainers | Three reports, or a maintainer |
+
+In the first stage there are no accounts. A GitHub issue or pull request takes the place of "In review", and a maintainer approves.
+
+## Roles
+
+- **Contributor:** everybody with a confirmed e-mail address. Uploads, comments, suggests a new version of any object.
+- **Reviewer:** named by a maintainer after about five approved objects. Approves objects of others, never their own.
+- **Maintainer:** can overrule, hide, block an account and name reviewers.
+
+## Checks
+
+1. **By machine, in seconds:** format, size, triangles, textures, licence. A problem comes with the way to fix it, written so that you can paste it into a chat AI.
+2. **By an agent:** pictures from four sides, size and place compared with open data, a look for brands and copies of known models. It writes a report. It advises and does not vote.
+3. **By people:** does it look right, and does it belong there?
+
+## Rules for objects
+
+- Only real things that everybody can see from a public place. Invented objects stay in your own map.
+- No private houses, no people, no number plates.
+- Your own work, or work with an open licence. Nothing traced from Google Street View or Google 3D Tiles.
+- "Improve this object" makes a new version. All authors stay in the credits.
+
+## After the approval
+
+- The object is in the next object release, with its author. Each game decides for itself what it takes over.
+- For a real object you get an invitation, never a duty: add it to OpenStreetMap if it is missing there, and share the model in the [3D Model Repository](https://3dmr.eu). You do this with your own account. The workshop never uploads for you.

@@ -1,0 +1,3 @@
+# ymyr-workshop
+
+@AGENTS.md

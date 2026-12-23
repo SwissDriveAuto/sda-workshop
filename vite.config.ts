@@ -4,6 +4,8 @@ import { GUIDE, LICENCES } from './src/addresses.ts';
 import { renderGuide } from './src/guide.ts';
 import { t } from './src/i18n.ts';
 import { PAGES, PAGE_SLOT, TITLE_SLOT } from './src/page.ts';
+import { folderBytes, OBJECTS_FOLDER, sizeNote } from './tools/objects/check.ts';
+import { objectFiles } from './tools/objects/index.ts';
 
 /** The pages are written at build time: the start page needs no script in the browser. */
 const pages: Plugin = {
@@ -29,6 +31,16 @@ const guide: Plugin = {
   },
 };
 
+/** The objects and their index. A folder that fails the check stops the build. */
+const objects: Plugin = {
+  name: 'ymyr-objects',
+  async generateBundle() {
+    for (const [fileName, source] of await objectFiles(OBJECTS_FOLDER)) this.emitFile({ type: 'asset', fileName, source });
+    const note = sizeNote(await folderBytes(OBJECTS_FOLDER));
+    if (note) this.warn(note);
+  },
+};
+
 /** The code of others in the check: their licence asks for its text. (`build.license` of Vite does not look into workers.) */
 const licences: Plugin = {
   name: 'ymyr-licences',
@@ -39,7 +51,7 @@ const licences: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [pages, guide, licences],
+  plugins: [pages, guide, licences, objects],
   build: {
     target: 'es2022',
     // the security policy allows own files only, no data: addresses

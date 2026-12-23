@@ -1,0 +1,38 @@
+{
+  "format": "yourmap-object",
+  "version": 1,
+  "id": "park-bench",
+  "kind": "bench",
+  "name": "Park bench",
+  "author": "Your Map, Your Rules",
+  "licence": "CC0-1.0",
+  "sources": [],
+  "real": false,
+  "collision": [
+    {
+      "shape": "box",
+      "at": [
+        0,
+        0
+      ],
+      "width": 1.8,
+      "length": 0.5,
+      "height": 0.46
+    },
+    {
+      "shape": "box",
+      "at": [
+        0,
+        -0.28
+      ],
+      "width": 1.8,
+      "length": 0.15,
+      "height": 0.85
+    }
+  ],
+  "size": {
+    "width": 1.8,
+    "length": 0.637,
+    "height": 0.849
+  }
+}

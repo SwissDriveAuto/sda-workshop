@@ -5,3 +5,5 @@ dist/
 !.env.example
 .vercel/
 .worktrees/
+# written by the build into dist/, never by hand
+objects/index.json

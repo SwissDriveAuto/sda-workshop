@@ -2,7 +2,7 @@
 
 The workshop of [Your Map, Your Rules](https://github.com/firepol-ai/your-map-your-rules): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
-**State: planning.** The site has a start page and the page "Make an object", and it is not online yet. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
+**State: planning.** The site has a start page and the page "Make an object", and it is not online yet. Objects are in the folder `objects/` and come in by pull request. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it will do
 
@@ -44,6 +44,43 @@ The tests build the example of the guide with `python3`. Without Python they ski
 
 The guide is written in `guide/`: `object-guide.md` is the text and `make.py` the example in it. The build fills the places in `{{ }}` with the numbers, kinds and licences of the engine's standard (`src/guide.ts`). Never write such a number by hand.
 
+## Objects
+
+Each object is a folder `objects/<id>/`. The name of the folder is the `id` in its `object.json`, so no two objects have the same id.
+
+| File | Contents |
+|---|---|
+| `object.json` | The fields of the [object standard](https://github.com/firepol-ai/your-map-your-rules/blob/main/docs/make-an-object.md) |
+| `model.glb` | The model |
+| `LICENSE.txt` | Only when the licence asks for its text |
+| `source/` | What made the model. Never run |
+
+Nothing else is in `objects/`. Links are not allowed.
+
+```sh
+npm run objects -- check               # all folders
+npm run objects -- check park-bench    # one folder; exit code 1 on problems
+```
+
+`--json` prints the result as JSON and `--result <file>` writes it. The standard is checked by the engine alone (`tools/objects/check.ts` calls it); this repository only adds that everything in `objects/` is a folder with the name of its id.
+
+`npm run build` checks all folders, stops at a problem, and writes `dist/objects/index.json` with `model.glb`, `object.json` and `LICENSE.txt` of each object. The index is never written by hand and never committed. It has `format` `ymyr-object-index`, `version` 1 and the objects sorted by id: `id`, `kind`, `name`, `size`, `author`, `licence`, `sources`, `real`, `place` (when there is one), `files` (bytes of each) and `sha256` (of `model.glb`). `npm run dev` does not serve these files.
+
+`objects/park-bench/` is the example of the guide, as its script makes it; a test keeps them equal. When the script or the standard changes, run the script of the built `object-guide.md` and unpack its zip into `objects/`.
+
+The models are in Git for now. **When `objects/` passes 500 MB, they move to object storage.** The check and the build say so from 400 MB on.
+
+## The check of a pull request
+
+| Workflow | When and with what | What it does |
+|---|---|---|
+| `objects.yml` | On the pull request, also from a fork. No secret, can only read | Takes the code of the base branch and only `objects/` of the pull request, checks the new and changed folders, fails on a problem and keeps the result as a file |
+| `objects-comment.yml` | After it, with the code of `main` only. Can write comments | Reads the result file as data of a stranger and writes one comment on the pull request, with how to correct each problem. It updates this comment later |
+
+The comment workflow works only when it is on `main`. A pull request can change `.github/` and so change what its own check says. The comment then warns: look at those changes before you merge. A green check never replaces the look of a person.
+
+**The owner has nothing to set.** The workflows name their own rights and use no secret. GitHub may ask you to approve the first run of a new contributor.
+
 ## The engine package
 
 The object standard and its check come from [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules), a git submodule in `upstream/` at a fixed commit, installed as the package `your-map-your-rules` (`file:upstream`).
@@ -63,7 +100,7 @@ The repository is ready for Vercel. Nothing is deployed and no account is connec
 4. After the first deployment, open the page and look at the response headers: the security policy must be there. Check a zip on the page "Make an object", and open `/object-guide.md`.
 5. Check the terms of the plan: a free plan may forbid commercial use. The site has no ads and sells nothing.
 
-To stop a pull request with a failed check from being merged, add a rule for `main` on GitHub that requires the status check `check`.
+To stop a pull request with a failed check from being merged, add a rule for `main` on GitHub that requires the status check `check` (its build also checks all objects).
 
 ## Licences
 

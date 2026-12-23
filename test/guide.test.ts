@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -28,6 +28,16 @@ test('the example of the guide makes a zip that passes the check', { skip }, () 
   assert.deepEqual(notes, []);
   assert.equal(object?.id, 'park-bench');
   assert.deepEqual([...(files?.keys() ?? [])].sort(), ['model.glb', 'object.json', 'source/make.py']);
+});
+
+// The first object of the workshop is the example, as the script makes it. After a change of the script or of the
+// standard, make it again: run the script of the guide and unpack its zip into objects/.
+test('objects/park-bench is what the example of the guide makes', { skip }, () => {
+  const { files } = checkZip(readFileSync(path.join(folder, 'park-bench.zip')));
+  const stored = path.join(import.meta.dirname, '..', 'objects', 'park-bench');
+  const names = readdirSync(stored, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  assert.equal(names.length, files?.size);
+  for (const [name, bytes] of files ?? []) assert.ok(readFileSync(path.join(stored, name)).equals(bytes), name);
 });
 
 test('the guide has every kind with its limits, every licence and every field of the standard', () => {

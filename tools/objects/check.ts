@@ -45,7 +45,7 @@ export async function checkEntry(folder: string, name: string): Promise<Entry> {
   } catch (err) {
     return fail(name, (err as Error).message.replace(`${target}: `, ''), 'Put only the files of this one object into its folder, as real files.');
   }
-  // the engine only notes a folder with another name than the id; here the id is unique by the folder
+  // the engine only notes a folder with another name than the id (once the fields are right); here it is a problem
   const problems = [...report.problems, ...report.notes.filter((note) => note.rule === 'id')].map(({ where, problem, fix }) => ({ where, problem, fix }));
   return problems.length ? { problems } : { problems, report };
 }

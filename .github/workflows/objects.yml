@@ -1,0 +1,46 @@
+# Checks the objects that a pull request adds or changes. The pull request can come from a fork: this job has no secret
+# and can only read. objects-comment.yml writes the comment. Never use pull_request_target here.
+name: objects
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: objects-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # the code of the check is that of the base branch, not of the pull request
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          submodules: true
+      # of the pull request (as merged), only objects/ is used, and only as data
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          persist-credentials: false
+          sparse-checkout: objects
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: check the changed objects
+        if: hashFiles('tools/objects/main.ts') != ''
+        run: |
+          npm ci
+          node tools/objects/main.ts check --root pr/objects --base objects --result result.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('result.json') != ''
+        with:
+          name: object-check-result
+          path: result.json
+          retention-days: 5

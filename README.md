@@ -2,7 +2,7 @@
 
 The workshop of [Your Map, Your Rules](https://github.com/firepol-ai/your-map-your-rules): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
-**State: planning.** The site has a start page, a gallery with a page for each object, and the page "Make an object". It is not online yet. Objects are in the folder `objects/` and come in by pull request. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
+**State: planning.** The site has a start page, a gallery with a page for each object, and the page "Make an object". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it will do
 
@@ -85,6 +85,24 @@ npm run objects -- check park-bench    # one folder; exit code 1 on problems
 `objects/park-bench/` is the example of the guide, as its script makes it; a test keeps them equal. When the script or the standard changes, run the script of the built `object-guide.md` and unpack its zip into `objects/`.
 
 The models are in Git for now. **When `objects/` passes 500 MB, they move to object storage.** The check and the build say so from 400 MB on.
+
+## Objects from an issue
+
+People who do not use Git send a zip with the form "New object" or "Better version of an object" (`.github/ISSUE_TEMPLATE/`). A maintainer takes it over. It needs `git` and `gh`, signed in.
+
+```sh
+npm run objects -- from-issue 12          # get, check and prepare; nothing is sent
+npm run objects -- from-issue 12 --open   # also push the branch and open the pull request
+```
+
+- It reads the open issue, downloads the zip (only a file attached on GitHub), checks it with the engine and compares the form with `object.json`. It never corrects a difference: it warns.
+- It makes the branch `object/<id>-<number>` with one commit on the newest `origin/main`. Your checkout stays as it is: no file is written into it.
+- Without `--open` it shows what is inside, the warnings and the pull request text. `--open` sends exactly that commit. When the issue, the zip or the object on `main` changed since, it stops and leaves the branch: look, delete the branch yourself and run again.
+- When the object does not pass, it prints an answer to paste into the issue.
+- Hidden files and names that git or a coding agent obeys (`.gitattributes`, `CLAUDE.md` and so on) are refused, also in `source/`.
+- To look at the object: `git worktree add .worktrees/<id> object/<id>-<number>`, then in that folder `git submodule update --init`, `npm ci` and `npm run dev`.
+
+A better version replaces the whole folder: a file that the new zip does not have is removed there (the history keeps it), and the command says which.
 
 ## The check of a pull request
 

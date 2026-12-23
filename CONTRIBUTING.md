@@ -2,9 +2,39 @@
 
 Thank you for helping. Rules for people and coding agents are in [AGENTS.md](AGENTS.md). The most important one: **no personal information is ever committed**.
 
+The [code of conduct](CODE_OF_CONDUCT.md) applies to everybody.
+
 ## Send an object
 
-The site has no upload yet. Send an object with a pull request:
+The site has no upload yet, and it is not online yet. Objects come in on GitHub, in one of two ways: [with an issue](#send-an-object-without-git) (no Git needed) or [with a pull request](#send-an-object-with-a-pull-request).
+
+## Send an object without Git
+
+This part is for you if you never used GitHub.
+
+**Words to know.** An *issue* is a page where you tell the project something or send it something. Everybody can read it and answer. A *pull request* is a proposal to change the files of the project. For your object, a maintainer makes it from your issue.
+
+**Your account.** You need a free account: [sign up at GitHub](https://github.com/signup). Your account name is public: it shows on your issue and everything you write there. It does not need to be your real name. The name for the credits can be another one, and it is public too.
+
+**1. Make the object.** You get a zip file.
+
+- The page "Make an object" writes the prompt for your AI and checks the zip. While the site is not online, it runs only on your own computer (`npm run dev`, see the [README](README.md#run-it)).
+- Without the page, give your AI the [standard for objects](https://github.com/firepol-ai/your-map-your-rules/blob/main/docs/make-an-object.md) and ask for a zip with `object.json` and `model.glb` in one folder. (The [guide for AIs](guide/object-guide.md) is complete only on the site: the build fills in its numbers.)
+
+**2. Send it.** Open the form [New object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=new-object.yml), or [Better version of an object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=better-object.yml). Drag your zip file into the field "Zip of the object", fill in the other fields and press "Create". GitHub takes at most 25 MB.
+
+**3. What happens then.**
+
+- A maintainer runs the check on your zip. This does not happen by itself, so it can take some days.
+- When something must be corrected, the maintainer writes it in your issue. You can copy that text into your AI.
+- **To send a corrected zip:** edit the first text of your issue (the "…" menu, "Edit"). Remove the old zip link and drag the new zip there. A zip in a comment is not read. Keep the headings of the form.
+- When it is right, the maintainer makes a pull request with your object and looks at it. The maintainer decides (see [the workflow](docs/WORKFLOW.md)). When it is merged, your issue closes and the object is in the gallery, with your name for the credits.
+
+**An AI agent can help.** A coding agent on your computer (for example Claude Code or Codex) can make the object, check it and show it to you. The page "Make an object" has a prompt for it (the texts are also in [src/i18n/en.ts](src/i18n/en.ts), the keys that start with `prompt`). You attach the zip and press "Create" yourself. An agent must ask you before it sends anything.
+
+## Send an object with a pull request
+
+For people who know Git, or who want to learn it.
 
 1. Make it, for example on the page "Make an object" (`npm run dev`), and unpack its zip.
 2. Fork this repository and put the folder into `objects/`, so that you have `objects/<id>/object.json` and `objects/<id>/model.glb`. The name of the folder is the `id`. You can also do this on the website of GitHub ("Add file", "Upload files").
@@ -32,7 +62,8 @@ You can:
 
 - The work is your own, or its open licence allows this use, and you name the source.
 - Nothing comes from Google Street View, Google Photorealistic 3D Tiles or another source that forbids it, also not as a drawing made from it.
-- It shows no private house, no person and no number plate.
+- It shows no private house, no person, no face, no number plate and no brand that one can read.
+- You know that your account name and what you send are public.
 
 ## Pull requests
 

@@ -250,6 +250,17 @@ test('words of a stranger reach no command, no path and no live Markdown', async
   assert.doesNotMatch(w.git(w.root, 'log', '-1', '--format=%B', BRANCH), /everyone|closes|@/);
 });
 
+test('very long texts still fit into a pull request', async () => {
+  const w = await world();
+  const source = { use: 'measure', title: 't'.repeat(200), url: `https://example.test/${'u'.repeat(470)}` };
+  w.state.zip = zipOfObject('old-bench', { sources: Array.from({ length: 60 }, () => source) });
+  w.state.issue.body = issueText({ id: 'old-bench', better: `${'b'.repeat(600)}\n`.repeat(60), sources: `${'s'.repeat(600)}\n`.repeat(60) });
+  assert.equal(await w.go(true), 0);
+  const body = w.state.calls.find((c) => c.args[1] === 'create')!.input!;
+  assert.ok(body.length < 65_536, String(body.length));
+  assert.equal(body.split('\n').filter((line) => line.startsWith('```')).length % 2, 0);
+});
+
 test('only one attachment of GitHub is taken as the zip', () => {
   assert.equal(zipLink(`[a.zip](${LINK})\n${LINK}`), LINK);
   assert.throws(() => zipLink(''), /no zip/);

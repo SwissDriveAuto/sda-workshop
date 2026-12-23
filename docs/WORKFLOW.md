@@ -20,7 +20,7 @@ All ways end in the same place, with the same check.
 | Needs changes | As before, with the comments | A reviewer asked for a change |
 | Hidden | The author and maintainers | Three reports, or a maintainer |
 
-In the first stage there are no accounts. A GitHub issue or pull request takes the place of "In review", and a maintainer approves. An object comes in as a pull request with its folder (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+In the first stage there are no accounts. A GitHub issue or pull request takes the place of "In review", and a maintainer approves. An object comes in as a pull request with its folder, or with an issue form and its zip, which a maintainer turns into a pull request (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ## Roles
 

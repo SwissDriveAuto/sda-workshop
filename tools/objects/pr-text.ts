@@ -23,6 +23,12 @@ export interface Facts {
 }
 
 const MAX_LINES = 40;
+/** A pull request holds 65536 characters, and there are at most four blocks. */
+const MAX_BLOCK = 14_000;
+const block = (all: readonly string[]): string => {
+  const text = all.join('\n');
+  return codeBlock(text.length > MAX_BLOCK ? [text.slice(0, MAX_BLOCK), '(cut: see the files of this pull request)'] : all);
+};
 const lines = (text: string): string[] => {
   const all = text ? text.split(/\r\n|\r|\n/) : ['(nothing)'];
   return [...all.slice(0, MAX_LINES).map((line) => `  ${oneLine(line)}`), ...(all.length > MAX_LINES ? ['  (cut: see the issue)'] : [])];
@@ -71,12 +77,12 @@ export const prTitle = ({ object, old }: Facts): string => `feat(objects): ${old
 export function prBody(facts: Facts): string {
   const { issue, account, form, warnings, old } = facts;
   const blocks = [`Closes #${issue}`, `${old ? 'A better version of an object' : 'A new object'}, sent with issue #${issue}. Thank you for the work! The files are exactly those of the zip in the issue, after the check of the engine.`];
-  if (warnings.length) blocks.push('## Warnings: look at these before you merge', codeBlock(warnings));
-  blocks.push('## What is inside', codeBlock(contents(facts)));
-  if (old) blocks.push('## Changes', codeBlock(changes(facts)));
+  if (warnings.length) blocks.push('## Warnings: look at these before you merge', block(warnings));
+  blocks.push('## What is inside', block(contents(facts)));
+  if (old) blocks.push('## Changes', block(changes(facts)));
   blocks.push(
     '## From the issue',
-    codeBlock([`account: ${oneLine(account)}`, 'own work or sources, as written:', ...lines(form.fields.sources), ...(old ? ['what is better:', ...lines(form.fields.better)] : [])]),
+    block([`account: ${oneLine(account)}`, 'own work or sources, as written:', ...lines(form.fields.sources), ...(old ? ['what is better:', ...lines(form.fields.better)] : [])]),
     LOOK_YOURSELF,
   );
   return blocks.join('\n\n');

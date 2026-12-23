@@ -9,11 +9,12 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "test": "node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.ts\" \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "objects": "node tools/objects/main.ts"
   },
   "dependencies": {
     "your-map-your-rules": "file:upstream"

@@ -1,16 +1,21 @@
-/** objects — runs the engine's check on the folders in objects/. See the README, "Objects". */
+/** objects — checks the folders in objects/, and takes an object from an issue. See the README, "Objects". */
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { changedEntries, checkEntries, entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './check.ts';
+import { fromIssue } from './from-issue.ts';
 import { oneLine, passed, type CheckResult } from './result.ts';
 
 const USAGE = `Usage: npm run objects -- check [ids…]
+       npm run objects -- from-issue <number> [--open]
 
-Without ids, all folders in objects/ are checked. Exit code 1 when there is a problem.
+check: without ids, all folders in objects/ are checked. Exit code 1 when there is a problem.
   --root <folder>    Check this folder instead of objects/.
   --base <folder>    Check only what is new or different compared with this folder.
   --result <file>    Also write the result as JSON into this file.
-  --json             Print the result as JSON instead of text.`;
+  --json             Print the result as JSON instead of text.
+
+from-issue: makes the branch of the object in an issue. Nothing is sent.
+  --open             Also push the branch and open the pull request.`;
 
 export function resultLines({ objects, more }: CheckResult): string[] {
   const lines = objects.flatMap(({ folder, problems, more }) => [
@@ -27,9 +32,10 @@ export async function run(argv: string[], log: (line: string) => void = console.
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, open: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     });
     const [command, ...ids] = positionals;
+    if (!values.help && command === 'from-issue' && ids.length === 1) return await fromIssue(ids[0]!, values.open === true, log);
     if (values.help || command !== 'check') {
       log(USAGE);
       return values.help ? 0 : 1;

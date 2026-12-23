@@ -1,0 +1,66 @@
+name: New object
+description: Send a 3D object for the map. You need no knowledge of Git.
+title: "New object: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue and your account name are public. First read [how to send an object](https://github.com/firepol-ai/ymyr-workshop/blob/main/CONTRIBUTING.md#send-an-object-without-git).
+        Please keep the headings of this form, also when you edit the issue later.
+  - type: upload
+    id: zip
+    attributes:
+      label: Zip of the object
+      description: Drag the zip file into this field, or click to choose it. One zip, with one object. GitHub takes at most 25 MB.
+    validations:
+      required: true
+      accept: ".zip"
+  - type: input
+    id: credit
+    attributes:
+      label: Name for the credits
+      description: The same name as the author in object.json. It is public. It can be an invented name.
+    validations:
+      required: true
+  - type: dropdown
+    id: licence
+    attributes:
+      label: Licence
+      description: The same licence as in object.json. Others may use and change the object.
+      options:
+        - CC0 1.0
+        - CC BY 4.0
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Own work or sources
+      description: Write "my own work", or name each work of others that you used, with its author, address and licence.
+    validations:
+      required: true
+  - type: dropdown
+    id: real
+    attributes:
+      label: Real thing at a public place
+      description: Does this thing really stand somewhere that everybody can see? The workshop takes real things only.
+      options:
+        - Yes, it really stands at a public place
+        - No, it is invented
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: What you confirm
+      options:
+        - label: It is my own work, or open work that I named above.
+          required: true
+        - label: It shows no private house.
+          required: true
+        - label: It shows no face, no number plate and no brand that one can read.
+          required: true
+        - label: Nothing comes from Google Street View or other Google imagery.
+          required: true
+        - label: I know that my account name and this issue are public.
+          required: true

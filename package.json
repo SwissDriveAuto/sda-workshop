@@ -15,6 +15,9 @@
     "build": "vite build",
     "preview": "vite preview"
   },
+  "dependencies": {
+    "your-map-your-rules": "file:upstream"
+  },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "typescript": "^7.0.2",

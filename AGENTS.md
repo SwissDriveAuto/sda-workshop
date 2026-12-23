@@ -16,7 +16,25 @@ A change that every host can use goes into the engine first. Then take the new e
 
 ## State
 
-There is no code yet, only texts. `npm run check` and `npm run build` come with the site skeleton ([#4](https://github.com/firepol-ai/ymyr-workshop/issues/4)). Update this section, the commands and the table of folders in the change that adds them.
+The site is one start page, built with TypeScript and Vite without a framework. It is not online yet. There is a check now, and GitHub runs it with the build on every pull request and on `main`. The engine package is not used yet (see the README).
+
+| Command | What it does |
+|---|---|
+| `npm ci` | Installs the packages (Node 24.2 or newer) |
+| `npm run dev` | Starts the site for work on it |
+| `npm run check` | Types and tests. There is no lint step |
+| `npm run build` | Writes the site to `dist/` |
+| `npm run preview` | Shows the built site. It does not send the headers of `vercel.json` |
+
+| Path | Contents |
+|---|---|
+| `index.html` | The frame of the start page. The build fills in title and body |
+| `src/` | `page.ts` (the body of the page), `i18n.ts` with `i18n/en.ts` (all texts), `style.css`, and the tests next to the code |
+| `test/` | Tests of the built page and of the security headers |
+| `public/` | Files that are copied as they are (icon) |
+| `docs/` | How objects are reviewed |
+| `vercel.json` | Build settings and security headers of the hosting |
+| `.github/workflows/` | The check on GitHub. Pin every action to a full commit |
 
 ## Rules
 
@@ -30,7 +48,7 @@ There is no code yet, only texts. `npm run check` and `npm run build` come with 
 
 ## Texts
 
-Simple English, short sentences. Keep texts of the site in one catalog, so that they can be translated later.
+Simple English, short sentences. All texts of the site are in `src/i18n/en.ts`, so that they can be translated later: add a key there and use it with `t()`. The site loads own files only: no inline script or style, no address of another server, no tracking, no cookies.
 
 ## Work
 
@@ -40,6 +58,6 @@ Simple English, short sentences. Keep texts of the site in one catalog, so that 
 - One task per pull request, into `main`, merged with a merge commit. The pull request says `Closes #<n>`.
 - Conventional Commits, all-lowercase subject: `type(scope): short subject`. Never push to `main` without the owner's yes.
 - A coding agent ends its commit messages with its `Co-Authored-By:` line.
-- When the check and the build exist, they must pass before work is done.
+- `npm run check` and `npm run build` must pass before work is done.
 - Before every commit, read `git diff --cached` and look for personal information and secrets.
 - Parallel work goes in a git worktree under `.worktrees/`. Do not use `git stash`, `reset`, `checkout --`, `restore` or `clean` while another agent may work in the same checkout.

@@ -4,8 +4,9 @@ Thank you for helping. Rules for people and coding agents are in [AGENTS.md](AGE
 
 ## What you can do now
 
-The site is only a start page, so you cannot send objects here yet. You can:
+The site cannot take objects yet. You can:
 
+- make an object with your AI and check it, on the page "Make an object" (`npm run dev`), and say in an issue what was difficult;
 - pick a task from the [board](https://github.com/users/firepol-ai/projects/3) (view "Ready to start") and write a comment on it that you work on it;
 - read [how objects will be reviewed](docs/WORKFLOW.md) and say in an issue what you would change;
 - help with the engine and the maps in [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules).

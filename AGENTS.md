@@ -16,10 +16,11 @@ A change that every host can use goes into the engine first. Then take the new e
 
 ## State
 
-The site is one start page, built with TypeScript and Vite without a framework. It is not online yet. There is a check now, and GitHub runs it with the build on every pull request and on `main`. The engine package is not used yet (see the README).
+The site has a start page and the page "Make an object" (prompts for an AI, and the check of a zip), built with TypeScript and Vite without a framework. It is not online yet, and nobody can send an object. GitHub runs the check with the build on every pull request and on `main`. The engine is the git submodule `upstream/` (see the README, "The engine package").
 
 | Command | What it does |
 |---|---|
+| `git submodule update --init` | Gets the engine, also in a new worktree |
 | `npm ci` | Installs the packages (Node 24.2 or newer) |
 | `npm run dev` | Starts the site for work on it |
 | `npm run check` | Types and tests. There is no lint step |
@@ -28,10 +29,12 @@ The site is one start page, built with TypeScript and Vite without a framework. 
 
 | Path | Contents |
 |---|---|
-| `index.html` | The frame of the start page. The build fills in title and body |
-| `src/` | `page.ts` (the body of the page), `i18n.ts` with `i18n/en.ts` (all texts), `style.css`, and the tests next to the code |
-| `test/` | Tests of the built page and of the security headers |
-| `public/` | Files that are copied as they are (icon) |
+| `index.html`, `make-an-object.html` | The frames of the pages. The build fills in title and body |
+| `src/` | `page.ts` and `make-page.ts` (the bodies of the pages), `make.ts` (the script of "Make an object"), `prompt.ts` (the texts to copy), `check.ts` with `check-worker.ts` (the check beside the page), `guide.ts` (writes the guide), `i18n.ts` with `i18n/en.ts` (all texts), `style.css`, and the tests next to the code |
+| `guide/` | The guide for AIs and its example script, with open places that the build fills from the standard |
+| `upstream/` | The engine at a fixed commit. Never change it here |
+| `test/` | Tests of the built pages, the guide and the security headers |
+| `public/` | Files that are copied as they are (icon, `llms.txt`) |
 | `docs/` | How objects are reviewed |
 | `vercel.json` | Build settings and security headers of the hosting |
 | `.github/workflows/` | The check on GitHub. Pin every action to a full commit |
@@ -48,7 +51,7 @@ The site is one start page, built with TypeScript and Vite without a framework. 
 
 ## Texts
 
-Simple English, short sentences. All texts of the site are in `src/i18n/en.ts`, so that they can be translated later: add a key there and use it with `t()`. The site loads own files only: no inline script or style, no address of another server, no tracking, no cookies.
+Simple English, short sentences. All texts of the site, with the prompts, are in `src/i18n/en.ts`, so that they can be translated later: add a key there and use it with `t()`. Only the guide for AIs (`guide/`) and `llms.txt` are files of their own. The site loads own files only: no inline script or style, no address of another server, no tracking, no cookies.
 
 ## Work
 

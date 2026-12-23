@@ -110,6 +110,8 @@ export default defineConfig({
     target: 'es2022',
     // the security policy allows own files only, no data: addresses
     assetsInlineLimit: 0,
+    // three.js, in a file that loads only on the page of an object
+    chunkSizeWarningLimit: 700,
     rolldownOptions: { input: [...Object.keys(PAGES).map((path) => path.slice(1)), ...Object.values(FRAMES)] },
   },
 });

@@ -7,6 +7,11 @@ import { build } from 'vite';
 import { en } from '../src/i18n/en.ts';
 import { PAGES } from '../src/page.ts';
 
+/** Every page, as its file in the built site. */
+const GALLERY_PAGE = '/objects/index.html';
+const OBJECT_PAGE = '/objects/park-bench/index.html';
+const ADDRESSES = [...Object.keys(PAGES), GALLERY_PAGE, OBJECT_PAGE];
+
 const root = path.join(import.meta.dirname, '..');
 let out = '';
 const pages = new Map<string, string>();
@@ -15,13 +20,27 @@ let files: string[] = [];
 before(async () => {
   out = await mkdtemp(path.join(tmpdir(), 'ymyr-build-'));
   await build({ root, logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
-  for (const address of Object.keys(PAGES)) pages.set(address, await readFile(path.join(out, address), 'utf8'));
+  for (const address of ADDRESSES) pages.set(address, await readFile(path.join(out, address), 'utf8'));
   files = await readdir(out, { recursive: true });
 });
 
 after(async () => {
   await rm(out, { recursive: true, force: true });
 });
+
+/** The scripts that a page loads by itself, with all that they import at once, by the name of the file. */
+async function scriptsOf(address: string): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  const open = [...(pages.get(address) ?? '').matchAll(/\s(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map((match) => match[1] ?? '');
+  while (open.length) {
+    const file = open.pop()!;
+    if (found.has(file)) continue;
+    const content = await readFile(path.join(out, file), 'utf8');
+    found.set(file, content);
+    for (const match of content.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) open.push(`assets/${match[1]}`);
+  }
+  return found;
+}
 
 /** An address of an own file: from the root of the site, or a part of the page. */
 const own = (address: string): boolean => /^(\/(?!\/)|#)/.test(address);
@@ -30,6 +49,11 @@ test('the built pages have their texts', () => {
   for (const [address, { title }] of Object.entries(PAGES)) assert.ok(pages.get(address)?.includes(`<title>${en[title]}</title>`), address);
   assert.ok(pages.get('/index.html')?.includes(en.intro));
   assert.ok(pages.get('/make-an-object.html')?.includes(en.wishIntro));
+  assert.ok(pages.get(GALLERY_PAGE)?.includes(`<title>${en.galleryTitle}</title>`));
+  assert.ok(pages.get(OBJECT_PAGE)?.includes('<title>Park bench: 3D object</title>'));
+  // the frames of the pages with objects are not pages themselves
+  assert.deepEqual(files.filter((name) => name.endsWith('.html')).map((name) => `/${name}`).sort(), ADDRESSES.toSorted());
+  for (const html of pages.values()) assert.doesNotMatch(html, /%title%|<!--page-->/);
 });
 
 test('the start page has no script', () => {
@@ -46,22 +70,36 @@ test('every own link of the pages and of llms.txt leads to a file or a part of t
     for (const part of here.filter((link) => link.startsWith('#'))) assert.ok(html.includes(` id="${part.slice(1)}"`), part);
     links.push(...here);
   }
-  for (const link of links.filter((address) => address.startsWith('/'))) assert.ok(files.includes(link === '/' ? 'index.html' : link.slice(1)), link);
+  for (const link of links.filter((address) => address.startsWith('/'))) assert.ok(files.includes(link.slice(1) + (link.endsWith('/') ? 'index.html' : '')), link);
 });
 
-test('the check is a file of its own, without the engine', async () => {
-  const worker = files.find((name) => /check-worker.*\.js$/.test(name));
-  assert.ok(worker);
-  for (const file of files.filter((name) => name.endsWith('.js'))) {
+const ENGINE = /WebGL|BufferGeometry|REVISION/;
+
+test('three.js is in one file, which only the page of an object loads, later', async () => {
+  const preview = files.filter((name) => /preview-.*\.js$/.test(name));
+  assert.equal(preview.length, 1);
+  for (const file of files.filter((name) => name.endsWith('.js') && !preview.includes(name))) {
     const content = await readFile(path.join(out, file), 'utf8');
     assert.ok(content.length < 60_000, `${file} has ${content.length} characters`);
-    assert.doesNotMatch(content, /WebGL|BufferGeometry|REVISION/, file);
+    assert.doesNotMatch(content, ENGINE, file);
   }
-  const licences = await readFile(path.join(out, 'licences.txt'), 'utf8');
-  assert.equal(licences.match(/Copyright \(c\)/g)?.length, 2);
+  assert.match(await readFile(path.join(out, preview[0]!), 'utf8'), ENGINE);
+  for (const address of ADDRESSES) assert.ok(!(await scriptsOf(address)).has(preview[0]!), address);
+  const name = path.basename(preview[0]!);
+  assert.ok([...(await scriptsOf(OBJECT_PAGE)).values()].some((content) => content.includes(name)));
+  const gallery = await scriptsOf(GALLERY_PAGE);
+  assert.ok(gallery.size);
+  for (const content of gallery.values()) assert.ok(!content.includes(name));
+  assert.ok([...gallery.values()].join('').length < 5000);
 });
 
-for (const address of Object.keys(PAGES)) test(`${address} has no inline script or style`, () => {
+test('the check of a zip runs in a worker, and the licences of the code of others are there', async () => {
+  assert.ok(files.some((name) => /check-worker.*\.js$/.test(name)));
+  const licences = await readFile(path.join(out, 'licences.txt'), 'utf8');
+  assert.equal(licences.match(/Copyright (\(c\)|©)/g)?.length, 3);
+});
+
+for (const address of ADDRESSES) test(`${address} has no inline script or style`, () => {
   const html = pages.get(address) ?? '';
   for (const [, attributes = '', content = ''] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     assert.match(attributes, /\ssrc="/);
@@ -72,7 +110,7 @@ for (const address of Object.keys(PAGES)) test(`${address} has no inline script 
   assert.doesNotMatch(html, /<style\b/i);
 });
 
-for (const address of Object.keys(PAGES)) test(`${address} loads nothing from a foreign address`, () => {
+for (const address of ADDRESSES) test(`${address} loads nothing from a foreign address`, () => {
   const html = pages.get(address) ?? '';
   // links that a person follows (<a href>) are not loaded
   const loading = (html.match(/<(?!a\s)[a-z][^>]*>/gi) ?? []).flatMap((tag) =>
@@ -86,7 +124,7 @@ for (const address of Object.keys(PAGES)) test(`${address} loads nothing from a 
 test('the files of the pages name no foreign address', async () => {
   for (const file of files.filter((name) => /\.(css|svg|js)$/.test(name))) {
     const content = await readFile(path.join(out, file), 'utf8');
-    // the xml namespace of an svg is a name, not an address that is loaded
-    assert.doesNotMatch(content.replaceAll('http://www.w3.org/2000/svg', ''), /https?:\/\/[\w[]|["'(]\/\/|@import/i, file);
+    // the xml namespaces of svg and xhtml are names, not addresses that are loaded
+    assert.doesNotMatch(content.replaceAll(/http:\/\/www\.w3\.org\/(2000\/svg|1999\/xhtml)/g, ''), /https?:\/\/[\w[]|["'(]\/\/|@import/i, file);
   }
 });

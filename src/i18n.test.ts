@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { en } from './i18n/en.ts';
 import { t, type MessageKey } from './i18n.ts';
-import { PAGE_SLOT, TITLE_SLOT, renderPage } from './page.ts';
+import { PAGES, PAGE_SLOT, TITLE_SLOT } from './page.ts';
 
 const root = path.join(import.meta.dirname, '..');
-const sources = ['src/page.ts', 'vite.config.ts'].map((file) => readFileSync(path.join(root, file), 'utf8')).join('\n');
+const sources = readdirSync(path.join(root, 'src'))
+  .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+  .map((file) => readFileSync(path.join(root, 'src', file), 'utf8'))
+  .join('\n');
 /** The text a reader gets from some HTML: no tags, no entities. */
 const visible = (html: string): string =>
   html.replace(/<[^>]*>/g, '\n').replaceAll('&quot;', '"').replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&');
@@ -24,11 +27,16 @@ test('a missing key is an error', () => {
   assert.throws(() => t('toString' as MessageKey), /missing text/);
 });
 
-test('the page holds no text from outside the catalog', () => {
-  const template = readFileSync(path.join(root, 'index.html'), 'utf8').replace(TITLE_SLOT, '').replace(PAGE_SLOT, '');
-  assert.equal(visible(template).trim(), '', 'index.html has its own text');
+test('placeholders are filled once, and a missing value is an error', () => {
+  assert.equal(t('promptWish', { wish: '$& {wish}' }), 'What I want: $& {wish}');
+  assert.throws(() => t('promptWish'), /missing value: wish/);
+});
 
-  let rest = visible(renderPage());
+for (const [address, page] of Object.entries(PAGES)) test(`the page ${address} holds no text from outside the catalog`, () => {
+  const template = readFileSync(path.join(root, address), 'utf8').replace(TITLE_SLOT, '').replace(PAGE_SLOT, '');
+  assert.equal(visible(template).trim(), '', 'the HTML file has its own text');
+
+  let rest = visible(page.body());
   // longest first: a short text can be a part of a longer one
   for (const value of Object.values(en).sort((a, b) => b.length - a.length)) rest = rest.replaceAll(value, '');
   assert.equal(rest.trim(), '');

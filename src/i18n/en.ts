@@ -6,7 +6,8 @@ export const en = {
     'The workshop of Your Map, Your Rules: the place where people share 3D objects for the map, review them and improve the work of others.',
   examples: 'A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.',
   stateTitle: 'In planning',
-  state: 'The workshop is being planned and built. You cannot send objects here yet. But you can already make one and check it.',
+  state: 'The workshop is being planned and built. This site has no upload yet. But you can already make an object, check it and send it on GitHub.',
+  sendLink: 'Send an object on GitHub',
   makeLink: 'Make an object with your AI',
   galleryLink: 'Look at the objects',
   waysTitle: 'Three ways to contribute',
@@ -27,7 +28,7 @@ export const en = {
   makeTitle: 'Make an object with your AI',
   makeIntro:
     'You need no knowledge of 3D. Say what you want, copy a text (a "prompt") into your AI, and answer its questions. The AI makes a zip file. Then you check the file here.',
-  makeState: 'You cannot send objects here yet. Keep your zip file.',
+  makeState: 'This site has no upload yet. Keep your zip file and send it with a form on GitHub. You need a free account, and what you send is public.',
   home: 'Start page',
   noScript: 'This page needs JavaScript to write your prompt and to check your file. The guide works without it: give it to your AI.',
 

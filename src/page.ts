@@ -1,4 +1,4 @@
-import { GALLERY, MAKE_PAGE, WORKSHOP } from './addresses.ts';
+import { GALLERY, MAKE_PAGE, SEND, WORKSHOP } from './addresses.ts';
 import { escapeHtml, text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { renderMakePage } from './make-page.ts';
@@ -27,7 +27,7 @@ export function renderPage(): string {
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" tabindex="-1">
 <header><h1>${text('title')}</h1><p>${text('intro')}</p><p>${text('examples')}</p></header>
-<section class="state" aria-labelledby="state"><h2 id="state">${text('stateTitle')}</h2><p>${text('state')}</p><p><a href="${GALLERY}">${text('galleryLink')}</a></p><p><a href="${MAKE_PAGE}">${text('makeLink')}</a></p></section>
+<section class="state" aria-labelledby="state"><h2 id="state">${text('stateTitle')}</h2><p>${text('state')}</p><p><a href="${GALLERY}">${text('galleryLink')}</a></p><p><a href="${MAKE_PAGE}">${text('makeLink')}</a></p><p><a href="${SEND}">${text('sendLink')}</a></p></section>
 <section aria-labelledby="ways"><h2 id="ways">${text('waysTitle')}</h2><p>${text('waysIntro')}</p><ul class="ways">${ways}</ul></section>
 <nav aria-labelledby="links"><h2 id="links">${text('linksTitle')}</h2><ul class="links">${links}</ul></nav>
 </main>`;

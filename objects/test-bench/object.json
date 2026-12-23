@@ -5,7 +5,7 @@
   "kind": "bench",
   "name": "Park bench",
   "author": "Your Map, Your Rules",
-  "licence": "CC-BY-NC-4.0",
+  "licence": "CC0-1.0",
   "sources": [],
   "real": false,
   "collision": [

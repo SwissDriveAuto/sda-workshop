@@ -2,7 +2,7 @@
 
 The workshop of [Your Map, Your Rules](https://github.com/firepol-ai/your-map-your-rules): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
-**State: planning.** There is no site yet. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones) and [issues](https://github.com/firepol-ai/ymyr-workshop/issues).
+**State: planning.** There is no site yet. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it will do
 

@@ -8,7 +8,7 @@ assignees: ''
 
 <!-- Write in Simplified Technical English: short sentences, active voice, one instruction per sentence, simple words. No place names narrower than a canton or country, no private data. -->
 
-One or two sentences: what the player or the build gets.
+One or two sentences: what the contributor, the reviewer or a game gets.
 
 ## Today
 
@@ -23,7 +23,7 @@ One or two sentences: what the player or the build gets.
 - [ ] An observable result.
 - [ ] `npm run check` passes.
 - [ ] Codex review at high effort, valid findings fixed (Opus high tasks).
-- [ ] Matched replay before and after: no visible loss, no frame-time loss (graphics tasks).
+- [ ] The page works at 400 px width and with the keyboard (site tasks).
 
 ## Needs
 

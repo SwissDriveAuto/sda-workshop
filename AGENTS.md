@@ -2,6 +2,22 @@
 
 These rules apply to any coding agent and any human working here. The repository is public.
 
+Also follow [`CONTRIBUTING.md`](CONTRIBUTING.md) and, for the review of objects, [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
+
+## Which repository does what
+
+| Repository | Belongs there |
+|---|---|
+| [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules) | The engine, the map tools, the object standard and its check, and the engine option that shows extra objects |
+| ymyr-workshop (here) | The site, the objects, their review, the prompts for chat AIs and the object releases |
+| A game or a host | What it takes from an object release, and when that goes live |
+
+A change that every host can use goes into the engine first. Then take the new engine commit here.
+
+## State
+
+There is no code yet, only texts. `npm run check` and `npm run build` come with the site skeleton ([#4](https://github.com/firepol-ai/ymyr-workshop/issues/4)). Update this section, the commands and the table of folders in the change that adds them.
+
 ## Rules
 
 - **No personal information.** No names, e-mail addresses or places of private people in code, tests, commits or issues. Tests use synthetic people (`person-1@example.test`). A contributor's chosen public name in an `object.json` is fine.
@@ -18,7 +34,12 @@ Simple English, short sentences. Keep texts of the site in one catalog, so that 
 
 ## Work
 
-- Pick an issue that is not blocked and assign it to yourself. One task per pull request, into `main`.
+- Work is planned on the [board](https://github.com/users/firepol-ai/projects/3), in milestones, epics and tasks. Start from a task that is not blocked. Search the open and closed issues before you propose a new one.
+- When you start a task, assign it to the person you work for and set its Status to "In progress". Never start a task that somebody else has.
+- A coding agent drafts an issue and asks before it posts anything on GitHub.
+- One task per pull request, into `main`, merged with a merge commit. The pull request says `Closes #<n>`.
 - Conventional Commits, all-lowercase subject: `type(scope): short subject`. Never push to `main` without the owner's yes.
 - A coding agent ends its commit messages with its `Co-Authored-By:` line.
-- The check and the build must pass before work is done.
+- When the check and the build exist, they must pass before work is done.
+- Before every commit, read `git diff --cached` and look for personal information and secrets.
+- Parallel work goes in a git worktree under `.worktrees/`. Do not use `git stash`, `reset`, `checkout --`, `restore` or `clean` while another agent may work in the same checkout.

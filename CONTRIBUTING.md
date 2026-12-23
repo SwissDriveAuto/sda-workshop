@@ -4,7 +4,7 @@ Thank you for helping. Rules for people and coding agents are in [AGENTS.md](AGE
 
 ## What you can do now
 
-There is no site yet, so you cannot send objects here yet. You can:
+The site is only a start page, so you cannot send objects here yet. You can:
 
 - pick a task from the [board](https://github.com/users/firepol-ai/projects/3) (view "Ready to start") and write a comment on it that you work on it;
 - read [how objects will be reviewed](docs/WORKFLOW.md) and say in an issue what you would change;
@@ -25,5 +25,6 @@ There is no site yet, so you cannot send objects here yet. You can:
 ## Pull requests
 
 - One task per pull request, with `Closes #<n>`. Say what changed and how you tested it.
+- `npm run check` and `npm run build` must pass. GitHub runs both on every pull request.
 - Conventional Commits with an all-lowercase subject.
 - Your commits show the name and e-mail address of your git configuration. Use your GitHub no-reply address if you want to keep yours private.

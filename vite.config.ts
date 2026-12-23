@@ -1,19 +1,26 @@
 import { readFileSync } from 'node:fs';
-import { defineConfig, type Plugin } from 'vite';
-import { GUIDE, LICENCES } from './src/addresses.ts';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
+import { GALLERY, GUIDE, LICENCES, objectPage } from './src/addresses.ts';
+import { objectTitle, renderGallery, renderObjectPage } from './src/gallery-page.ts';
 import { renderGuide } from './src/guide.ts';
 import { t } from './src/i18n.ts';
-import { PAGES, PAGE_SLOT, TITLE_SLOT } from './src/page.ts';
-import { folderBytes, OBJECTS_FOLDER, sizeNote } from './tools/objects/check.ts';
-import { objectFiles } from './tools/objects/index.ts';
+import { fillPage, PAGES } from './src/page.ts';
+import { entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './tools/objects/check.ts';
+import { indexJson, objectFiles, readObjects, siteFiles } from './tools/objects/index.ts';
+import { PICTURE } from './tools/pictures/object.ts';
+
+/** The HTML files that become the gallery and the page of each object. */
+const FRAMES = { gallery: 'gallery.html', object: 'object.html' } as const;
 
 /** The pages are written at build time: the start page needs no script in the browser. */
 const pages: Plugin = {
   name: 'ymyr-pages',
   transformIndexHtml(html, { path }) {
     const page = PAGES[path];
-    if (!page) throw new Error(`no page for ${path}`);
-    return html.replace(TITLE_SLOT, () => t(page.title)).replace(PAGE_SLOT, page.body);
+    // the pages with objects are filled by the plugin below
+    return page && fillPage(html, t(page.title), page.body());
   },
 };
 
@@ -31,21 +38,68 @@ const guide: Plugin = {
   },
 };
 
-/** The objects and their index. A folder that fails the check stops the build. */
+/** The objects, their index, the gallery and a page for each. A folder that fails the check stops the build. */
 const objects: Plugin = {
   name: 'ymyr-objects',
-  async generateBundle() {
-    for (const [fileName, source] of await objectFiles(OBJECTS_FOLDER)) this.emitFile({ type: 'asset', fileName, source });
+  enforce: 'post', // after Vite has put its addresses into the frames
+  async generateBundle(_, bundle) {
+    const frame = (name: string): string => {
+      const file = bundle[name];
+      if (file?.type !== 'asset') throw new Error(`no ${name} in the build`);
+      delete bundle[name];
+      return String(file.source);
+    };
+    const [gallery, object] = [frame(FRAMES.gallery), frame(FRAMES.object)];
+    const checked = await readObjects(OBJECTS_FOLDER);
+    const { files, pages } = await siteFiles(checked);
+    files.set(`${GALLERY.slice(1)}index.html`, galleryHtml(gallery, checked.map((o) => o.object)));
+    for (const page of pages) files.set(`${objectPage(page.object.id).slice(1)}index.html`, objectHtml(object, page));
+    for (const [fileName, source] of files) this.emitFile({ type: 'asset', fileName, source });
     const note = sizeNote(await folderBytes(OBJECTS_FOLDER));
     if (note) this.warn(note);
   },
+  configureServer(server) {
+    server.middlewares.use(GALLERY.slice(0, -1), (request, response, next) => {
+      const address = decodeURI((request.originalUrl ?? '').replace(/[?#].*/, ''));
+      serveObject(server, address).then((answer) => {
+        if (!answer) return next();
+        response.setHeader('Content-Type', TYPES[path.extname(answer.name)] ?? 'application/octet-stream');
+        response.end(answer.content);
+      }, next);
+    });
+  },
 };
+const galleryHtml = (frame: string, all: Parameters<typeof renderGallery>[0]): string => fillPage(frame, t('galleryTitle'), renderGallery(all, PICTURE));
+const objectHtml = (frame: string, page: Parameters<typeof renderObjectPage>[0]): string => fillPage(frame, objectTitle(page.object), renderObjectPage(page, PICTURE));
 
-/** The code of others in the check: their licence asks for its text. (`build.license` of Vite does not look into workers.) */
+const TYPES: Readonly<Record<string, string>> = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.glb': 'model/gltf-binary', '.zip': 'application/zip' };
+
+/** For `npm run dev`: the same files, made anew for each request, so that a changed object shows after a reload. */
+async function serveObject(server: ViteDevServer, address: string): Promise<{ name: string; content: string | Uint8Array } | undefined> {
+  const html = async (name: string, fill: (frame: string) => string): Promise<{ name: string; content: string }> => {
+    const frame = await readFile(path.join(server.config.root, name), 'utf8');
+    // Vite must not look for its own places in words of an object: they come in last
+    return { name, content: fill(await server.transformIndexHtml(`/${name}`, frame)) };
+  };
+  if (address === GALLERY || address === GALLERY.slice(0, -1)) {
+    const all = await readObjects(OBJECTS_FOLDER);
+    return html(FRAMES.gallery, (frame) => galleryHtml(frame, all.map((o) => o.object)));
+  }
+  if (address === `${GALLERY}index.json`) return { name: address, content: indexJson(await readObjects(OBJECTS_FOLDER)) };
+  const id = address.slice(GALLERY.length).split('/')[0]!;
+  if (!(await entries(OBJECTS_FOLDER)).includes(id)) return undefined;
+  const [checked] = await readObjects(OBJECTS_FOLDER, [id]);
+  const { files, page } = await objectFiles(checked!);
+  if (address === objectPage(id) || address === objectPage(id).slice(0, -1)) return html(FRAMES.object, (frame) => objectHtml(frame, page));
+  const content = files.get(address.slice(1));
+  return content === undefined ? undefined : { name: address, content };
+}
+
+/** The code of others in the pages: their licence asks for its text. (`build.license` of Vite does not look into workers.) */
 const licences: Plugin = {
   name: 'ymyr-licences',
   generateBundle() {
-    const texts = ['your-map-your-rules', 'fflate'].map((name) => `${name}\n\n${readFileSync(new URL(`node_modules/${name}/LICENSE`, import.meta.url), 'utf8').trim()}\n`);
+    const texts = ['your-map-your-rules', 'fflate', 'three'].map((name) => `${name}\n\n${readFileSync(new URL(`node_modules/${name}/LICENSE`, import.meta.url), 'utf8').trim()}\n`);
     this.emitFile({ type: 'asset', fileName: LICENCES.slice(1), source: texts.join('\n---\n\n') });
   },
 };
@@ -56,6 +110,6 @@ export default defineConfig({
     target: 'es2022',
     // the security policy allows own files only, no data: addresses
     assetsInlineLimit: 0,
-    rolldownOptions: { input: Object.keys(PAGES).map((path) => path.slice(1)) },
+    rolldownOptions: { input: [...Object.keys(PAGES).map((path) => path.slice(1)), ...Object.values(FRAMES)] },
   },
 });

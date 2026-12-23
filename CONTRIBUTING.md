@@ -8,7 +8,7 @@ The site has no upload yet. Send an object with a pull request:
 
 1. Make it, for example on the page "Make an object" (`npm run dev`), and unpack its zip.
 2. Fork this repository and put the folder into `objects/`, so that you have `objects/<id>/object.json` and `objects/<id>/model.glb`. The name of the folder is the `id`. You can also do this on the website of GitHub ("Add file", "Upload files").
-3. If you work on your computer, run `git submodule update --init`, `npm ci` and `npm run objects -- check <id>`.
+3. If you work on your computer, run `git submodule update --init`, `npm ci` and `npm run objects -- check <id>`. To see its page, run `npm run dev` and open `/objects/<id>/`.
 4. Open the pull request. GitHub checks the folder and writes a comment with how to correct each problem. Push the correction into the same pull request.
 
 One object or one change of an object per pull request is easiest to review. No issue is needed for it. A maintainer looks at it and approves it (see [the workflow](docs/WORKFLOW.md)).

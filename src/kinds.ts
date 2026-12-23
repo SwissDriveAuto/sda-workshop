@@ -17,3 +17,10 @@ export const KIND_TEXT: Readonly<Record<ModelKind, MessageKey>> = {
   other: 'kindOther',
 };
 export const isKindName = (value: string): value is ModelKind => Object.hasOwn(KIND_TEXT, value);
+/** Short, as a name in a list. */
+export const KIND_NAME: Readonly<Record<ModelKind, MessageKey>> = {
+  ...KIND_TEXT,
+  'street-furniture': 'kindStreetFurnitureShort',
+  structure: 'kindStructureShort',
+  landmark: 'kindLandmarkShort',
+};

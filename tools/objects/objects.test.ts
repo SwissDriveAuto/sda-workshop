@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { changedEntries, checkEntries, checkEntry, entries, OBJECTS_FOLDER, SIZE_NOTE, sizeNote } from './check.ts';
-import { objectFiles } from './index.ts';
+import { checkZip } from 'your-map-your-rules/tools/object-check';
+import { readObjects, siteFiles, zipOf } from './index.ts';
 import { run } from './main.ts';
 import { LIMITS, parseResult, passed } from './result.ts';
 
@@ -118,7 +119,7 @@ test('the command writes a result that the comment workflow reads, and fails on 
 test('the index is sorted by id and complete', async () => {
   const folder = await objects('z-bench', 'a-bench');
   await add(folder, 'm-bench', { real: true, place: { map: 'lv95', at: [2600000, 1200000], heading: 90 } });
-  const out = await objectFiles(folder);
+  const { files: out, pages } = await siteFiles(await readObjects(folder));
   const index = JSON.parse(out.get('objects/index.json') as string);
   assert.equal(index.format, 'ymyr-object-index');
   assert.equal(index.version, 1);
@@ -129,13 +130,26 @@ test('the index is sorted by id and complete', async () => {
   assert.equal(first.files['model.glb'], model.byteLength);
   assert.equal(first.sha256, createHash('sha256').update(model).digest('hex'));
   assert.deepEqual(placed.place.at, [2600000, 1200000]);
-  assert.equal(out.size, 1 + 3 * 2);
+  assert.deepEqual([...out.keys()].filter((name) => name.startsWith('objects/a-bench/')), ['object.json', 'model.glb', 'picture.png', 'size.png', 'a-bench.zip'].map((name) => `objects/a-bench/${name}`));
+  assert.equal(out.size, 1 + 3 * 5);
+  assert.deepEqual(pages.map((page) => page.object.id), ['a-bench', 'm-bench', 'z-bench']);
+  assert.equal(pages[0]?.zipBytes, (out.get('objects/a-bench/a-bench.zip') as Uint8Array).byteLength);
+});
+
+test('the zip has everything of the folder, passes the check and is always the same', async () => {
+  const [checked] = await readObjects(OBJECTS_FOLDER, ['park-bench']);
+  const zip = zipOf(checked!);
+  const report = checkZip(zip);
+  assert.deepEqual([report.problems, report.notes], [[], []]);
+  assert.deepEqual([...report.files!.keys()].sort(), ['model.glb', 'object.json', 'source/make.py']);
+  for (const [name, bytes] of report.files!) assert.deepEqual(Buffer.from(bytes), await readFile(path.join(bench, name)));
+  assert.deepEqual(zipOf(checked!), zip);
 });
 
 test('the build stops at a folder that fails the check', async () => {
   const folder = await objects('bench-a');
   await writeFile(path.join(folder, 'stray.txt'), '');
-  await assert.rejects(objectFiles(folder), /stray\.txt: .*only the folders of objects/);
+  await assert.rejects(readObjects(folder), /stray\.txt: .*only the folders of objects/);
 });
 
 test('from 400 MB on there is a note about the size', () => {

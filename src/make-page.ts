@@ -1,6 +1,6 @@
 /** The HTML of the page "Make an object", written at build time. make.ts brings it to life. */
 import { KINDS, MAX_SIDE } from 'your-map-your-rules/tools/object-check';
-import { GUIDE, LICENCES } from './addresses.ts';
+import { GALLERY, GUIDE, LICENCES } from './addresses.ts';
 import { text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { isKindName, KIND_TEXT } from './kinds.ts';
@@ -22,7 +22,7 @@ export function renderMakePage(): string {
     .join('');
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" tabindex="-1">
-<nav><a href="/">${text('home')}</a></nav>
+<nav class="places"><a href="/">${text('home')}</a> <a href="${GALLERY}">${text('galleryLink')}</a></nav>
 <header><h1>${text('makeTitle')}</h1><p>${text('makeIntro')}</p><p><strong>${text('makeState')}</strong></p></header>
 <noscript><p class="state">${text('noScript')}</p></noscript>
 

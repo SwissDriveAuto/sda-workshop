@@ -2,7 +2,7 @@
 
 The workshop of [Your Map, Your Rules](https://github.com/firepol-ai/your-map-your-rules): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
-**State: planning.** The site has a start page and the page "Make an object", and it is not online yet. Objects are in the folder `objects/` and come in by pull request. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
+**State: planning.** The site has a start page, a gallery with a page for each object, and the page "Make an object". It is not online yet. Objects are in the folder `objects/` and come in by pull request. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it will do
 
@@ -44,6 +44,22 @@ The tests build the example of the guide with `python3`. Without Python they ski
 
 The guide is written in `guide/`: `object-guide.md` is the text and `make.py` the example in it. The build fills the places in `{{ }}` with the numbers, kinds and licences of the engine's standard (`src/guide.ts`). Never write such a number by hand.
 
+## The gallery
+
+| Address | What it is |
+|---|---|
+| `/objects/` | All objects, with search and filters |
+| `/objects/<id>/` | One object: 3D view beside a car and a person, facts, sources, download |
+
+The build writes both as whole pages (`src/gallery-page.ts`), so they work without JavaScript. Scripts add the search, the filters and the 3D view.
+
+- **Words from an `object.json` are data of a stranger.** They go into a page only through `foreignHtml`, `foreign`, `foreignLink` or `escapeHtml` (`src/html.ts`, `src/gallery-page.ts`).
+- **Country:** `object.json` has no such field. Only a real object with a place on the map `lv95` has one: Switzerland. A filter shows only when there are two choices or more; "No country" is one.
+- **Pictures:** the build draws two for each object, `picture.png` (the object alone, for the list) and `size.png` (with the car and the person, as the 3D view starts). `tools/pictures/` does it with the processor alone, because the hosting has no graphics card and no browser. It shows PNG and JPEG images of a model. For WebP and rare sorts of PNG it takes a plain grey times the colour of the material.
+- **3D view:** three.js is in one file (`preview-*.js`) that loads only on the page of an object, after the page, and only when WebGL works. Else the picture stays. The view draws only when something changes.
+- **Images in a model:** the loader of three.js reads them through `blob:` addresses, which the security policy blocks. `src/model.ts` decodes them with `createImageBitmap` instead. Do not open the policy for them.
+- **Scrolling:** the mouse wheel zooms only with Ctrl. One finger turns the object to the sides and scrolls the page up and down. Two fingers zoom and tilt.
+
 ## Objects
 
 Each object is a folder `objects/<id>/`. The name of the folder is the `id` in its `object.json`, so no two objects have the same id.
@@ -64,7 +80,7 @@ npm run objects -- check park-bench    # one folder; exit code 1 on problems
 
 `--json` prints the result as JSON and `--result <file>` writes it. The standard is checked by the engine alone (`tools/objects/check.ts` calls it); this repository only adds that everything in `objects/` is a folder with the name of its id.
 
-`npm run build` checks all folders, stops at a problem, and writes `dist/objects/index.json` with `model.glb`, `object.json` and `LICENSE.txt` of each object. The index is never written by hand and never committed. It has `format` `ymyr-object-index`, `version` 1 and the objects sorted by id: `id`, `kind`, `name`, `size`, `author`, `licence`, `sources`, `real`, `place` (when there is one), `files` (bytes of each) and `sha256` (of `model.glb`). `npm run dev` does not serve these files.
+`npm run build` checks all folders, stops at a problem, and writes `dist/objects/index.json`, and for each object its page, its pictures, its `model.glb`, `object.json` and `LICENSE.txt`, and `<id>.zip` with the whole folder. The index is never written by hand and never committed. It has `format` `ymyr-object-index`, `version` 1 and the objects sorted by id: `id`, `kind`, `name`, `size`, `author`, `licence`, `sources`, `real`, `place` (when there is one), `files` (bytes of each) and `sha256` (of `model.glb`). `npm run dev` makes the same pages and files anew for each request.
 
 `objects/park-bench/` is the example of the guide, as its script makes it; a test keeps them equal. When the script or the standard changes, run the script of the built `object-guide.md` and unpack its zip into `objects/`.
 
@@ -88,6 +104,7 @@ The object standard and its check come from [your-map-your-rules](https://github
 - **After a clone:** `git submodule update --init`, then `npm ci`. The hosting must fetch submodules too.
 - **Take a newer engine:** check out the wanted commit of its `main` in `upstream/`, run `npm install`, `npm run check` and `npm run build`, and commit `upstream` with `package-lock.json`. A new kind needs its words in `src/kinds.ts`; the type check says so.
 - **Load only what a page needs.** The page "Make an object" loads the check (`your-map-your-rules/tools/object-check`) in a worker, and not the engine or three.js. A test looks at this.
+- **three.js** is a package of this repository too, in the version range of the engine. A test compares them: change both together.
 - npm installs all packages of the engine too, but only the used parts get into the site.
 
 ## Hosting (for the owner)
@@ -97,7 +114,7 @@ The repository is ready for Vercel. Nothing is deployed and no account is connec
 1. In Vercel, add a new project and import this repository. Make it its own project, not a part of another one.
 2. Keep the settings from `vercel.json`: install `npm ci`, build `npm run build`, output folder `dist`. Set the Node.js version to 24.x. No environment variables are needed.
 3. Choose the address: the free `*.vercel.app` name of the project, or an own domain (Settings, Domains).
-4. After the first deployment, open the page and look at the response headers: the security policy must be there. Check a zip on the page "Make an object", and open `/object-guide.md`.
+4. After the first deployment, open the page and look at the response headers: the security policy must be there. Check a zip on the page "Make an object", turn an object of the gallery, and open `/object-guide.md`.
 5. Check the terms of the plan: a free plan may forbid commercial use. The site has no ads and sells nothing.
 
 To stop a pull request with a failed check from being merged, add a rule for `main` on GitHub that requires the status check `check` (its build also checks all objects).

@@ -100,7 +100,7 @@ The repository is ready for Vercel. Nothing is deployed and no account is connec
 4. After the first deployment, open the page and look at the response headers: the security policy must be there. Check a zip on the page "Make an object", and open `/object-guide.md`.
 5. Check the terms of the plan: a free plan may forbid commercial use. The site has no ads and sells nothing.
 
-To stop a pull request with a failed check from being merged, add a rule for `main` on GitHub that requires the status check `check`.
+To stop a pull request with a failed check from being merged, add a rule for `main` on GitHub that requires the status check `check` (its build also checks all objects).
 
 ## Licences
 

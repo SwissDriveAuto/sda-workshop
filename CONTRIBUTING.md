@@ -2,11 +2,22 @@
 
 Thank you for helping. Rules for people and coding agents are in [AGENTS.md](AGENTS.md). The most important one: **no personal information is ever committed**.
 
-## What you can do now
+## Send an object
 
-The site cannot take objects yet. You can:
+The site has no upload yet. Send an object with a pull request:
 
-- make an object with your AI and check it, on the page "Make an object" (`npm run dev`), and say in an issue what was difficult;
+1. Make it, for example on the page "Make an object" (`npm run dev`), and unpack its zip.
+2. Fork this repository and put the folder into `objects/`, so that you have `objects/<id>/object.json` and `objects/<id>/model.glb`. The name of the folder is the `id`. You can also do this on the website of GitHub ("Add file", "Upload files").
+3. If you work on your computer, run `git submodule update --init`, `npm ci` and `npm run objects -- check <id>`.
+4. Open the pull request. GitHub checks the folder and writes a comment with how to correct each problem. Push the correction into the same pull request.
+
+One object or one change of an object per pull request is easiest to review. No issue is needed for it. A maintainer looks at it and approves it (see [the workflow](docs/WORKFLOW.md)).
+
+## What else you can do now
+
+You can:
+
+- say in an issue what was difficult when you made an object;
 - pick a task from the [board](https://github.com/users/firepol-ai/projects/3) (view "Ready to start") and write a comment on it that you work on it;
 - read [how objects will be reviewed](docs/WORKFLOW.md) and say in an issue what you would change;
 - help with the engine and the maps in [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules).
@@ -25,7 +36,7 @@ The site cannot take objects yet. You can:
 
 ## Pull requests
 
-- One task per pull request, with `Closes #<n>`. Say what changed and how you tested it.
+- One task per pull request, with `Closes #<n>` (objects need no issue). Say what changed and how you tested it.
 - `npm run check` and `npm run build` must pass. GitHub runs both on every pull request.
 - Conventional Commits with an all-lowercase subject.
 - Your commits show the name and e-mail address of your git configuration. Use your GitHub no-reply address if you want to keep yours private.

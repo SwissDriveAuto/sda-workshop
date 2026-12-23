@@ -1,0 +1,16 @@
+# ymyr workshop
+
+> The workshop of the game "Your Map, Your Rules". People make 3D objects for its map (a bench, a fountain, a church) with an AI, and check them here. The result is one zip file with a GLB model and an `object.json`.
+
+To make an object for a person, read the guide completely and follow it. It holds the standard with all limits, a script that builds a model with Python alone, and the rules for sources. You need no other page. Nothing can be sent to the workshop yet.
+
+## Make an object
+
+- [Guide for AIs](/object-guide.md): the standard, the script, the sources and the check. Enough on its own
+- [Page for people](/make-an-object.html): writes the prompt and checks the finished zip in the browser
+
+## Optional
+
+- [Example object](https://github.com/firepol-ai/your-map-your-rules/tree/main/examples/objects/wooden-fountain): a fountain that follows the standard
+- [The standard for people](https://github.com/firepol-ai/your-map-your-rules/blob/main/docs/make-an-object.md): the same rules, for work on a computer with the project
+- [How objects are reviewed](https://github.com/firepol-ai/ymyr-workshop/blob/main/docs/WORKFLOW.md): from an idea to the map

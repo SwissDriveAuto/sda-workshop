@@ -1,18 +1,49 @@
-import { defineConfig } from 'vite';
-import { PAGE_SLOT, TITLE_SLOT, renderPage } from './src/page.ts';
+import { readFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
+import { GUIDE, LICENCES } from './src/addresses.ts';
+import { renderGuide } from './src/guide.ts';
 import { t } from './src/i18n.ts';
+import { PAGES, PAGE_SLOT, TITLE_SLOT } from './src/page.ts';
+
+/** The pages are written at build time: the start page needs no script in the browser. */
+const pages: Plugin = {
+  name: 'ymyr-pages',
+  transformIndexHtml(html, { path }) {
+    const page = PAGES[path];
+    if (!page) throw new Error(`no page for ${path}`);
+    return html.replace(TITLE_SLOT, () => t(page.title)).replace(PAGE_SLOT, page.body);
+  },
+};
+
+/** The guide for AIs, with the numbers of the engine's standard. */
+const guide: Plugin = {
+  name: 'ymyr-guide',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: GUIDE.slice(1), source: renderGuide() });
+  },
+  configureServer(server) {
+    server.middlewares.use(GUIDE, (_, response) => {
+      response.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      response.end(renderGuide());
+    });
+  },
+};
+
+/** The code of others in the check: their licence asks for its text. (`build.license` of Vite does not look into workers.) */
+const licences: Plugin = {
+  name: 'ymyr-licences',
+  generateBundle() {
+    const texts = ['your-map-your-rules', 'fflate'].map((name) => `${name}\n\n${readFileSync(new URL(`node_modules/${name}/LICENSE`, import.meta.url), 'utf8').trim()}\n`);
+    this.emitFile({ type: 'asset', fileName: LICENCES.slice(1), source: texts.join('\n---\n\n') });
+  },
+};
 
 export default defineConfig({
-  plugins: [
-    {
-      // the page is written at build time: it needs no script in the browser
-      name: 'ymyr-page',
-      transformIndexHtml: (html) => html.replace(TITLE_SLOT, t('title')).replace(PAGE_SLOT, renderPage()),
-    },
-  ],
+  plugins: [pages, guide, licences],
   build: {
     target: 'es2022',
     // the security policy allows own files only, no data: addresses
     assetsInlineLimit: 0,
+    rolldownOptions: { input: Object.keys(PAGES).map((path) => path.slice(1)) },
   },
 });

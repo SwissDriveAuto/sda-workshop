@@ -4,8 +4,10 @@
   --surface: #ffffff;
   --text: #1d2320;
   --border: #d5d9d2;
+  --control: #7b847d;
   --link: #0b5f8a;
   --accent: #b4540a;
+  --good: #23703a;
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -16,8 +18,10 @@
     --surface: #1d2326;
     --text: #e6e9e4;
     --border: #384044;
+    --control: #7f898d;
     --link: #7cc4ea;
     --accent: #f0a35e;
+    --good: #7fcf95;
   }
 }
 
@@ -93,13 +97,14 @@ main:focus {
 
 .ways {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
   gap: 1rem;
   padding: 0;
   list-style: none;
 }
 
-.ways li {
+.ways > li,
+.card {
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
@@ -116,4 +121,132 @@ main:focus {
 
 .links li {
   margin: 0.5rem 0;
+}
+
+.card {
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin: 1rem 0;
+}
+
+label,
+legend {
+  font-weight: 600;
+}
+
+input,
+select,
+textarea,
+button {
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--control);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+select {
+  justify-self: start;
+}
+
+textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.copy {
+  background: var(--background);
+  font-size: 0.875rem;
+}
+
+button {
+  border-color: var(--link);
+  color: var(--link);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--link);
+  color: var(--surface);
+}
+
+legend {
+  padding: 0;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sizes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  column-gap: 1rem;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.status {
+  min-height: 1.5em;
+  font-weight: 600;
+}
+
+.status[data-state='good'] {
+  color: var(--good);
+}
+
+.status[data-state='bad'] {
+  color: var(--accent);
+}
+
+.drop {
+  padding: 0 1rem;
+  border: 2px dashed var(--control);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.drop.over {
+  border-color: var(--accent);
+}
+
+#check-details li {
+  margin: 0.75rem 0;
+}
+
+#check-details li p {
+  margin: 0.25rem 0;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0;
 }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ObjectFile } from 'your-map-your-rules/tools/object-check';
-import { countryOf, foreignLink, objectTitle, renderGallery, renderObjectPage } from './gallery-page.ts';
+import { countryOf } from './country.ts';
+import { foreignLink, objectTitle, renderGallery, renderObjectPage } from './gallery-page.ts';
 import { fillPage, PAGE_SLOT, TITLE_SLOT } from './page.ts';
 
 const SIZE = { width: 560, height: 420 };

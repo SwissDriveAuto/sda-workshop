@@ -2,6 +2,7 @@
  * Gets the zip of an issue. The link is a word of a stranger: only an attachment of GitHub is taken, every address of
  * the way is checked, no token and no cookie goes along, and the bytes are counted while they come.
  */
+import { bytesText } from '../../src/bytes.ts';
 
 /** Where GitHub sends the download of an attachment of a public repository (seen in December 2026). */
 export const FILE_HOSTS: readonly string[] = ['objects.githubusercontent.com'];
@@ -30,11 +31,35 @@ export function zipLink(field: string): string {
 
 const allowed = (url: URL): boolean => FILE_HOSTS.includes(url.hostname) || isAttachment(url.href);
 
-export async function download(link: string, limit: number, fetcher: typeof fetch = fetch, timeoutMs = TIMEOUT_MS): Promise<Uint8Array> {
-  if (!isAttachment(link)) throw new Error('not an attachment of GitHub');
+/** A signal for the requests, and a promise that fails when the time is over. */
+export function timeLimit(timeoutMs: number): { signal: AbortSignal; late: Promise<never> } {
   const signal = AbortSignal.timeout(timeoutMs);
   const late = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('the download took too long'))));
   late.catch(() => {});
+  return { signal, late };
+}
+
+/** The bytes of an answer, counted while they come: the Content-Length header is not trusted. */
+export async function limitedBytes(body: ReadableStream<Uint8Array>, limit: number, late: Promise<never>, what: string): Promise<Uint8Array> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), late]);
+      if (done) return Buffer.concat(chunks);
+      total += value.byteLength;
+      if (total > limit) throw new Error(`${what} is larger than ${bytesText(limit)}`);
+      chunks.push(value);
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
+export async function download(link: string, limit: number, fetcher: typeof fetch = fetch, timeoutMs = TIMEOUT_MS): Promise<Uint8Array> {
+  if (!isAttachment(link)) throw new Error('not an attachment of GitHub');
+  const { signal, late } = timeLimit(timeoutMs);
   let address = link;
   for (let redirects = 0; ; redirects++) {
     const response = await Promise.race([fetcher(address, { redirect: 'manual', credentials: 'omit', headers: { 'user-agent': 'ymyr-workshop' }, signal }), late]);
@@ -48,20 +73,6 @@ export async function download(link: string, limit: number, fetcher: typeof fetc
       continue;
     }
     if (response.status !== 200 || !response.body) throw new Error(`GitHub answered ${response.status} to the download of the zip`);
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-      // the Content-Length header is not trusted
-      for (;;) {
-        const { done, value } = await Promise.race([reader.read(), late]);
-        if (done) return Buffer.concat(chunks);
-        total += value.byteLength;
-        if (total > limit) throw new Error(`the zip is larger than ${Math.round(limit / 1024 / 1024)} MB`);
-        chunks.push(value);
-      }
-    } finally {
-      void reader.cancel().catch(() => {});
-    }
+    return limitedBytes(response.body, limit, late, 'the zip');
   }
 }

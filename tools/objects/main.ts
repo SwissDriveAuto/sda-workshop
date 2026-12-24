@@ -79,7 +79,7 @@ const planLines = (where: string, { id, files, leftovers }: Withdrawal): string[
       `  ${modelKey(sha256)}, ${bytesText(size)}${there ? '' : ', already gone'}`,
       `    in ${releases.length} release(s): ${releases.map((release) => release.slice(0, 8)).join(', ')}`,
       ...(others.length ? [`    also the model of: ${others.join(', ')}. They lose it too.`] : []),
-      ...(listed ? [`    on the list since ${listed.date}: ${listed.reason}. This stays.`] : []),
+      ...(listed ? [`    on the list since ${listed.date}: ${oneLine(listed.reason)}. This stays.`] : []),
     ];
   }),
   ...leftovers.map((key) => `  Still there from an earlier withdrawal, goes too: ${key}`),

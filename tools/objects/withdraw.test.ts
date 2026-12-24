@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkChoice } from '../../src/object-list.ts';
 import { run } from './main.ts';
-import { mergeWithdrawn, modelKey, parseWithdrawn, WITHDRAWN_REASONS } from './release-format.ts';
+import { mergeWithdrawn, modelKey, parseWithdrawn, withdrawnBytes, WITHDRAWN_REASONS } from './release-format.ts';
 import { folderSource, webSource } from './release-source.ts';
 import { folderToChange, storageToChange, type ReleaseStore } from './release-store.ts';
 import { compareReleases, downloadRelease, listReleases } from './release.ts';
@@ -197,10 +197,13 @@ test('a bad list is refused, never taken for an empty one', async () => {
     [listText([entry(good.sha256, ['../x'])]), /not an id/],
     [listText([{ ...good, date: '2026-02-31' }]), /not a date/],
     [listText([{ ...good, date: '31.1.2026' }]), /not a date/],
-    [listText([{ ...good, reason: 'asked by Person One' }]), /"reason" is not one of/],
+    ...['', 'x'.repeat(201), 'two\nlines', 7, undefined].map((reason): [string, RegExp] => [listText([{ ...good, reason }]), /"reason" is not a text of one line/]),
     [listText(Array.from({ length: 10_001 }, () => good)), /at most 10000/],
   ];
   for (const [text, reason] of cases) assert.throws(() => parseWithdrawn(Buffer.from(text)), reason);
+  // a reason of a newer version is read and kept as it is
+  const newer = { ...good, reason: 'a reason of <b>later</b>' };
+  assert.deepEqual(parseWithdrawn(withdrawnBytes(parseWithdrawn(Buffer.from(listText([newer]))))), [newer]);
 
   const { folder } = await twoReleases();
   const to = newFolder();

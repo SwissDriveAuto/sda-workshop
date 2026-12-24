@@ -144,7 +144,7 @@ npm run objects -- withdraw --storage <object id>         # in the object storag
 { "format": "ymyr-object-withdrawn", "version": 1, "files": [{ "sha256": "…", "objects": ["park-bench"], "date": "2026-01-31", "reason": "removed on request" }] }
 ```
 
-- `--reason` is `"removed on request"` (default), `"breaks a rule of the workshop"` or `"faulty file"`. No other text is possible, so that no personal data gets into the list.
+- `--reason` is `"removed on request"` (default), `"breaks a rule of the workshop"` or `"faulty file"`. The command writes no other text, so that no personal data gets into the list. A reader accepts any text of one line with at most 200 signs, because a later version can have other reasons. Never show it as HTML.
 - `--storage` takes the storage and its keys from the environment variables of the [storage code of the engine](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/tools/storage/README.md) (`S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…`). The command reads no `.env` file. The keys must be allowed to read, write, delete and list: without the right to list, many storages answer 403 and not 404 for a missing file, and the command then stops.
 - When two objects have the same model, both lose it. The command names them first.
 

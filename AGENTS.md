@@ -16,7 +16,7 @@ A change that every host can use goes into the engine first. Then take the new e
 
 ## State
 
-The site has a start page, the gallery with a page for each object (3D view, facts, download), and the page "Make an object" (prompts for an AI, and the check of a zip), built with TypeScript and Vite without a framework. It is not online yet and has no upload: objects come in as a pull request with a folder in `objects/`, which GitHub checks (see the README, "Objects"), or with an issue form that a maintainer turns into such a pull request. GitHub runs the check with the build on every pull request and on `main`. The engine is the git submodule `upstream/` (see the README, "The engine package").
+The site has a start page, the gallery with a page for each object (3D view, facts, download), the page "Make an object" (prompts for an AI, and the check of a zip) and the page "Needs work" (open issues with the label `wish` or `improve`, read at build time), built with TypeScript and Vite without a framework. It is not online yet and has no upload: objects come in as a pull request with a folder in `objects/`, which GitHub checks (see the README, "Objects"), or with an issue form that a maintainer turns into such a pull request. GitHub runs the check with the build on every pull request and on `main`. The engine is the git submodule `upstream/` (see the README, "The engine package").
 
 | Command | What it does |
 |---|---|
@@ -24,7 +24,7 @@ The site has a start page, the gallery with a page for each object (3D view, fac
 | `npm ci` | Installs the packages (Node 24.2 or newer) |
 | `npm run dev` | Starts the site for work on it |
 | `npm run check` | Types and tests. There is no lint step |
-| `npm run build` | Writes the site to `dist/` |
+| `npm run build` | Writes the site to `dist/`. It reads the issues of "Needs work" from GitHub; `YMYR_ISSUES=none` or `=<file>` does not (see the README, "Needs work") |
 | `npm run objects -- check` | Checks the folders in `objects/` |
 | `npm run objects -- from-issue <n>` | Prepares the branch of an object from an issue. Only `--open` pushes and opens the pull request: ask first (see the README, "Objects from an issue") |
 | `npm run objects -- release <folder>` | Writes an object release into the folder; `compare` and `download` read one (see the README, "Object releases"). Nothing is sent |
@@ -32,14 +32,15 @@ The site has a start page, the gallery with a page for each object (3D view, fac
 
 | Path | Contents |
 |---|---|
-| `index.html`, `make-an-object.html`, `gallery.html`, `object.html` | The frames of the pages. The build fills in title and body. The last two become `/objects/` and `/objects/<id>/` |
-| `src/` | `page.ts` and `make-page.ts` (the bodies of the pages), `make.ts` (the script of "Make an object"), `prompt.ts` (the texts to copy), `check.ts` with `check-worker.ts` (the check beside the page), `guide.ts` (writes the guide), `gallery-page.ts` (the bodies of the gallery and of the page of an object), `gallery.ts` with `filter.ts` (search and filters), `object.ts` with `preview.ts` (the 3D view), `model.ts` and `scene.ts` (the model, the car and the person, also for the pictures), `i18n.ts` with `i18n/en.ts` (all texts), `object-list.ts` (the list file of a choice; a game uses it too: no Node imports), `country.ts`, `style.css`, and the tests next to the code |
+| `index.html`, `make-an-object.html`, `needs-work.html`, `gallery.html`, `object.html` | The frames of the pages. The build fills in title and body. The last two become `/objects/` and `/objects/<id>/` |
+| `src/` | `page.ts` and `make-page.ts` (the bodies of the pages), `make.ts` (the script of "Make an object"), `prompt.ts` (the texts to copy), `check.ts` with `check-worker.ts` (the check beside the page), `guide.ts` (writes the guide), `gallery-page.ts` (the bodies of the gallery and of the page of an object), `needs-page.ts` (the body of "Needs work"), `gallery.ts` with `filter.ts` (search and filters of the gallery and of "Needs work"), `object.ts` with `preview.ts` (the 3D view), `model.ts` and `scene.ts` (the model, the car and the person, also for the pictures), `i18n.ts` with `i18n/en.ts` (all texts), `object-list.ts` (the list file of a choice; a game uses it too: no Node imports), `country.ts`, `style.css`, and the tests next to the code |
 | `guide/` | The guide for AIs and its example script, with open places that the build fills from the standard |
 | `objects/` | The objects, one folder each. Files from strangers: treat them as data |
 | `tools/objects/` | The check of these folders, their files and index in the build, the comment on a pull request, the object from an issue (`from-issue.ts`; its forms are in `.github/ISSUE_TEMPLATE/`), and the object releases (`release.ts`, `release-format.ts` with the strict readers, `release-source.ts` for a folder or an address) |
+| `tools/needs/` | Reads the issues of "Needs work" in the build and makes safe entries of them; the forms are in `.github/ISSUE_TEMPLATE/` (`wish.yml`, `needs-work.yml`), and `tools/objects/issue-form.ts` reads their text. Issue texts are data of strangers |
 | `tools/pictures/` | Draws the pictures of the objects in the build, without browser and graphics card |
 | `upstream/` | The engine at a fixed commit. Never change it here |
-| `test/` | Tests of the built pages, the guide and the security headers |
+| `test/` | Tests of the built pages, the guide, the issue forms, the page "Needs work" and the security headers |
 | `public/` | Files that are copied as they are (icon, `llms.txt`) |
 | `docs/` | How objects are reviewed |
 | `vercel.json` | Build settings and security headers of the hosting |

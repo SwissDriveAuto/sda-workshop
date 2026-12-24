@@ -5,7 +5,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 import { LICENCES, OWN_WORK } from 'your-map-your-rules/tools/object-check';
-import { CONFIRMATIONS, FIELDS, REAL_NO, REAL_YES, type Field } from '../tools/objects/issue-form.ts';
+import { t } from '../src/i18n.ts';
+import { KIND_TEXT } from '../src/kinds.ts';
+import { LEVEL_TEXT } from '../src/needs-page.ts';
+import { CONFIRMATIONS, FIELDS, NEED_CONFIRMATIONS, NEED_FIELDS, REAL_NO, REAL_YES, type Field } from '../tools/objects/issue-form.ts';
 
 const folder = path.join(import.meta.dirname, '..', '.github', 'ISSUE_TEMPLATE');
 const KEYS: Record<string, readonly string[]> = {
@@ -47,7 +50,25 @@ for (const [file, fields] of forms) test(`${file} is a valid form with the field
   assert.deepEqual(byId.get('confirm').attributes.options, CONFIRMATIONS.map((label) => ({ label, required: true })));
 });
 
+for (const [file, label] of [['wish.yml', 'wish'], ['needs-work.yml', 'improve']] as const) test(`${file} is a valid form with the fields that are read`, () => {
+  const form = parse(readFileSync(path.join(folder, file), 'utf8'));
+  for (const key of ['name', 'description']) assert.ok(typeof form[key] === 'string' && form[key], key);
+  for (const key of Object.keys(form)) assert.ok(['name', 'description', 'title', 'labels', 'body'].includes(key), key);
+  assert.deepEqual(form.labels, [label]);
+  for (const element of form.body) {
+    assert.ok(element.type in KEYS, element.type);
+    for (const key of Object.keys(element.attributes)) assert.ok(KEYS[element.type]!.includes(key), `${element.type}: ${key}`);
+    if (element.type !== 'markdown' && element.type !== 'checkboxes') assert.equal(element.validations.required, true, element.id);
+  }
+  const inputs = form.body.filter((e: any) => e.type !== 'markdown');
+  assert.deepEqual(inputs.map((e: any) => [e.id, e.attributes.label]), Object.entries(NEED_FIELDS));
+  const byId = new Map<string, any>(inputs.map((e: any) => [e.id, e]));
+  assert.deepEqual(byId.get('kind').attributes.options, Object.values(KIND_TEXT).map((key) => t(key)));
+  assert.deepEqual(byId.get('level').attributes.options, Object.values(LEVEL_TEXT).map((key) => t(key)));
+  assert.deepEqual(byId.get('confirm').attributes.options, NEED_CONFIRMATIONS.map((option) => ({ label: option, required: true })));
+});
+
 test('the names of the templates differ, and the task template is still there', () => {
   const task = readFileSync(path.join(folder, 'task.md'), 'utf8').match(/^name: (.+)$/m)![1];
-  assert.ok(unique([task, ...forms.map(([file]) => parse(readFileSync(path.join(folder, file), 'utf8')).name)]));
+  assert.ok(unique([task, ...[...forms.map(([file]) => file), 'wish.yml', 'needs-work.yml'].map((file) => parse(readFileSync(path.join(folder, file), 'utf8')).name)]));
 });

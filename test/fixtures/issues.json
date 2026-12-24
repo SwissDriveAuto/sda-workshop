@@ -1,0 +1,42 @@
+[
+  {
+    "number": 101,
+    "state": "open",
+    "title": "Wish: stone trough",
+    "labels": [
+      {
+        "name": "wish"
+      }
+    ],
+    "assignees": [],
+    "body": "### What\n\nStone trough\n\n### Place\n\nOld town, Exampleville\n\n### Country\n\nSwitzerland\n\n### Kind\n\nFountain\n\n### Level\n\nEasy\n\n### Size in metres\n\n2 m wide, 1 m long, 1 m high\n\n### Why\n\nAn invented wish, for the tests.\n\n### Open sources\n\nhttps://commons.wikimedia.org/wiki/Category:Fountains\nhttps://www.openstreetmap.org/\n\n### What you confirm\n\n- [X] It is a public object that everybody can see."
+  },
+  {
+    "number": 102,
+    "state": "open",
+    "title": "Needs work: park bench",
+    "labels": [
+      {
+        "name": "improve"
+      }
+    ],
+    "assignees": [
+      {
+        "login": "person-1"
+      }
+    ],
+    "body": "### What\n\nPark bench\n\n### Place\n\nInvented park\n\n### Country\n\nAustria\n\n### Kind\n\nBench\n\n### Level\n\nMedium\n\n### Size in metres\n\nnot known\n\n### Why\n\nThe back is flat.\n\n### Open sources\n\nhttps://example.org/bench\n\n### What you confirm\n\n- [X] It is a public object that everybody can see."
+  },
+  {
+    "number": 103,
+    "state": "open",
+    "title": "Wish: __VITE_ASSET__abc__ <script>",
+    "labels": [
+      {
+        "name": "wish"
+      }
+    ],
+    "assignees": [],
+    "body": null
+  }
+]

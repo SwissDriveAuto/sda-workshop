@@ -1,6 +1,6 @@
 /** The HTML of the gallery and of the page of an object, written at build time. All words from an object.json are data of a stranger: they go through `foreignHtml`, `foreign` or `escapeHtml`. */
 import { LICENCES as OPEN_LICENCES, MODEL_GLB, type ModelFacts, type ObjectFile, type ObjectSource } from 'your-map-your-rules/tools/object-check';
-import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, objectPage, PICTURE_FILE, WORKSHOP, zipName } from './addresses.ts';
+import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, NEEDS_PAGE, needsWorkForm, objectPage, PICTURE_FILE, WORKSHOP, zipName } from './addresses.ts';
 import { bytesText } from './bytes.ts';
 import { countryOf, type Country } from './country.ts';
 import { escapeHtml, foreign, foreignHtml, text } from './html.ts';
@@ -23,9 +23,9 @@ const COUNTRY_TEXT: Readonly<Record<Country, MessageKey>> = { ch: 'countrySwitze
 /** What the script of the gallery compares (filter.ts). */
 const attribute = (value: string): string => escapeHtml(foreign(value));
 
-function select(id: string, label: MessageKey, all: MessageKey, choices: readonly (readonly [value: string, key: MessageKey])[]): string {
+export function select(id: string, label: MessageKey, all: MessageKey, choices: readonly (readonly [value: string, key: MessageKey | { name: string }])[]): string {
   if (choices.length < 2) return '';
-  const options = choices.map(([value, key]) => `<option value="${escapeHtml(value)}">${text(key)}</option>`).join('');
+  const options = choices.map(([value, key]) => `<option value="${escapeHtml(value)}">${typeof key === 'string' ? text(key) : escapeHtml(key.name)}</option>`).join('');
   // "all" has a value that no object has, because an empty one stands for "no country"
   return `<div class="field"><label for="${id}">${text(label)}</label><select id="${id}"><option value="*">${text(all)}</option>${options}</select></div>`;
 }
@@ -59,7 +59,7 @@ ${select('kind', 'filterKind', 'filterKindAll', kinds)}${select('country', 'filt
 <ul id="objects" class="gallery">${sorted.map((object) => card(object, size)).join('\n')}</ul>`;
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" class="wide" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${MAKE_PAGE}">${text('makeLink')}</a></nav>
+<nav class="places"><a href="/">${text('home')}</a> <a href="${MAKE_PAGE}">${text('makeLink')}</a> <a href="${NEEDS_PAGE}">${text('needsLink')}</a></nav>
 <header><h1>${text('galleryTitle')}</h1><p>${text('galleryIntro')}</p></header>
 ${objects.length ? list : `<p>${text('galleryEmpty')}</p>`}
 <p>${text('inReviewIntro')} <a href="${IN_REVIEW}">${text('inReviewLink')}</a></p>
@@ -139,7 +139,7 @@ export function renderObjectPage({ object, model, zipBytes }: ObjectPageData, pi
 <section aria-labelledby="facts"><h2 id="facts">${text('factsTitle')}</h2><dl>${facts.map(([key, value]) => `<dt>${text(key)}</dt><dd>${value}</dd>`).join('')}</dl></section>
 <section aria-labelledby="download"><h2 id="download">${text('downloadTitle')}</h2>
 <ul class="links"><li><a href="${home}${zipName(id)}" download>${text('downloadZip', { size: bytesText(zipBytes) })}</a></li><li><a href="${home}${MODEL_GLB}" download="${id}.glb">${text('downloadModel', { size: bytesText(model.bytes) })}</a></li>
-<li><a href="${WORKSHOP}/tree/main/objects/${id}">${text('sourceFolder')}</a></li></ul><p class="hint">${text('downloadNote')}</p></section>
+<li><a href="${WORKSHOP}/tree/main/objects/${id}">${text('sourceFolder')}</a></li></ul><p class="hint">${text('downloadNote')}</p><p><a href="${escapeHtml(needsWorkForm(id))}">${text('objectNeedsWork')}</a></p></section>
 <section aria-labelledby="sources"><h2 id="sources">${text('sourcesUsedTitle')}</h2>${sources.length ? `<ul class="links">${sources.map(source).join('')}</ul>` : `<p>${text('sourcesNone')}</p>`}</section>
 </div></div>
 <p class="hint"><a href="${LICENCES}">${text('licences')}</a></p>

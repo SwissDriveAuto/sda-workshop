@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
-import { GALLERY, GUIDE, LICENCES, objectPage } from './src/addresses.ts';
+import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, objectPage } from './src/addresses.ts';
 import { objectTitle, renderGallery, renderObjectPage } from './src/gallery-page.ts';
 import { renderGuide } from './src/guide.ts';
+import { renderNeedsPage, type NeedList } from './src/needs-page.ts';
 import { t } from './src/i18n.ts';
 import { fillPage, PAGES } from './src/page.ts';
+import { readNeeds } from './tools/needs/issues.ts';
 import { entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './tools/objects/check.ts';
 import { indexJson, objectFiles, readObjects, siteFiles } from './tools/objects/index.ts';
 import { PICTURE } from './tools/pictures/object.ts';
@@ -95,6 +97,47 @@ async function serveObject(server: ViteDevServer, address: string): Promise<{ na
   return content === undefined ? undefined : { name: address, content };
 }
 
+/**
+ * The page "Needs work", with the open issues from GitHub. `YMYR_ISSUES` names a file to read instead, or `none`.
+ * It is filled at the end, like the gallery, so that Vite never reads words of a stranger.
+ */
+function needsWork(): Plugin {
+  let root = '';
+  const read = (): Promise<NeedList> =>
+    readNeeds({ from: process.env.YMYR_ISSUES, root, token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN, fetch });
+  const fill = (frame: string, list: NeedList): string => fillPage(frame, t('needsTitle'), renderNeedsPage(list));
+  /** `npm run dev` asks once: GitHub limits the requests. Start it again for a newer list. */
+  let kept: Promise<NeedList> | undefined;
+  return {
+    name: 'ymyr-needs-work',
+    enforce: 'post',
+    configResolved(config) {
+      root = config.root;
+    },
+    async generateBundle(_, bundle) {
+      const file = bundle[NEEDS_PAGE.slice(1)];
+      if (file?.type !== 'asset') throw new Error(`no ${NEEDS_PAGE} in the build`);
+      const list = await read();
+      if (list.warning) this.warn(list.warning);
+      file.source = fill(String(file.source), list);
+    },
+    configureServer(server) {
+      server.middlewares.use(NEEDS_PAGE, (_, response, next) => {
+        const page = async (): Promise<string> => {
+          const list = await (kept ??= read());
+          if (list.warning) server.config.logger.warn(list.warning);
+          const frame = await readFile(path.join(root, NEEDS_PAGE), 'utf8');
+          return fill(await server.transformIndexHtml(NEEDS_PAGE, frame), list);
+        };
+        page().then((html) => {
+          response.setHeader('Content-Type', TYPES['.html']!);
+          response.end(html);
+        }, next);
+      });
+    },
+  };
+}
+
 /** The code of others in the pages: their licence asks for its text. (`build.license` of Vite does not look into workers.) */
 const licences: Plugin = {
   name: 'ymyr-licences',
@@ -105,13 +148,13 @@ const licences: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [pages, guide, licences, objects],
+  plugins: [pages, guide, licences, objects, needsWork()],
   build: {
     target: 'es2022',
     // the security policy allows own files only, no data: addresses
     assetsInlineLimit: 0,
     // three.js, in a file that loads only on the page of an object
     chunkSizeWarningLimit: 700,
-    rolldownOptions: { input: [...Object.keys(PAGES).map((path) => path.slice(1)), ...Object.values(FRAMES)] },
+    rolldownOptions: { input: [...Object.keys(PAGES).map((path) => path.slice(1)), NEEDS_PAGE.slice(1), ...Object.values(FRAMES)] },
   },
 });

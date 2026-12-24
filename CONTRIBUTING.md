@@ -8,6 +8,14 @@ The [code of conduct](CODE_OF_CONDUCT.md) applies to everybody.
 
 The site has no upload yet, and it is not online yet. Objects come in on GitHub, in one of two ways: [with an issue](#send-an-object-without-git) (no Git needed) or [with a pull request](#send-an-object-with-a-pull-request).
 
+## Wish for an object, or say what needs work
+
+You need no file and no knowledge of 3D. Open the form [Wish for a missing object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=wish.yml) or [An object needs work](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=needs-work.yml). Choose a public object that everybody can see, never a private house, and name open sources. Your issue shows on the page "Needs work" of the site after its next build.
+
+**To help with one,** pick it on that page or in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues?q=is%3Aissue%20is%3Aopen%20label%3Awish%2Cimprove), write a comment that you work on it, and make it as below. A maintainer assigns you, and the page then says that somebody works on it.
+
+A maintainer hides an entry by closing its issue or removing its label.
+
 ## Send an object without Git
 
 This part is for you if you never used GitHub.
@@ -47,6 +55,7 @@ One object or one change of an object per pull request is easiest to review. No 
 
 You can:
 
+- wish for an object or say that one needs work (see above);
 - say in an issue what was difficult when you made an object;
 - pick a task from the [board](https://github.com/users/firepol-ai/projects/3) (view "Ready to start") and write a comment on it that you work on it;
 - read [how objects will be reviewed](docs/WORKFLOW.md) and say in an issue what you would change;

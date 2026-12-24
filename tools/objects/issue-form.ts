@@ -35,26 +35,65 @@ export interface IssueForm {
   unticked: readonly string[];
 }
 
-/** Throws when this is not the text of one of the forms. */
-export function readForm(body: string): IssueForm {
-  const byLabel = new Map(Object.entries(FIELDS).map(([field, label]) => [`### ${label}`, field as Field]));
-  const found = new Map<Field, string[]>();
+/**
+ * The text below each heading of a form, by the field: '' when it has no answer, nothing when the heading is not there.
+ * Throws when a heading is there twice.
+ */
+function sections<F extends string>(body: string, labels: Readonly<Record<F, string>>): Partial<Record<F, string>> {
+  const byLabel = new Map((Object.keys(labels) as F[]).map((field) => [`### ${labels[field]}`, field]));
+  const found = new Map<F, string[]>();
   let lines: string[] | undefined;
   for (const line of body.split(/\r\n|\r|\n/)) {
     const field = byLabel.get(line.trimEnd());
     if (!field) lines?.push(line);
-    else if (found.has(field)) throw new Error(`the issue has the heading "${FIELDS[field]}" twice. Keep each field of the form once.`);
+    else if (found.has(field)) throw new Error(`the issue has the heading "${labels[field]}" twice. Keep each field of the form once.`);
     else found.set(field, (lines = []));
   }
-  if (!found.has('zip')) throw new Error(`the issue has no field "${FIELDS.zip}". It must be made with the form "New object" or "Better version of an object".`);
-  const value = (field: Field): string => {
-    const text = (found.get(field) ?? []).join('\n').trim();
-    return text === '_No response_' ? '' : text;
-  };
+  return Object.fromEntries(
+    [...found].map(([field, text]) => {
+      const value = text.join('\n').trim();
+      return [field, value === '_No response_' ? '' : value];
+    }),
+  ) as Partial<Record<F, string>>;
+}
+
+/** Throws when this is not the text of one of the forms. */
+export function readForm(body: string): IssueForm {
+  const found = sections<Field>(body, FIELDS);
+  if (found.zip === undefined) throw new Error(`the issue has no field "${FIELDS.zip}". It must be made with the form "New object" or "Better version of an object".`);
+  const value = (field: Field): string => found[field] ?? '';
   const ticked = new Set([...value('confirm').matchAll(/^- \[[xX]\] (.+)$/gm)].map((m) => m[1]!.trim()));
   return {
-    kind: found.has('id') || found.has('better') ? 'better' : 'new',
+    kind: found.id !== undefined || found.better !== undefined ? 'better' : 'new',
     fields: Object.fromEntries(Object.keys(FIELDS).map((field) => [field, value(field as Field)])) as Record<Field, string>,
     unticked: CONFIRMATIONS.filter((text) => !ticked.has(text)),
   };
+}
+
+/** The forms "Wish for a missing object" and "An object needs work" (tools/needs/). Both have the same fields. */
+export const NEED_FIELDS = {
+  what: 'What',
+  place: 'Place',
+  country: 'Country',
+  kind: 'Kind',
+  level: 'Level',
+  size: 'Size in metres',
+  why: 'Why',
+  sources: 'Open sources',
+  confirm: 'What you confirm',
+} as const;
+export type NeedField = keyof typeof NEED_FIELDS;
+
+export const NEED_CONFIRMATIONS: readonly string[] = [
+  'It is a public object that everybody can see.',
+  'It is not a private house.',
+  'Nothing here comes from Google Street View or other Google imagery.',
+  'I know that my account name and this issue are public.',
+];
+
+/** Throws when this is not the text of one of these two forms. */
+export function readNeedForm(body: string): Readonly<Record<NeedField, string>> {
+  const found = sections<NeedField>(body, NEED_FIELDS);
+  if (found.what === undefined) throw new Error(`the issue has no field "${NEED_FIELDS.what}"`);
+  return Object.fromEntries(Object.keys(NEED_FIELDS).map((field) => [field, found[field as NeedField] ?? ''])) as Record<NeedField, string>;
 }

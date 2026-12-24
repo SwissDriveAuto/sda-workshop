@@ -111,22 +111,63 @@ npm run objects -- download <from> <folder> --list my-list.json
 npm run objects -- download <from> <folder> --release <id>
 ```
 
-`<from>` is a folder or an address (`https://…`). No command sends anything. No key and no account is needed for a download.
+`<from>` is a folder or an address (`https://…`). None of these commands sends anything. No key and no account is needed for a download.
 
 | File | Contents |
 |---|---|
-| `releases.json` | `ymyr-object-releases`: the releases, oldest first, each with its `id` and the ids of the `new`, `changed` and `removed` objects since the one before. The only file that changes |
+| `releases.json` | `ymyr-object-releases`: the releases, oldest first, each with its `id` and the ids of the `new`, `changed` and `removed` objects since the one before. A new release changes it |
+| `withdrawn.json` | `ymyr-object-withdrawn`: the models that no release gives any more (see [Withdraw an object](#withdraw-an-object)). Only when there is one |
 | `releases/<id>.json` | `ymyr-object-release`: the index. `credits`, `places` (when an object has a place) and `objects`, sorted by id: the fields of their `object.json` without the place, and `files` with `sha256` and `size` of `model.glb` and `LICENSE.txt` |
 | `files/<aa>/<sha256>.<ext>` | Every other file, named by its hash: `.glb` a model, `.txt` a licence text or the credits, `.json` the places |
 | `.meta/` | Content type and cache time of each file, for the storage code of the engine. A web server does not need it |
 
 - **The id of a release is the SHA-256 of its index**, and the index has the hash of every other file. So a game that keeps the full id can trust what it gets. The same objects always give the same bytes and the same id: no time and no path is in a release.
-- **Old releases stay.** The commands never remove a file. To stay on a release, or to go back, use `--release <id>`; the folder then ends with that one.
+- **Old releases stay.** `release` never removes a file, and an index never changes. Only a withdrawn model goes, also from old releases. To stay on a release, or to go back, use `--release <id>`; the folder then ends with that one.
 - **Two licences.** `ymyr-object-places` is map data under the ODbL (`id`, `country` when it is known, `place`). The models keep their own licences. So they are separate files.
 - **The credits** are plain text to show to players, in UTF-8. The names in it are words of strangers: show it as text, never as HTML.
 - **A choice** becomes a release of its own in the folder, with its own credits and places.
 - **Nothing is trusted** in a download: every size and hash is compared, and the engine checks each object again. When something is wrong, the command says what, and the folder still ends with the release that it had. An address must be `https://` (`http://` only for this computer) and may not lead to another one.
 - `source/` is not in a release.
+
+### Withdraw an object
+
+Sometimes an object must go, also from old releases. This deletes its `model.glb` for ever and puts the hash on the public list `withdrawn.json`.
+
+```sh
+npm run objects -- withdraw <folder> <object id>          # shows what would go, changes nothing
+npm run objects -- withdraw <folder> <object id> --yes    # does it
+npm run objects -- withdraw <folder> <object id> --file <hash>    # only this version (at least the first 8 signs)
+npm run objects -- withdraw --storage <object id>         # in the object storage
+```
+
+```json
+{ "format": "ymyr-object-withdrawn", "version": 1, "files": [{ "sha256": "…", "objects": ["park-bench"], "date": "2026-01-31", "reason": "removed on request" }] }
+```
+
+- `--reason` is `"removed on request"` (default), `"breaks a rule of the workshop"` or `"faulty file"`. No other text is possible, so that no personal data gets into the list.
+- `--storage` takes the storage and its keys from the environment variables of the [storage code of the engine](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/tools/storage/README.md) (`S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…`). The command reads no `.env` file. The keys must be allowed to read, write, delete and list: without the right to list, many storages answer 403 and not 404 for a missing file, and the command then stops.
+- When two objects have the same model, both lose it. The command names them first.
+
+**What stays.** A release never changes, so the name of the object, its credits, its place and the text of its licence stay readable in old releases. Git history and the copies of others stay too.
+
+**For maintainers, in this order:**
+
+1. Run the command without `--yes` and read what it shows.
+2. Run it with `--yes` for every place that has the releases: the folder in which you make them, and the storage. Do not make or upload a release at the same time. Never replace a `withdrawn.json` by a shorter one.
+3. Take the object out of `objects/` with a pull request, and build the site again. Until then `release` refuses the object. It knows only the exact file: a changed model has another hash.
+4. Empty the cache in front of the files, if there is one. The files are sent as `immutable` for a year, so a cache can give a deleted file for a long time.
+5. If the storage keeps old versions of files, delete those too. Until then it still has the file.
+
+The command reads all releases, writes the list, reads it back, and only then deletes the files and looks if they are gone. **When it breaks,** it names each file that can still be there and ends with exit code 1. Run the same command again: it finishes, and earlier dates and reasons stay. When a release or the list cannot be read, it changes nothing.
+
+**What a game must do:**
+
+1. Read `withdrawn.json` before it takes a release, also when it stays on an old one. "Not found" (404) means that nothing is withdrawn. After any other error, or when the list is not valid, take nothing new and try again later.
+2. Leave out each object whose `model.glb` is on the list, by its `sha256`, not by its id: a new version of the object can be fine.
+3. Delete the withdrawn models that it already has, and do not show them. Never keep one as "the version from before".
+4. Remember the list and only add to it. Use it only to take away, never to add or replace something: it has no signature.
+
+`download` does the same: it takes over the list into the folder, deletes the withdrawn models there and says what it left out. Without them the result is a release of its own, as with a choice. The server of the files must answer 404 for a file that does not exist.
 
 ### The list file
 

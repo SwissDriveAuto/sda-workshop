@@ -6,16 +6,20 @@ import { ALL, checkChoice, LIST_LIMITS, parseList, type Choice } from '../../src
 import { changedEntries, checkEntries, entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './check.ts';
 import { fromIssue } from './from-issue.ts';
 import { readObjects } from './index.ts';
-import type { Changes } from './release-format.ts';
+import { isReason, modelKey, WITHDRAWN_KEY, WITHDRAWN_REASONS, type Changes } from './release-format.ts';
 import { openSource } from './release-source.ts';
+import { folderToChange, storageToChange } from './release-store.ts';
 import { compareReleases, downloadRelease, writeRelease, type Saved } from './release.ts';
 import { oneLine, passed, type CheckResult } from './result.ts';
+import { planWithdrawal, withdraw, type Withdrawal } from './withdraw.ts';
 
 const USAGE = `Usage: npm run objects -- check [ids…]
        npm run objects -- from-issue <number> [--open]
        npm run objects -- release <folder>
        npm run objects -- compare <folder or address> [<older> [<newer>]]
        npm run objects -- download <folder or address> <folder>
+       npm run objects -- withdraw <folder> <object id>
+       npm run objects -- withdraw --storage <object id>
 
 check: without ids, all folders in objects/ are checked. Exit code 1 when there is a problem.
   --root <folder>    Check this folder instead of objects/.
@@ -36,7 +40,14 @@ download: gets the newest release, checks every file and fetches only what the f
   --object <id>      Only this object. This and the next two can be given more than once, and together:
   --country <ch>     also all objects of this country,
   --kind <kind>      also all objects of this kind.
-  --list <file>      Take the choice from this list file.`;
+  --list <file>      Take the choice from this list file.
+It leaves out what is withdrawn, and deletes withdrawn models in the folder.
+
+withdraw: takes the models of an object out of all releases, for ever. Without --yes it only shows what it would do.
+  --file <hash>      Only this version of the model: its SHA-256, or at least the first 8 signs of it.
+  --reason <reason>  ${WITHDRAWN_REASONS.map((reason, i) => `"${reason}"${i ? '' : ' (default)'}`).join(', ')}.
+  --storage          The object storage of the environment variables (STORAGE, S3_…), in place of a folder.
+  --yes              Do it: write the list ${WITHDRAWN_KEY}, then delete the files.`;
 
 export function resultLines({ objects, more }: CheckResult): string[] {
   const lines = objects.flatMap(({ folder, problems, more }) => [
@@ -60,6 +71,48 @@ const savedLines = ({ id, objects, added, changes, files, bytes }: Saved): strin
   `  ${files} new file(s), ${bytesText(bytes)}`,
 ];
 
+const planLines = (where: string, { id, files, leftovers }: Withdrawal): string[] => [
+  `${id} in ${where}: ${files.length} model file(s)`,
+  ...files.flatMap(({ sha256, size, releases, objects, listed, there }) => {
+    const others = objects.filter((other) => other !== id);
+    return [
+      `  ${modelKey(sha256)}, ${bytesText(size)}${there ? '' : ', already gone'}`,
+      `    in ${releases.length} release(s): ${releases.map((release) => release.slice(0, 8)).join(', ')}`,
+      ...(others.length ? [`    also the model of: ${others.join(', ')}. They lose it too.`] : []),
+      ...(listed ? [`    on the list since ${listed.date}: ${listed.reason}. This stays.`] : []),
+    ];
+  }),
+  ...leftovers.map((key) => `  Still there from an earlier withdrawal, goes too: ${key}`),
+];
+
+const WITHDRAW_OPTIONS: readonly string[] = ['file', 'reason', 'storage', 'yes'];
+interface WithdrawValues {
+  file?: string | undefined;
+  reason?: string | undefined;
+  storage?: boolean | undefined;
+  yes?: boolean | undefined;
+}
+
+async function runWithdraw(values: WithdrawValues, args: string[], log: (line: string) => void): Promise<number> {
+  // an option that does nothing here could make somebody believe that less is withdrawn
+  const wrong = Object.keys(values).find((name) => !WITHDRAW_OPTIONS.includes(name));
+  if (wrong) throw new Error(`withdraw has no option --${wrong}`);
+  const { reason = WITHDRAWN_REASONS[0] } = values;
+  if (!isReason(reason)) throw new Error(`the reason is one of: ${WITHDRAWN_REASONS.join(', ')}`);
+  const id = args.at(-1)!;
+  const store = values.storage ? storageToChange(process.env) : folderToChange(args[0]!);
+  const plan = await planWithdrawal(store, id, values.file);
+  for (const line of planLines(store.name, plan)) log(line);
+  if (!values.yes) {
+    if (plan.files.some(({ listed }) => !listed)) log(`Reason for the list: ${reason}`);
+    log('Nothing was changed. With --yes the files go for ever.');
+    return 0;
+  }
+  await withdraw(store, plan, reason, log);
+  log(`Done: no release in ${store.name} gives these files any more. Next: take the object out of objects/ with a pull request, and empty a cache in front of the files (see the README, "Withdraw an object").`);
+  return 0;
+}
+
 /** The choice of the options, or of the list file. */
 async function choiceOf({ list, object, country, kind }: { list?: string | undefined; object?: string[] | undefined; country?: string[] | undefined; kind?: string[] | undefined }): Promise<Choice> {
   const single = object ?? country ?? kind;
@@ -74,7 +127,7 @@ export async function run(argv: string[], log: (line: string) => void = console.
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, open: { type: 'boolean' }, release: { type: 'string' }, list: { type: 'string' }, object: { type: 'string', multiple: true }, country: { type: 'string', multiple: true }, kind: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' } },
+      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, open: { type: 'boolean' }, release: { type: 'string' }, list: { type: 'string' }, object: { type: 'string', multiple: true }, country: { type: 'string', multiple: true }, kind: { type: 'string', multiple: true }, file: { type: 'string' }, reason: { type: 'string' }, storage: { type: 'boolean' }, yes: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     });
     const [command, ...ids] = positionals;
     if (!values.help && command === 'from-issue' && ids.length === 1) return await fromIssue(ids[0]!, values.open === true, log);
@@ -89,11 +142,13 @@ export async function run(argv: string[], log: (line: string) => void = console.
       return 0;
     }
     if (!values.help && command === 'download' && ids.length === 2) {
-      const saved = await downloadRelease(openSource(ids[0]!), ids[1]!, { choice: await choiceOf(values), release: values.release });
+      const saved = await downloadRelease(openSource(ids[0]!), ids[1]!, { choice: await choiceOf(values), release: values.release, tell: log });
       for (const line of savedLines(saved)) log(line);
       if (saved.unknown.length) log(`Note: not in this release: ${saved.unknown.join(', ')}`);
+      if (saved.withdrawn.length) log(`Note: withdrawn by the workshop, so left out: ${saved.withdrawn.join(', ')}`);
       return 0;
     }
+    if (!values.help && command === 'withdraw' && ids.length === (values.storage ? 1 : 2)) return await runWithdraw(values, ids, log);
     if (values.help || command !== 'check') {
       log(USAGE);
       return values.help ? 0 : 1;

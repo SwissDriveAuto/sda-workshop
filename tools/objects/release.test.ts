@@ -1,49 +1,14 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { after, test } from 'node:test';
+import { test } from 'node:test';
 import { fileKey } from 'your-map-your-rules/tools/publish-format';
 import { checkChoice } from '../../src/object-list.ts';
-import { OBJECTS_FOLDER } from './check.ts';
 import { readObjects } from './index.ts';
 import { run } from './main.ts';
 import { folderSource, webSource } from './release-source.ts';
 import { compareReleases, downloadRelease, listReleases, writeRelease } from './release.ts';
-
-const root = await mkdtemp(path.join(tmpdir(), 'ymyr-release-'));
-after(() => rm(root, { recursive: true, force: true }));
-let folders = 0;
-const newFolder = (): string => path.join(root, String(folders++));
-
-const bench = path.join(OBJECTS_FOLDER, 'park-bench');
-const json = JSON.parse(await readFile(path.join(bench, 'object.json'), 'utf8'));
-const PLACE = { map: 'lv95', at: [2600000, 1200000], heading: 90 };
-/** Invented objects: benches, one that stands somewhere, one under a licence that needs its text. */
-const OBJECTS: Record<string, object> = {
-  'a-bench': {},
-  'b-tower': { kind: 'landmark', real: true, place: PLACE, collision: 'none' },
-  'c-fountain': { kind: 'fountain', author: 'Person \u202eOne', licence: 'MIT', sources: [{ use: 'model', title: 'Old fountain', author: 'Person Two', url: 'https://example.test/fountain', licence: 'MIT' }, { use: 'measure', title: 'My photos', author: { not: 'text' } }] },
-};
-
-async function objects(wanted: Record<string, object> = OBJECTS): Promise<string> {
-  const folder = newFolder();
-  for (const [id, fields] of Object.entries(wanted)) {
-    await cp(bench, path.join(folder, id), { recursive: true });
-    await writeFile(path.join(folder, id, 'object.json'), JSON.stringify({ ...json, id, ...fields }));
-    if ('licence' in fields) await writeFile(path.join(folder, id, 'LICENSE.txt'), 'MIT License. Copyright Person Two');
-  }
-  return folder;
-}
-const release = async (to: string, wanted?: Record<string, object>) => writeRelease(to, await readObjects(await objects(wanted)));
-
-async function allFiles(folder: string): Promise<Map<string, string>> {
-  const files = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
-  return new Map(await Promise.all(files.sort().map(async (f) => [path.relative(folder, f), (await readFile(f)).toString('hex')] as const)));
-}
-const readJson = async (folder: string, key: string) => JSON.parse(await readFile(path.join(folder, key), 'utf8'));
-const hash = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+import { allFiles, hash, newFolder, objects, OBJECTS, PLACE, readJson, release, root } from './test-release.ts';
 
 /** Replaces the newest index by a changed one, with its right hash: a release of somebody who means harm. */
 async function forge(folder: string, change: (index: any) => void): Promise<void> {
@@ -224,7 +189,8 @@ test('from an address only the changed files are fetched', async () => {
   await release(from, { 'a-bench': {} });
   asked.length = 0;
   await downloadRelease(source, to);
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 5);
+  assert.equal(asked[0], 'https://example.test/objects/withdrawn.json');
   assert.ok(asked.every((url) => url.startsWith('https://example.test/objects/')));
   asked.length = 0;
   await release(from, { 'a-bench': {}, 'b-tower': OBJECTS['b-tower']! });

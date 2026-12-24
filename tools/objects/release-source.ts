@@ -21,7 +21,10 @@ export function folderSource(dir: string, store: Pick<ObjectStore, 'head' | 'get
       const found = await store.head(key);
       if (!found) return undefined;
       if (found.size > limit) throw new Error(`${key} is larger than ${bytesText(limit)}`);
-      return store.getBytes(key);
+      const bytes = await store.getBytes(key);
+      // (never "there is no such file": for the list of the withdrawn files that would mean that nothing is withdrawn)
+      if (!bytes) throw new Error(`${key} is there but cannot be read`);
+      return bytes;
     },
   };
 }

@@ -21,6 +21,8 @@ export const RELEASE_LIMITS = {
   licenceText: 64 * 1024,
   /** Entries of withdrawn.json. */
   withdrawn: 10_000,
+  /** Signs of a reason in it. */
+  reason: 200,
 } as const;
 
 export type ReleaseFile = Pick<IndexedFile, 'sha256' | 'size'>;
@@ -77,7 +79,7 @@ export interface ReleaseList {
 
 export const WITHDRAWN_FORMAT = 'ymyr-object-withdrawn';
 export const WITHDRAWN_KEY = 'withdrawn.json';
-/** The only reasons, the first one is the default. Never a free text: the list is public, and personal data must not get into it. */
+/** The only reasons that we write, the first one is the default. Never a free text: the list is public, and personal data must not get into it. */
 export const WITHDRAWN_REASONS = ['removed on request', 'breaks a rule of the workshop', 'faulty file'] as const;
 export type WithdrawnReason = (typeof WITHDRAWN_REASONS)[number];
 /** A `model.glb` that no release gives any more. */
@@ -87,7 +89,8 @@ export interface WithdrawnFile {
   objects: string[];
   /** YYYY-MM-DD */
   date: string;
-  reason: WithdrawnReason;
+  /** One of ours, or the text of a newer list. Words of a stranger: never show them as HTML. */
+  reason: string;
 }
 export interface WithdrawnList {
   format: typeof WITHDRAWN_FORMAT;
@@ -195,6 +198,7 @@ export function parseReleases(bytes: Uint8Array): ReleaseList {
 }
 
 export const isReason = (value: unknown): value is WithdrawnReason => (WITHDRAWN_REASONS as readonly unknown[]).includes(value);
+const isShortText = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= RELEASE_LIMITS.reason && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value);
 const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
 
 export function parseWithdrawn(bytes: Uint8Array): WithdrawnFile[] {
@@ -209,7 +213,8 @@ export function parseWithdrawn(bytes: Uint8Array): WithdrawnFile[] {
       const ids = list(objects, RELEASE_LIMITS.objects, 'objects', fail).map((id) => newId(id, own, `file ${i + 1}`, fail));
       if (!ids.length) fail(`file ${i + 1}: "objects" is empty`);
       if (!isDate(date)) return fail(`file ${i + 1}: "date" is not a date like 2026-01-31`);
-      if (!isReason(reason)) return fail(`file ${i + 1}: "reason" is not one of: ${WITHDRAWN_REASONS.join(', ')}`);
+      // a later version can have other reasons: an old reader must still take the files out
+      if (!isShortText(reason)) return fail(`file ${i + 1}: "reason" is not a text of one line with at most ${RELEASE_LIMITS.reason} signs`);
       return { sha256, objects: ids, date, reason };
     });
   });

@@ -160,6 +160,8 @@ The comment workflow works only when it is on `main`. A pull request can change 
 
 **The owner has nothing to set.** The workflows name their own rights and use no secret. GitHub may ask you to approve the first run of a new contributor.
 
+To stop a pull request with a failed check from being merged, add a rule for `main` on GitHub that requires the status check `check` (its build also checks all objects).
+
 ## The engine package
 
 The object standard and its check come from [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules), a git submodule in `upstream/` at a fixed commit, installed as the package `your-map-your-rules` (`file:upstream`).
@@ -169,18 +171,6 @@ The object standard and its check come from [your-map-your-rules](https://github
 - **Load only what a page needs.** The page "Make an object" loads the check (`your-map-your-rules/tools/object-check`) in a worker, and not the engine or three.js. A test looks at this.
 - **three.js** is a package of this repository too, in the version range of the engine. A test compares them: change both together.
 - npm installs all packages of the engine too, but only the used parts get into the site.
-
-## Hosting (for the owner)
-
-The repository is ready for Vercel. Nothing is deployed and no account is connected.
-
-1. In Vercel, add a new project and import this repository. Make it its own project, not a part of another one.
-2. Keep the settings from `vercel.json`: install `npm ci`, build `npm run build`, output folder `dist`. Set the Node.js version to 24.x. No environment variables are needed.
-3. Choose the address: the free `*.vercel.app` name of the project, or an own domain (Settings, Domains).
-4. After the first deployment, open the page and look at the response headers: the security policy must be there. Check a zip on the page "Make an object", turn an object of the gallery, and open `/object-guide.md`.
-5. Check the terms of the plan: a free plan may forbid commercial use. The site has no ads and sells nothing.
-
-To stop a pull request with a failed check from being merged, add a rule for `main` on GitHub that requires the status check `check` (its build also checks all objects).
 
 ## Licences
 

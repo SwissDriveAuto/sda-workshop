@@ -8,7 +8,7 @@ import { checkZip, KINDS, LICENCES, OBJECT_FIELDS, SOURCE_USES } from 'your-map-
 import { renderGuide } from '../src/guide.ts';
 
 const guide = renderGuide();
-const folder = mkdtempSync(path.join(tmpdir(), 'ymyr-guide-'));
+const folder = mkdtempSync(path.join(tmpdir(), 'workshop-guide-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // a computer without Python can work on the site; GitHub must always run the example

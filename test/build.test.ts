@@ -20,8 +20,8 @@ let files: string[] = [];
 
 before(async () => {
   // the build must not ask GitHub for the issues: they come from a file
-  process.env.YMYR_ISSUES = 'test/fixtures/issues.json';
-  out = await mkdtemp(path.join(tmpdir(), 'ymyr-build-'));
+  process.env.WORKSHOP_ISSUES = 'test/fixtures/issues.json';
+  out = await mkdtemp(path.join(tmpdir(), 'workshop-build-'));
   await build({ root, logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
   for (const address of ADDRESSES) pages.set(address, await readFile(path.join(out, address), 'utf8'));
   files = await readdir(out, { recursive: true });

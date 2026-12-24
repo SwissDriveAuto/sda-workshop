@@ -9,7 +9,7 @@ OBJECT = {
     "id": "park-bench",
     "kind": "bench",
     "name": "Park bench",
-    "author": "Your Map, Your Rules",
+    "author": "Swiss Drive Auto",
     "licence": "CC0-1.0",
     "sources": [],
     "real": False,

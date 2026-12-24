@@ -6,7 +6,7 @@
 |---|---|---|
 | **Chat AI** | You have ChatGPT, Claude or similar, and nothing installed | Copy a prompt from the site. The AI makes a zip. Send it |
 | **Own model** | You use Blender or similar | Follow the object standard and send the GLB |
-| **Public tools** | You have Your Map, Your Rules installed | Make the object, run the check, send it |
+| **Public tools** | You have Swiss Drive Auto installed | Make the object, run the check, send it |
 
 All ways end in the same place, with the same check.
 

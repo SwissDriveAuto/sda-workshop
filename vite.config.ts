@@ -18,7 +18,7 @@ const FRAMES = { gallery: 'gallery.html', object: 'object.html' } as const;
 
 /** The pages are written at build time: the start page needs no script in the browser. */
 const pages: Plugin = {
-  name: 'ymyr-pages',
+  name: 'workshop-pages',
   transformIndexHtml(html, { path }) {
     const page = PAGES[path];
     // the pages with objects are filled by the plugin below
@@ -28,7 +28,7 @@ const pages: Plugin = {
 
 /** The guide for AIs, with the numbers of the engine's standard. */
 const guide: Plugin = {
-  name: 'ymyr-guide',
+  name: 'workshop-guide',
   generateBundle() {
     this.emitFile({ type: 'asset', fileName: GUIDE.slice(1), source: renderGuide() });
   },
@@ -42,7 +42,7 @@ const guide: Plugin = {
 
 /** The objects, their index, the gallery and a page for each. A folder that fails the check stops the build. */
 const objects: Plugin = {
-  name: 'ymyr-objects',
+  name: 'workshop-objects',
   enforce: 'post', // after Vite has put its addresses into the frames
   async generateBundle(_, bundle) {
     const frame = (name: string): string => {
@@ -98,18 +98,18 @@ async function serveObject(server: ViteDevServer, address: string): Promise<{ na
 }
 
 /**
- * The page "Needs work", with the open issues from GitHub. `YMYR_ISSUES` names a file to read instead, or `none`.
+ * The page "Needs work", with the open issues from GitHub. `WORKSHOP_ISSUES` names a file to read instead, or `none`.
  * It is filled at the end, like the gallery, so that Vite never reads words of a stranger.
  */
 function needsWork(): Plugin {
   let root = '';
   const read = (): Promise<NeedList> =>
-    readNeeds({ from: process.env.YMYR_ISSUES, root, token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN, fetch });
+    readNeeds({ from: process.env.WORKSHOP_ISSUES, root, token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN, fetch });
   const fill = (frame: string, list: NeedList): string => fillPage(frame, t('needsTitle'), renderNeedsPage(list));
   /** `npm run dev` asks once: GitHub limits the requests. Start it again for a newer list. */
   let kept: Promise<NeedList> | undefined;
   return {
-    name: 'ymyr-needs-work',
+    name: 'workshop-needs-work',
     enforce: 'post',
     configResolved(config) {
       root = config.root;
@@ -140,7 +140,7 @@ function needsWork(): Plugin {
 
 /** The code of others in the pages: their licence asks for its text. (`build.license` of Vite does not look into workers.) */
 const licences: Plugin = {
-  name: 'ymyr-licences',
+  name: 'workshop-licences',
   generateBundle() {
     const texts = ['your-map-your-rules', 'fflate', 'three'].map((name) => `${name}\n\n${readFileSync(new URL(`node_modules/${name}/LICENSE`, import.meta.url), 'utf8').trim()}\n`);
     this.emitFile({ type: 'asset', fileName: LICENCES.slice(1), source: texts.join('\n---\n\n') });

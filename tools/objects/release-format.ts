@@ -3,7 +3,8 @@
  * address, so nothing in it is trusted. The fields of an object itself are checked by the engine, together with its
  * model (release.ts); here is what the release adds.
  *
- *   releases.json                      the releases, oldest first; the only file that changes
+ *   releases.json                      the releases, oldest first; it changes
+ *   withdrawn.json                     the models that were taken out of all releases; it changes, and only gets longer
  *   releases/<sha256>.json             the index of a release, named by its own hash
  *   files/<aa>/<sha256>.<ext>          models, licence texts, places and credits, by their hash (layout of the engine)
  */
@@ -15,9 +16,11 @@ const MB = 1024 * 1024;
 export const RELEASE_LIMITS = {
   objects: 10_000,
   releases: 1000,
-  /** Of releases.json, of an index, of the places and of the credits. */
+  /** Of releases.json, of withdrawn.json, of an index, of the places and of the credits. */
   bytes: 32 * MB,
   licenceText: 64 * 1024,
+  /** Entries of withdrawn.json. */
+  withdrawn: 10_000,
 } as const;
 
 export type ReleaseFile = Pick<IndexedFile, 'sha256' | 'size'>;
@@ -72,7 +75,29 @@ export interface ReleaseList {
   releases: { id: string; changes: Changes }[];
 }
 
+export const WITHDRAWN_FORMAT = 'ymyr-object-withdrawn';
+export const WITHDRAWN_KEY = 'withdrawn.json';
+/** The only reasons, the first one is the default. Never a free text: the list is public, and personal data must not get into it. */
+export const WITHDRAWN_REASONS = ['removed on request', 'breaks a rule of the workshop', 'faulty file'] as const;
+export type WithdrawnReason = (typeof WITHDRAWN_REASONS)[number];
+/** A `model.glb` that no release gives any more. */
+export interface WithdrawnFile {
+  sha256: string;
+  /** Ids of all objects that had it, sorted. */
+  objects: string[];
+  /** YYYY-MM-DD */
+  date: string;
+  reason: WithdrawnReason;
+}
+export interface WithdrawnList {
+  format: typeof WITHDRAWN_FORMAT;
+  version: 1;
+  /** Sorted by hash, each once. */
+  files: WithdrawnFile[];
+}
+
 export const releaseKey = (id: string): string => `releases/${id}.json`;
+export const modelKey = (sha256: string): string => fileKey(sha256, MODEL_GLB);
 export const placesKey = (sha256: string): string => fileKey(sha256, 'places.json');
 export const creditsKey = (sha256: string): string => fileKey(sha256, 'credits.txt');
 /** The files of an object that a release has. The names in an index are only these, so they are never a path. */
@@ -167,6 +192,45 @@ export function parseReleases(bytes: Uint8Array): ReleaseList {
       return { id: entry.id, changes: { new: ids('new'), changed: ids('changed'), removed: ids('removed') } };
     }),
   }));
+}
+
+export const isReason = (value: unknown): value is WithdrawnReason => (WITHDRAWN_REASONS as readonly unknown[]).includes(value);
+const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+
+export function parseWithdrawn(bytes: Uint8Array): WithdrawnFile[] {
+  return parse(bytes, WITHDRAWN_FORMAT, WITHDRAWN_KEY, (json, fail) => {
+    const seen = new Set<string>();
+    return list(json.files, RELEASE_LIMITS.withdrawn, 'files', fail).map((value, i) => {
+      const { sha256, objects, date, reason } = fields(value, `file ${i + 1}`, fail);
+      if (!isSha256(sha256)) return fail(`file ${i + 1}: "sha256" is not a SHA-256`);
+      if (seen.has(sha256)) fail(`${sha256} is in it twice`);
+      seen.add(sha256);
+      const own = new Set<string>();
+      const ids = list(objects, RELEASE_LIMITS.objects, 'objects', fail).map((id) => newId(id, own, `file ${i + 1}`, fail));
+      if (!ids.length) fail(`file ${i + 1}: "objects" is empty`);
+      if (!isDate(date)) return fail(`file ${i + 1}: "date" is not a date like 2026-01-31`);
+      if (!isReason(reason)) return fail(`file ${i + 1}: "reason" is not one of: ${WITHDRAWN_REASONS.join(', ')}`);
+      return { sha256, objects: ids, date, reason };
+    });
+  });
+}
+
+/** Both lists as one. A file that is in both keeps the date and the reason of the first. */
+export function mergeWithdrawn(first: readonly WithdrawnFile[], second: readonly WithdrawnFile[]): WithdrawnFile[] {
+  const files = new Map<string, WithdrawnFile>();
+  for (const file of [...first, ...second]) {
+    const known = files.get(file.sha256) ?? file;
+    files.set(file.sha256, { sha256: known.sha256, objects: [...new Set([...known.objects, ...file.objects])].sort(), date: known.date, reason: known.reason });
+  }
+  return [...files.values()].sort((a, b) => (a.sha256 < b.sha256 ? -1 : 1));
+}
+
+/** The bytes of the list. It must stay readable: what our own reader refuses is never written. */
+export function withdrawnBytes(files: WithdrawnFile[]): Uint8Array {
+  const bytes = jsonBytes({ format: WITHDRAWN_FORMAT, version: 1, files } satisfies WithdrawnList);
+  if (bytes.byteLength > RELEASE_LIMITS.bytes) throw new Error(`${WITHDRAWN_KEY} would be too large`);
+  parseWithdrawn(bytes);
+  return bytes;
 }
 
 /** The fields that an index takes over from an object.json, always in this order. */

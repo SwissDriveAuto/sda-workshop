@@ -2,13 +2,14 @@
 import { createHash } from 'node:crypto';
 import { checkFiles, LICENCE_TXT, LICENCES, OBJECT_FORMAT, OBJECT_JSON, OBJECT_VERSION, type ObjectSource } from 'your-map-your-rules/tools/object-check';
 import { fileKey } from 'your-map-your-rules/tools/publish-format';
-import { contentTypeFor, immutableCacheControl, type ObjectStore } from 'your-map-your-rules/tools/storage';
 import { countryOf } from '../../src/country.ts';
 import { foreign } from '../../src/html.ts';
 import { ALL, chooser, type Choice } from '../../src/object-list.ts';
 import type { CheckedObject } from './index.ts';
-import { creditsKey, INDEX_FIELDS, INDEX_FORMAT, isSha256, jsonBytes, OBJECT_FILES, parseIndex, parsePlaces, parseReleases, PLACES_CREDIT, PLACES_FORMAT, PLACES_LICENCE, placesKey, releaseKey, RELEASE_LIMITS, RELEASES_FORMAT, RELEASES_KEY, type Changes, type PlaceRecord, type PlacesFile, type ReleasedObject, type ReleaseFile, type ReleaseIndex, type ReleaseList } from './release-format.ts';
-import { folderSource, folderStore, type Source } from './release-source.ts';
+import { creditsKey, INDEX_FIELDS, INDEX_FORMAT, isSha256, jsonBytes, OBJECT_FILES, parseIndex, parsePlaces, parseReleases, PLACES_CREDIT, PLACES_FORMAT, PLACES_LICENCE, placesKey, releaseKey, RELEASE_LIMITS, RELEASES_FORMAT, RELEASES_KEY, type Changes, type PlaceRecord, type PlacesFile, type ReleasedObject, type ReleaseFile, type ReleaseIndex, type ReleaseList, WITHDRAWN_KEY } from './release-format.ts';
+import { folderSource, type Source } from './release-source.ts';
+import { folderToChange, putFile } from './release-store.ts';
+import { applyWithdrawn, isWithdrawn, listWithdrawn } from './withdrawn.ts';
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const fileOf = (bytes: Uint8Array): ReleaseFile => ({ sha256: sha256(bytes), size: bytes.byteLength });
@@ -90,12 +91,17 @@ interface OpenRelease extends Contents {
   placesFile?: Uint8Array;
 }
 
-async function openRelease(source: Source, wanted?: string): Promise<OpenRelease> {
-  const id = await findRelease(source, wanted);
+/** The index of the release with this id. */
+export async function openIndex(source: Source, id: string): Promise<{ bytes: Uint8Array; index: ReleaseIndex }> {
   const bytes = await source.read(releaseKey(id), RELEASE_LIMITS.bytes);
   if (!bytes) throw new Error(`the index of the release is missing (${releaseKey(id)})`);
   if (sha256(bytes) !== id) throw new Error(`the index of the release has another hash than its name (${releaseKey(id)})`);
-  const index = parseIndex(bytes);
+  return { bytes, index: parseIndex(bytes) };
+}
+
+async function openRelease(source: Source, wanted?: string): Promise<OpenRelease> {
+  const id = await findRelease(source, wanted);
+  const { bytes, index } = await openIndex(source, id);
   const placesFile = index.places && (await verified(source, placesKey(index.places.sha256), index.places, 'the file of the places'));
   const places = placesFile ? parsePlaces(placesFile, new Set(index.objects.map((o) => o.id))) : [];
   return { id, bytes, index, objects: index.objects, places, ...(placesFile ? { placesFile } : {}) };
@@ -153,17 +159,17 @@ export interface Saved {
  * `whole`: the release itself, when it exists already. The list of releases is written last: when something is wrong before, the folder still ends with its old release.
  */
 async function save(folder: string, contents: Contents, whole: Release | undefined, fileOfObject: (key: string, file: ReleaseFile, what: string) => Promise<Uint8Array>): Promise<Saved> {
-  const store: ObjectStore = folderStore(folder);
+  const store = folderToChange(folder);
   const target = folderSource(folder, store);
+  const gone = isWithdrawn(await listWithdrawn(target));
+  const refused = contents.objects.filter(gone).map(({ id }) => id);
+  if (refused.length) throw new Error(`the model of ${refused.join(', ')} is withdrawn (${WITHDRAWN_KEY} in the folder), so it cannot be in a release. Nothing was written. Take the object out of objects/, or give it another model.`);
   const releases = await listReleases(target);
   const last = releases.at(-1);
   const before: Contents = last ? await openRelease(target, last.id) : { objects: [], places: [] };
   if (releases.length >= RELEASE_LIMITS.releases) throw new Error(`the folder has ${RELEASE_LIMITS.releases} releases. Use a new folder.`);
 
   let [files, bytes] = [0, 0];
-  const put = async (key: string, body: Uint8Array): Promise<void> => {
-    await store.put(key, body, { contentType: key.endsWith('.txt') ? 'text/plain; charset=utf-8' : contentTypeFor(key), cacheControl: key === RELEASES_KEY ? 'no-cache' : immutableCacheControl(false) });
-  };
   /** The file that the folder already has, when it is whole. */
   const kept = async (key: string, { sha256: hash, size }: ReleaseFile): Promise<Uint8Array | undefined> => {
     const old = (await store.head(key))?.size === size ? await store.getBytes(key) : undefined;
@@ -171,7 +177,7 @@ async function save(folder: string, contents: Contents, whole: Release | undefin
   };
   const putNew = async (key: string, body: Uint8Array): Promise<void> => {
     if (await kept(key, fileOf(body))) return;
-    await put(key, body);
+    await putFile(store, key, body);
     files++;
     bytes += body.byteLength;
   };
@@ -202,7 +208,7 @@ async function save(folder: string, contents: Contents, whole: Release | undefin
 
   const added = last?.id !== release.id;
   const changes = changesBetween(before, release);
-  if (added) await put(RELEASES_KEY, jsonBytes({ format: RELEASES_FORMAT, version: 1, releases: [...releases, { id: release.id, changes }] } satisfies ReleaseList));
+  if (added) await putFile(store, RELEASES_KEY, jsonBytes({ format: RELEASES_FORMAT, version: 1, releases: [...releases, { id: release.id, changes }] } satisfies ReleaseList));
   return { id: release.id, objects: release.objects.length, added, changes, files, bytes };
 }
 
@@ -235,23 +241,40 @@ export async function writeRelease(folder: string, checked: readonly CheckedObje
 export interface Downloaded extends Saved {
   /** Ids in the choice that the release does not have. */
   unknown: string[];
+  /** Ids in the choice whose model is withdrawn: left out. */
+  withdrawn: string[];
 }
 
-/** Downloads a release, or a choice of it, into a folder. A choice becomes a release of its own there, with its own credits. */
-export async function downloadRelease(source: Source, folder: string, { choice = ALL, release: wanted }: { choice?: Choice; release?: string | undefined } = {}): Promise<Downloaded> {
+export interface DownloadOptions {
+  choice?: Choice;
+  release?: string | undefined;
+  /** Gets a line for each withdrawn file that is taken out of the folder. */
+  tell?: (line: string) => void;
+}
+
+/**
+ * Downloads a release, or a choice of it, into a folder. A choice becomes a release of its own there, with its own credits.
+ * First of all the folder takes over the list of the withdrawn files: that counts also when the download fails later. The
+ * list can only take away, so it needs no trust, and it can never bring in an object or another file.
+ */
+export async function downloadRelease(source: Source, folder: string, { choice = ALL, release: wanted, tell }: DownloadOptions = {}): Promise<Downloaded> {
+  const gone = isWithdrawn(await applyWithdrawn(folderToChange(folder), await listWithdrawn(source), tell));
   const release = await openRelease(source, wanted);
   const countries = new Map(release.places.map(({ id, country }) => [id, country]));
   const takes = chooser(choice);
-  const objects = release.objects.filter(({ id, kind }) => takes({ id, kind, country: countries.get(id) }));
-  if (!objects.length && choice.objects !== 'all') throw new Error('no object of the release is in your choice');
+  const chosen = release.objects.filter(({ id, kind }) => takes({ id, kind, country: countries.get(id) }));
+  if (!chosen.length && choice.objects !== 'all') throw new Error('no object of the release is in your choice');
+  const objects = chosen.filter((object) => !gone(object));
+  const withdrawn = chosen.filter(gone).map(({ id }) => id);
+  if (withdrawn.length && !objects.length) throw new Error(`nothing is left to download: every object of the release${choice.objects === 'all' ? '' : ' in your choice'} is withdrawn (${withdrawn.join(', ')})`);
   const ids = new Set(objects.map(({ id }) => id));
   const contents: Contents = { objects, places: release.places.filter(({ id }) => ids.has(id)) };
-  // everything: exactly the release that the source has
+  // everything, and nothing of it withdrawn: exactly the release that the source has
   const whole =
     objects.length === release.objects.length
       ? { ...contents, id: release.id, index: release.bytes, credits: await verified(source, creditsKey(release.index.credits.sha256), release.index.credits, 'the file of the credits'), ...(release.placesFile ? { placesFile: release.placesFile } : {}) }
       : undefined;
   const has = new Set(release.objects.map(({ id }) => id));
   const saved = await save(folder, contents, whole, (key, file, what) => verified(source, key, file, what));
-  return { ...saved, unknown: choice.objects === 'all' ? [] : [...new Set(choice.objects)].filter((id) => !has.has(id)) };
+  return { ...saved, withdrawn, unknown: choice.objects === 'all' ? [] : [...new Set(choice.objects)].filter((id) => !has.has(id)) };
 }

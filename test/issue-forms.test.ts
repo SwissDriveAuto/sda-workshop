@@ -46,7 +46,9 @@ for (const [file, fields] of forms) test(`${file} is a valid form with the field
   assert.deepEqual([...byId.keys()], fields);
   for (const field of fields) assert.equal(byId.get(field).attributes.label, FIELDS[field]);
   assert.equal(byId.get('zip').validations.accept, '.zip');
-  assert.deepEqual(byId.get('licence').attributes.options, OWN_WORK.map((id) => LICENCES[id]!.name));
+  // every licence of the standard, first those for own work
+  assert.deepEqual(byId.get('licence').attributes.options, [...new Set([...OWN_WORK, ...Object.keys(LICENCES)])].map((id) => LICENCES[id]!.name));
+  for (const id of OWN_WORK) assert.ok(byId.get('licence').attributes.description.includes(LICENCES[id]!.name), id);
   assert.deepEqual(byId.get('real').attributes.options, [REAL_YES, REAL_NO]);
   assert.deepEqual(byId.get('confirm').attributes.options, CONFIRMATIONS.map((label) => ({ label, required: true })));
 });

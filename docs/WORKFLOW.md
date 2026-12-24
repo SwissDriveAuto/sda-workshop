@@ -38,7 +38,7 @@ In the first stage there are no accounts. A GitHub issue or pull request takes t
 
 - Only real things that everybody can see from a public place. Invented objects stay in your own map.
 - No private houses, no people, no number plates.
-- Your own work, or work with an open licence. Nothing traced from Google Street View or Google 3D Tiles.
+- Your own work, or work with an open licence. Nothing from Google Maps, Street View, Google Earth or Google 3D Tiles, also not measured or traced there.
 - "Improve this object" makes a new version. All authors stay in the credits.
 
 ## After the approval

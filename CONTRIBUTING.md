@@ -70,7 +70,7 @@ You can:
 ## What you confirm
 
 - The work is your own, or its open licence allows this use, and you name the source.
-- Nothing comes from Google Street View, Google Photorealistic 3D Tiles or another source that forbids it, also not as a drawing made from it.
+- Nothing comes from Google Maps, Street View, Google Earth, Google Photorealistic 3D Tiles or another source that forbids it, also not measured there or drawn after it.
 - It shows no private house, no person, no face, no number plate and no brand that one can read.
 - You know that your account name and what you send are public.
 

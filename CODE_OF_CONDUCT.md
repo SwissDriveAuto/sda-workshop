@@ -11,7 +11,8 @@ This applies to everybody who takes part here: in issues, pull requests, comment
 ## Objects and texts
 
 - No hate: no symbol, shape, name or text that insults or threatens a group of people, or praises violence against them.
-- No private data: no private house, face, number plate, address or other data of a person who did not ask for it to be public.
+- No private house, no person, no face and no number plate, also not your own.
+- No address or other private data of a person who did not ask for it to be public.
 - Only work that you may share (see [CONTRIBUTING.md](CONTRIBUTING.md#what-you-confirm)).
 
 ## When a rule is broken

@@ -6,12 +6,12 @@ import { after, before, test } from 'node:test';
 import { build } from 'vite';
 import { en } from '../src/i18n/en.ts';
 import { NEEDS_PAGE } from '../src/addresses.ts';
-import { PAGES } from '../src/page.ts';
+import { PAGES, pagesOf } from '../src/page.ts';
 
 /** Every page, as its file in the built site. */
 const GALLERY_PAGE = '/objects/index.html';
 const OBJECT_PAGE = '/objects/park-bench/index.html';
-const ADDRESSES = [...Object.keys(PAGES), NEEDS_PAGE, GALLERY_PAGE, OBJECT_PAGE];
+const ADDRESSES = [...pagesOf(false), NEEDS_PAGE, GALLERY_PAGE, OBJECT_PAGE];
 
 const root = path.join(import.meta.dirname, '..');
 let out = '';
@@ -21,6 +21,8 @@ let files: string[] = [];
 before(async () => {
   // the build must not ask GitHub for the issues: they come from a file
   process.env.WORKSHOP_ISSUES = 'test/fixtures/issues.json';
+  // as it is by default, also when the .env of this computer switches them on
+  process.env.ACCOUNTS = 'off';
   out = await mkdtemp(path.join(tmpdir(), 'workshop-build-'));
   await build({ root, logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
   for (const address of ADDRESSES) pages.set(address, await readFile(path.join(out, address), 'utf8'));
@@ -49,7 +51,7 @@ async function scriptsOf(address: string): Promise<Map<string, string>> {
 const own = (address: string): boolean => /^(\/(?!\/)|#)/.test(address);
 
 test('the built pages have their texts', () => {
-  for (const [address, { title }] of Object.entries(PAGES)) assert.ok(pages.get(address)?.includes(`<title>${en[title]}</title>`), address);
+  for (const address of pagesOf(false)) assert.ok(pages.get(address)?.includes(`<title>${en[PAGES[address]!.title]}</title>`), address);
   assert.ok(pages.get('/index.html')?.includes(en.intro));
   assert.ok(pages.get('/make-an-object.html')?.includes(en.wishIntro));
   assert.ok(pages.get(GALLERY_PAGE)?.includes(`<title>${en.galleryTitle}</title>`));
@@ -70,6 +72,11 @@ test('the page "Needs work" lists the issues of the file, and words of a strange
   assert.doesNotMatch(html, /not looked at yet<\/bdi>|issues\/104/);
   for (const from of ['/index.html', '/make-an-object.html', GALLERY_PAGE]) assert.ok(pages.get(from)?.includes(`href="${NEEDS_PAGE}"`), from);
   assert.ok(pages.get(OBJECT_PAGE)?.includes('template=needs-work.yml&amp;what=park-bench'));
+});
+
+test('the accounts are off: no page, no link and no word of them', async () => {
+  assert.ok(!files.includes('account.html'));
+  for (const [address, html] of pages) assert.doesNotMatch(html, /account\.html/, address);
 });
 
 test('the start page has no script', () => {

@@ -446,3 +446,39 @@ main.wide {
   font-weight: 600;
   color: var(--accent);
 }
+
+/* the page "Your account" */
+
+[hidden] {
+  display: none !important;
+}
+
+.account {
+  max-width: 34rem;
+}
+
+.account .field input {
+  width: 100%;
+}
+
+.account input.code {
+  max-width: 14rem;
+  font-size: 1.5rem;
+  letter-spacing: 0.15em;
+}
+
+.account dl {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.account dd {
+  overflow-wrap: anywhere;
+}
+
+.account dd + dt {
+  margin-top: 0.5rem;
+}
+
+[aria-busy='true'] button {
+  opacity: 0.6;
+}

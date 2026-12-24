@@ -73,7 +73,7 @@ The page `/needs-work.html` lists what is wanted: the **open issues** with the l
 
 ## Accounts
 
-The server part for the sign-in, in `server/`. **It is switched off, and has no pages yet.** Off means: every address under `/api/` answers 404, and no database is opened. It stays off until the rules and the privacy notice are decided. There is no sender for real mails yet, so it can be switched on only on your own computer.
+The sign-in: the server part in `server/`, and the page `/account.html` (`src/account-page.ts`, `src/account.ts`). **It is switched off.** Off means: the page and the link to it are not built, every address under `/api/` answers 404, and no database is opened. It stays off until the rules and the privacy notice are decided. There is no sender for real mails yet, so it can be switched on only on your own computer.
 
 A person types an e-mail address, gets a code of 6 digits, and chooses a public name. [Better Auth](https://www.better-auth.com) keeps the codes and sessions; its own addresses are not served.
 
@@ -88,13 +88,14 @@ A person types an e-mail address, gets a code of 6 digits, and chooses a public 
 
 A refusal is `{ "problem": "<word>" }` (`Problem` in `server/app.ts`). A request that changes something must be JSON and come from the own site.
 
-**Settings:** copy `.env.example` to `.env`. Then `npm run accounts -- migrate` makes the tables. A migration (`server/migrations/`) only adds: write a new file, never change one that is there.
+**Settings:** copy `.env.example` to `.env`. Then `npm run accounts -- migrate` makes the tables, and `npm run dev` has the sign-in. `SITE_ORIGIN` must be the address in the browser. The cookie needs https; Chrome and Firefox also take it on `localhost`. A migration (`server/migrations/`) only adds: write a new file, never change one that is there.
 
 **Roles:** contributor (every new account), reviewer, maintainer. The first maintainer signs in once; then the person who runs the site uses the command. It asks before it changes something.
 
 ```sh
 npm run accounts -- role <address> maintainer
-npm run accounts -- block <address>      # and unblock
+npm run accounts -- block <address>      # and unblock, also after the account was deleted
+npm run accounts -- delete <address>     # for a person who asks for it
 ```
 
 **Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day; for one network 10 codes and 30 tries in an hour; 5 tries for a code. All mails of a day have a limit too. A part of it is kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
@@ -107,8 +108,11 @@ npm run accounts -- block <address>      # and unblock
 - No log holds an address: an error is written without its message.
 - One cookie, only for the sign-in, for 30 days.
 - A deleted account is gone at once, with its sessions, name and role.
+- **Only of a blocked account** that is deleted, a hash of the address stays for one year, so that the person cannot come back at once. Nobody can read the address from it. A blocked person cannot sign in, so the person who runs the site deletes the account with the command.
 
 **The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, a request shares one counter with all others like it.
+
+**The hosting:** with the accounts on, `npm run build` also writes `.vercel/output` (`tools/hosting/output.ts`): the site, the headers of `vercel.json`, and the whole server part as one function. With the accounts off, the site stays static, and nothing is written there. A wrong setting stops the build. Set the same settings for the build and for the function.
 
 **Tests** need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
 

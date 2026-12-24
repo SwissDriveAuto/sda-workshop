@@ -25,8 +25,7 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
   if (accounts === '' || accounts === 'off') return undefined;
   if (accounts !== 'on') fail('ACCOUNTS is neither "on" nor "off"');
 
-  const secret = needed('ACCOUNTS_SECRET');
-  if (secret.length < 32) fail('ACCOUNTS_SECRET is shorter than 32 characters');
+  const secret = readSecret(env);
   const site = needed('SITE_ORIGIN');
   const url = URL.canParse(site) ? new URL(site) : fail('SITE_ORIGIN is not an address');
   const local = LOCAL.has(url.hostname);
@@ -44,6 +43,12 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
     mail: mail === 'console' ? 'console' : { folder: path.resolve(mail.slice('folder:'.length)) },
     ...(ipHeader ? { ipHeader } : {}),
   };
+}
+
+/** The key of the hashes, also for the command `npm run accounts`. */
+export function readSecret(env: NodeJS.ProcessEnv): string {
+  const secret = env.ACCOUNTS_SECRET?.trim() || fail('ACCOUNTS_SECRET is not set');
+  return secret.length < 32 ? fail('ACCOUNTS_SECRET is shorter than 32 characters') : secret;
 }
 
 function fail(problem: string): never {

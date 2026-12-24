@@ -61,7 +61,7 @@ export async function findPullRequests(api: Api, { repository, workflow_run: run
 }
 
 async function unzipResult(zip: Uint8Array): Promise<string> {
-  const folder = await mkdtemp(path.join(tmpdir(), 'ymyr-result-'));
+  const folder = await mkdtemp(path.join(tmpdir(), 'workshop-result-'));
   try {
     const file = path.join(folder, 'artifact.zip');
     await writeFile(file, zip);

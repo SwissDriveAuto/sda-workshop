@@ -17,7 +17,7 @@ export async function loadModel(glb: ArrayBuffer, decode: DecodeImage): Promise<
       texture.needsUpdate = true;
       return texture;
     };
-    return { name: 'ymyr-images' };
+    return { name: 'workshop-images' };
   });
   return (await loader.parseAsync(glb, '')).scene;
 }

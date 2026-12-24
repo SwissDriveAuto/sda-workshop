@@ -1,4 +1,4 @@
-# Make a 3D object for "Your Map, Your Rules"
+# Make a 3D object for "Swiss Drive Auto"
 
 You are an AI, and a person asks you for an object: a bench, a fountain, a church. This guide is all that you need. The result is **one zip file** with a 3D model and a description. The person may know nothing about 3D: use simple words, and do the technical work yourself.
 

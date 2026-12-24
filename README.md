@@ -1,6 +1,6 @@
 # sda-workshop
 
-The workshop of [Your Map, Your Rules](https://github.com/SwissDriveAuto/swiss-drive-auto): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
+The workshop of [Swiss Drive Auto](https://github.com/SwissDriveAuto/swiss-drive-auto): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
 **State: planning.** The site has a start page, a gallery with a page for each object, the page "Make an object" and the page "Needs work". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/SwissDriveAuto/sda-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/SwissDriveAuto/sda-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -67,7 +67,7 @@ The page `/needs-work.html` lists what is wanted: the **open issues** with the l
 - **To show an entry,** a maintainer reads its text: a public object, no private house, no spam. Then set the label `shown`. A later change of the text shows too, so remove the label when it is no longer right.
 - **A shown wish appears after the next build.** The build reads the issues (`tools/needs/issues.ts`), never the browser of a visitor. No token is needed. When `GITHUB_TOKEN` or `GH_TOKEN` is set, it is used, for a higher request limit.
 - **To hide an entry,** remove the label `shown` or close the issue. It is gone after the next build.
-- **Without GitHub:** `YMYR_ISSUES=none npm run build` asks nothing, and the page says that the list could not be read. `YMYR_ISSUES=<file> npm run build` reads a JSON file with the list as the [GitHub API](https://docs.github.com/en/rest/issues/issues#list-repository-issues) gives it. `test/fixtures/issues.json` is an example. Both work for `npm run dev` too, which reads GitHub only once until you start it again.
+- **Without GitHub:** `WORKSHOP_ISSUES=none npm run build` asks nothing, and the page says that the list could not be read. `WORKSHOP_ISSUES=<file> npm run build` reads a JSON file with the list as the [GitHub API](https://docs.github.com/en/rest/issues/issues#list-repository-issues) gives it. `test/fixtures/issues.json` is an example. Both work for `npm run dev` too, which reads GitHub only once until you start it again.
 - When GitHub cannot be read (no network, the request limit, an error), the build passes with a warning.
 - **The texts of an issue are data of a stranger.** The page shows them as short plain text, never as HTML or Markdown. Only the known kinds, levels and countries are taken, else "not given". Only https addresses become links, at most five, shown by their host name. From an issue whose text is not that of the form, only the title is shown. Who is assigned is not shown.
 

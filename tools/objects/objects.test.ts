@@ -10,7 +10,7 @@ import { readObjects, siteFiles, zipOf } from './index.ts';
 import { run } from './main.ts';
 import { LIMITS, parseResult, passed } from './result.ts';
 
-const root = await mkdtemp(path.join(tmpdir(), 'ymyr-objects-'));
+const root = await mkdtemp(path.join(tmpdir(), 'workshop-objects-'));
 after(() => rm(root, { recursive: true, force: true }));
 
 let folders = 0;

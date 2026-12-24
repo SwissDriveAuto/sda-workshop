@@ -12,7 +12,7 @@ import { fromIssue, runProgram, type Outside } from './from-issue.ts';
 import { CONFIRMATIONS, FIELDS, REAL_NO, REAL_YES, readForm } from './issue-form.ts';
 import { run } from './main.ts';
 
-const temp = await mkdtemp(path.join(tmpdir(), 'ymyr-issue-'));
+const temp = await mkdtemp(path.join(tmpdir(), 'workshop-issue-'));
 after(() => rm(temp, { recursive: true, force: true }));
 
 // a maintainer's computer with settings that change files and run programs: none of it may touch the files of a stranger

@@ -1,9 +1,9 @@
 /** All texts of the site. A translation is a second catalog with the same keys. */
 export const en = {
-  title: 'ymyr workshop',
+  title: 'SDA Workshop',
   skipToContent: 'Skip to the content',
   intro:
-    'The workshop of Your Map, Your Rules: the place where people share 3D objects for the map, review them and improve the work of others.',
+    'The workshop of Swiss Drive Auto: the place where people share 3D objects for the map, review them and improve the work of others.',
   examples: 'A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.',
   stateTitle: 'In planning',
   state: 'The workshop is being planned and built. This site has no upload yet. But you can already make an object, check it and send it on GitHub.',
@@ -18,11 +18,11 @@ export const en = {
   modelTitle: 'Your own model',
   modelText: 'You use Blender or similar. Follow the object standard and send the GLB file.',
   toolsTitle: 'Public tools',
-  toolsText: 'You have Your Map, Your Rules installed. Make the object, run the check and send it.',
+  toolsText: 'You have Swiss Drive Auto installed. Make the object, run the check and send it.',
   linksTitle: 'Where to go now',
   board: 'The board: what is planned, and what you can start',
   workflow: 'The workflow: from an idea to the map',
-  engine: 'The engine: Your Map, Your Rules',
+  engine: 'The engine: Swiss Drive Auto',
 
   // the page "Make an object"
   makeTitle: 'Make an object with your AI',
@@ -212,8 +212,8 @@ export const en = {
   objectNeedsWork: 'This object needs work? Tell us on GitHub',
 
   // the prompts
-  promptChat: 'Make a 3D object for the map of the game "Your Map, Your Rules" and give me one zip file.',
-  promptAgent: 'Help me to make a 3D object for the map of the game "Your Map, Your Rules". I cannot program and I know nothing about 3D.',
+  promptChat: 'Make a 3D object for the map of the game "Swiss Drive Auto" and give me one zip file.',
+  promptAgent: 'Help me to make a 3D object for the map of the game "Swiss Drive Auto". I cannot program and I know nothing about 3D.',
   promptWish: 'What I want: {wish}',
   promptNoWish: 'What I want: ask me.',
   promptKind: 'Kind in the standard: {kind}',

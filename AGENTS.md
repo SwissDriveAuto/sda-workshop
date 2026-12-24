@@ -14,6 +14,8 @@ Also follow [`CONTRIBUTING.md`](CONTRIBUTING.md) and, for the review of objects,
 
 A change that every host can use goes into the engine first. Then take the new engine commit here.
 
+The game was called "Your Map, Your Rules" (ymyr) until December 2026, and this repository `ymyr-workshop`. The engine's package is still named `your-map-your-rules`. The names of the file formats (`ymyr-object-release`, `yourmap-object` and so on) do not change: games read them.
+
 ## State
 
 The site has a start page, the gallery with a page for each object (3D view, facts, download), the page "Make an object" (prompts for an AI, and the check of a zip) and the page "Needs work" (open issues with the label `wish` or `improve` and also `shown`, read at build time), built with TypeScript and Vite without a framework. It is not online yet and has no upload: objects come in as a pull request with a folder in `objects/`, which GitHub checks (see the README, "Objects"), or with an issue form that a maintainer turns into such a pull request. GitHub runs the check with the build on every pull request and on `main`. The engine is the git submodule `upstream/` (see the README, "The engine package").
@@ -24,7 +26,7 @@ The site has a start page, the gallery with a page for each object (3D view, fac
 | `npm ci` | Installs the packages (Node 24.2 or newer) |
 | `npm run dev` | Starts the site for work on it |
 | `npm run check` | Types and tests. There is no lint step |
-| `npm run build` | Writes the site to `dist/`. It reads the issues of "Needs work" from GitHub; `YMYR_ISSUES=none` or `=<file>` does not (see the README, "Needs work") |
+| `npm run build` | Writes the site to `dist/`. It reads the issues of "Needs work" from GitHub; `WORKSHOP_ISSUES=none` or `=<file>` does not (see the README, "Needs work") |
 | `npm run objects -- check` | Checks the folders in `objects/` |
 | `npm run objects -- from-issue <n>` | Prepares the branch of an object from an issue. Only `--open` pushes and opens the pull request: ask first (see the README, "Objects from an issue") |
 | `npm run objects -- release <folder>` | Writes an object release into the folder; `compare` and `download` read one (see the README, "Object releases"). Nothing is sent |

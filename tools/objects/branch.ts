@@ -60,7 +60,7 @@ export class Repository {
       const blob = await this.#line(['hash-object', '-w', '--no-filters', '--stdin'], { input: bytes });
       lines.push(`100644 ${blob}\t${target}`);
     }
-    const folder = await mkdtemp(path.join(tmpdir(), 'ymyr-index-'));
+    const folder = await mkdtemp(path.join(tmpdir(), 'workshop-index-'));
     try {
       const env = { GIT_INDEX_FILE: path.join(folder, 'index') };
       await this.#git(['read-tree', base], { env });

@@ -8,7 +8,7 @@ import { OBJECTS_FOLDER } from './check.ts';
 import { readObjects } from './index.ts';
 import { writeRelease } from './release.ts';
 
-export const root = await mkdtemp(path.join(tmpdir(), 'ymyr-release-'));
+export const root = await mkdtemp(path.join(tmpdir(), 'workshop-release-'));
 after(() => rm(root, { recursive: true, force: true }));
 let folders = 0;
 export const newFolder = (): string => path.join(root, String(folders++));

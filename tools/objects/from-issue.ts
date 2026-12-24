@@ -13,7 +13,7 @@ import { FIELDS, readForm, REAL_NO, REAL_YES, type IssueForm } from './issue-for
 import { changes, contents, prBody, prTitle, type Facts } from './pr-text.ts';
 import { LIMITS, oneLine } from './result.ts';
 
-export const REPOSITORY = 'firepol-ai/ymyr-workshop';
+export const REPOSITORY = 'SwissDriveAuto/sda-workshop';
 
 /** What reaches outside this process; the tests replace it. */
 export interface Outside {

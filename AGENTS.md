@@ -1,4 +1,4 @@
-# ymyr-workshop: instructions for coding agents
+# sda-workshop: instructions for coding agents
 
 These rules apply to any coding agent and any human working here. The repository is public.
 
@@ -8,8 +8,8 @@ Also follow [`CONTRIBUTING.md`](CONTRIBUTING.md) and, for the review of objects,
 
 | Repository | Belongs there |
 |---|---|
-| [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules) | The engine, the map tools, the object standard and its check, and the engine option that shows extra objects |
-| ymyr-workshop (here) | The site, the objects, their review, the prompts for chat AIs and the object releases |
+| [swiss-drive-auto](https://github.com/SwissDriveAuto/swiss-drive-auto) | The engine, the map tools, the object standard and its check, and the engine option that shows extra objects |
+| sda-workshop (here) | The site, the objects, their review, the prompts for chat AIs and the object releases |
 | A game or a host | What it takes from an object release, and when that goes live |
 
 A change that every host can use goes into the engine first. Then take the new engine commit here.

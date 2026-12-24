@@ -13,6 +13,6 @@ To make an object for a person, read the guide completely and follow it. It hold
 
 - [Needs work](/needs-work.html): wishes for missing objects and objects to improve
 - [Objects that are there](/objects/index.json): the list as JSON, with author, licence and size. The page for people is [the gallery](/objects/)
-- [Example object](https://github.com/firepol-ai/your-map-your-rules/tree/main/examples/objects/wooden-fountain): a fountain that follows the standard
-- [The standard for people](https://github.com/firepol-ai/your-map-your-rules/blob/main/docs/make-an-object.md): the same rules, for work on a computer with the project
-- [How objects are reviewed](https://github.com/firepol-ai/ymyr-workshop/blob/main/docs/WORKFLOW.md): from an idea to the map
+- [Example object](https://github.com/SwissDriveAuto/swiss-drive-auto/tree/main/examples/objects/wooden-fountain): a fountain that follows the standard
+- [The standard for people](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/docs/make-an-object.md): the same rules, for work on a computer with the project
+- [How objects are reviewed](https://github.com/SwissDriveAuto/sda-workshop/blob/main/docs/WORKFLOW.md): from an idea to the map

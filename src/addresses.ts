@@ -13,7 +13,7 @@ export const PICTURE_FILE = 'picture.png';
 export const BESIDE_FILE = 'size.png';
 export const zipName = (id: string): string => `${id}.zip`;
 
-export const WORKSHOP = 'https://github.com/firepol-ai/ymyr-workshop';
+export const WORKSHOP = 'https://github.com/SwissDriveAuto/sda-workshop';
 export const IN_REVIEW = `${WORKSHOP}/pulls`;
 /** The form of an issue that sends an object. */
 export const SEND = `${WORKSHOP}/issues/new?template=new-object.yml`;

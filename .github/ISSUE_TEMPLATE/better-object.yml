@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        This issue and your account name are public. First read [how to send an object](https://github.com/firepol-ai/ymyr-workshop/blob/main/CONTRIBUTING.md#send-an-object-without-git).
+        This issue and your account name are public. First read [how to send an object](https://github.com/SwissDriveAuto/sda-workshop/blob/main/CONTRIBUTING.md#send-an-object-without-git).
         Please keep the headings of this form, also when you edit the issue later.
   - type: input
     id: id

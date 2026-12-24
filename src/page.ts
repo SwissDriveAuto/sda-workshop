@@ -12,7 +12,7 @@ export const fillPage = (html: string, title: string, body: string): string => h
 const LINKS: readonly (readonly [MessageKey, string])[] = [
   ['board', 'https://github.com/users/firepol-ai/projects/3'],
   ['workflow', `${WORKSHOP}/blob/main/docs/WORKFLOW.md`],
-  ['engine', 'https://github.com/firepol-ai/your-map-your-rules'],
+  ['engine', 'https://github.com/SwissDriveAuto/swiss-drive-auto'],
 ];
 const WAYS: readonly (readonly [MessageKey, MessageKey])[] = [
   ['chatTitle', 'chatText'],

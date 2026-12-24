@@ -1,3 +1,3 @@
-# ymyr-workshop
+# sda-workshop
 
 @AGENTS.md

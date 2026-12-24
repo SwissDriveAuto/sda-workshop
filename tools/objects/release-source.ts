@@ -41,7 +41,7 @@ export function webSource(address: string, fetcher: typeof fetch = fetch, timeou
       const url = new URL(key, base).href;
       let response: Response;
       try {
-        response = await Promise.race([fetcher(url, { redirect: 'manual', credentials: 'omit', headers: { 'user-agent': 'ymyr-workshop' }, signal }), late]);
+        response = await Promise.race([fetcher(url, { redirect: 'manual', credentials: 'omit', headers: { 'user-agent': 'sda-workshop' }, signal }), late]);
       } catch (err) {
         throw new Error(`${url} cannot be reached: ${oneLine((err as Error).message, 200)}`, { cause: err });
       }

@@ -10,9 +10,9 @@ The site has no upload yet, and it is not online yet. Objects come in on GitHub,
 
 ## Wish for an object, or say what needs work
 
-You need no file and no knowledge of 3D. Open the form [Wish for a missing object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=wish.yml) or [An object needs work](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=needs-work.yml). Choose a public object that everybody can see, never a private house, and name open sources. A maintainer looks at each one first. After that it shows on the page "Needs work" of the site, when the site is built the next time.
+You need no file and no knowledge of 3D. Open the form [Wish for a missing object](https://github.com/SwissDriveAuto/sda-workshop/issues/new?template=wish.yml) or [An object needs work](https://github.com/SwissDriveAuto/sda-workshop/issues/new?template=needs-work.yml). Choose a public object that everybody can see, never a private house, and name open sources. A maintainer looks at each one first. After that it shows on the page "Needs work" of the site, when the site is built the next time.
 
-**To help with one,** pick it on that page. The [issues](https://github.com/firepol-ai/ymyr-workshop/issues?q=is%3Aissue%20is%3Aopen%20label%3Awish%2Cimprove) also hold those that nobody has looked at yet. Then write a comment that you work on it, and make it as below. A maintainer assigns you, and the page then says that somebody works on it.
+**To help with one,** pick it on that page. The [issues](https://github.com/SwissDriveAuto/sda-workshop/issues?q=is%3Aissue%20is%3Aopen%20label%3Awish%2Cimprove) also hold those that nobody has looked at yet. Then write a comment that you work on it, and make it as below. A maintainer assigns you, and the page then says that somebody works on it.
 
 A maintainer hides an entry by removing its label `shown` or by closing its issue.
 
@@ -27,9 +27,9 @@ This part is for you if you never used GitHub.
 **1. Make the object.** You get a zip file.
 
 - The page "Make an object" writes the prompt for your AI and checks the zip. While the site is not online, it runs only on your own computer (`npm run dev`, see the [README](README.md#run-it)).
-- Without the page, give your AI the [standard for objects](https://github.com/firepol-ai/your-map-your-rules/blob/main/docs/make-an-object.md) and ask for a zip with `object.json` and `model.glb` in one folder. (The [guide for AIs](guide/object-guide.md) is complete only on the site: the build fills in its numbers.)
+- Without the page, give your AI the [standard for objects](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/docs/make-an-object.md) and ask for a zip with `object.json` and `model.glb` in one folder. (The [guide for AIs](guide/object-guide.md) is complete only on the site: the build fills in its numbers.)
 
-**2. Send it.** Open the form [New object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=new-object.yml), or [Better version of an object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=better-object.yml). Drag your zip file into the field "Zip of the object", fill in the other fields and press "Create". GitHub takes at most 25 MB.
+**2. Send it.** Open the form [New object](https://github.com/SwissDriveAuto/sda-workshop/issues/new?template=new-object.yml), or [Better version of an object](https://github.com/SwissDriveAuto/sda-workshop/issues/new?template=better-object.yml). Drag your zip file into the field "Zip of the object", fill in the other fields and press "Create". GitHub takes at most 25 MB.
 
 **3. What happens then.**
 
@@ -59,13 +59,13 @@ You can:
 - say in an issue what was difficult when you made an object;
 - pick a task from the [board](https://github.com/users/firepol-ai/projects/3) (view "Ready to start") and write a comment on it that you work on it;
 - read [how objects will be reviewed](docs/WORKFLOW.md) and say in an issue what you would change;
-- help with the engine and the maps in [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules).
+- help with the engine and the maps in [swiss-drive-auto](https://github.com/SwissDriveAuto/swiss-drive-auto).
 
 ## Licences
 
 - **Code and texts** that you contribute are released under the [MIT licence](LICENSE).
 - **Objects** keep the open licence that you name in their `object.json`: CC0 or CC BY 4.0 for new work. An object made from open work of others follows the licence of that work and names its authors.
-- **Where an object stands** is map data under the [ODbL](https://github.com/firepol-ai/your-map-your-rules/blob/main/LICENSE-DATA.md).
+- **Where an object stands** is map data under the [ODbL](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/LICENSE-DATA.md).
 
 ## What you confirm
 

@@ -4,12 +4,12 @@
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
-import { createAuth, type Auth } from './auth.ts';
+import { createAuth, SESSION_COOKIE, type Auth } from './auth.ts';
 import { clientNetwork } from './ip.ts';
 import { keyed } from './keyed.ts';
 import { CODE, count, deleteOld, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
 import { codeMail, type SendMail } from './mail.ts';
-import { accountOf, deleteAccount, profileOf, setName, type Profile } from './profiles.ts';
+import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
 import type { AccountSettings } from './settings.ts';
 
 export interface Surroundings {
@@ -131,7 +131,7 @@ function accountRoutes({ settings, pool, sendMail }: NonNullable<AppOptions['acc
    */
   async function sendCode(email: string): Promise<void> {
     const account = await accountOf(pool, email);
-    if (account?.blocked) return;
+    if (account ? account.blocked : await isBlockedAddress(pool, secret, email)) return;
     // a part of the mails of a day is kept for people with an account
     const full = await count(pool, [{ key: 'mails', rules: rules.mails }, ...(account ? [] : [{ key: 'mails-to-new', rules: rules.mailsToNew }])]);
     if (full === undefined) await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
@@ -219,6 +219,8 @@ interface Person {
 
 /** Who sends the request: undefined without a valid session, and for a blocked account. */
 async function signedIn(auth: Auth, pool: Pool, request: Request): Promise<Person | undefined> {
+  // the library would take a connection to the database also for a visitor who never signed in
+  if (!request.headers.get('cookie')?.includes(`${SESSION_COOKIE}=`)) return undefined;
   const found = await auth.api.getSession({ headers: request.headers });
   if (!found) return undefined;
   const profile = await profileOf(pool, found.user.id);

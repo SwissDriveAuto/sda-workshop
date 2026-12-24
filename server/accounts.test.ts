@@ -9,7 +9,7 @@ import { openDatabase } from './db.ts';
 import { RULES, type Rules } from './limits.ts';
 import type { Mail } from './mail.ts';
 import { migrate, readMigrations } from './migrate.ts';
-import { accountOf, profileOf, setBlocked, setRole } from './profiles.ts';
+import { accountOf, deleteAccount, forgetBlockedAddress, profileOf, setBlocked, setRole } from './profiles.ts';
 
 const address = process.env.TEST_DATABASE_URL;
 if (!address && process.env.CI) throw new Error('TEST_DATABASE_URL is not set');
@@ -49,6 +49,7 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     await pool.query('delete from users');
     await pool.query('delete from verifications');
     await pool.query('delete from limits');
+    await pool.query('delete from blocked_addresses');
     [mails, logs] = [[], []];
   });
 
@@ -95,7 +96,7 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
   const wrong = (code: string): string => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
   const number = async (sql: string): Promise<number> => Number((await pool.query<{ n: string }>(`select count(*) as n from ${sql}`)).rows[0]!.n);
   const everything = async (): Promise<string> => {
-    const tables = ['users', 'sessions', 'accounts', 'verifications', 'profiles', 'role_changes', 'limits'];
+    const tables = ['users', 'sessions', 'accounts', 'verifications', 'profiles', 'role_changes', 'limits', 'blocked_addresses'];
     return JSON.stringify(await Promise.all(tables.map(async (table) => (await pool.query(`select * from ${table}`)).rows)));
   };
 
@@ -323,10 +324,43 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     assert.equal((await person.send('DELETE', '/api/me')).status, 200);
     assert.equal(person.cookie, '');
     for (const table of ['users', 'sessions', 'verifications', 'profiles', 'role_changes']) assert.equal(await number(table), 0, table);
+    assert.equal(await number('blocked_addresses'), 0);
+    assert.ok(!(await everything()).includes(P1));
     assert.deepEqual((await other.send('GET', '/api/me')).body, { signedIn: false });
 
     const again = browser({ ip: '192.0.2.4' });
     assert.deepEqual((await again.signIn(P1)).body, { name: null, role: 'contributor' });
+  });
+
+  test('the address of a blocked account that is deleted cannot come back for a year, and nobody can read it', async () => {
+    await browser().signIn(P1);
+    const { userId } = (await accountOf(pool, P1))!;
+    await setBlocked(pool, userId, true);
+    await deleteAccount(pool, SECRET, userId);
+    assert.equal(await number('users'), 0);
+    const all = await everything();
+    for (const plain of [P1, ...(['hex', 'base64', 'base64url'] as const).map((form) => createHash('sha256').update(P1).digest(form))]) assert.ok(!all.includes(plain));
+    assert.equal(await number("blocked_addresses where ends_at between now() + interval '364 days' and now() + interval '366 days'"), 1);
+
+    const asked = async (i: number, email: string) => {
+      mails = [];
+      const visitor = browser({ ip: `198.51.100.${i}` });
+      const { status, body } = await visitor.send('POST', '/api/sign-in/code', { email });
+      await visitor.settled();
+      return { status, body, mails: mails.length };
+    };
+    const refused = await asked(1, P1);
+    assert.equal(refused.mails, 0);
+    assert.deepEqual({ ...(await asked(2, P2)), mails: 0 }, refused, 'the visitor sees no difference');
+
+    // after a year, or when the operator says so
+    await pool.query('delete from limits');
+    await pool.query("update blocked_addresses set ends_at = now() - interval '1 second'");
+    assert.equal((await asked(3, P1)).mails, 1);
+    assert.equal(await number('blocked_addresses'), 0, 'the old trace is gone');
+    await pool.query("insert into blocked_addresses select 'other', now() + interval '1 day'");
+    assert.equal(await forgetBlockedAddress(pool, SECRET, P1), false);
+    assert.equal(await number('blocked_addresses'), 1);
   });
 
   test('a session ends after its time, and old rows are deleted with the next code', async () => {

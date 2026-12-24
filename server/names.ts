@@ -1,6 +1,5 @@
 /** The public name of a person: what is allowed, and which names count as the same. */
-
-export const NAME_LENGTH = { min: 2, max: 40 } as const;
+import { NAME_LENGTH } from '../src/name-length.ts';
 
 /** Names that sound like the workshop itself. Compared by `nameKey`. */
 const RESERVED = ['admin', 'administrator', 'anonymous', 'anonymous contributor', 'contributor', 'maintainer', 'moderator', 'reviewer', 'sda workshop', 'support', 'swiss drive auto', 'workshop', 'your map your rules'];

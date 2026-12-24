@@ -3,6 +3,8 @@ export const MAKE_PAGE = '/make-an-object.html';
 export const GUIDE = '/object-guide.md';
 /** Of the code of others in the pages. */
 export const LICENCES = '/licences.txt';
+/** Only there when the accounts are switched on. */
+export const ACCOUNT_PAGE = '/account.html';
 export const GALLERY = '/objects/';
 /** The wishes and the objects to improve. */
 export const NEEDS_PAGE = '/needs-work.html';

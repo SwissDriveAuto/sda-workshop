@@ -12,12 +12,13 @@
     "test": "node --test \"server/**/*.test.ts\" \"src/**/*.test.ts\" \"tools/**/*.test.ts\" \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node tools/hosting/output.ts",
     "preview": "vite preview",
     "objects": "node tools/objects/main.ts",
     "accounts": "node --env-file-if-exists=.env tools/accounts/main.ts"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.8",
     "better-auth": "^1.7.32",
     "pg": "^8.23.1",
     "three": "^0.187.0",

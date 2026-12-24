@@ -38,6 +38,10 @@ for (const [address, page] of Object.entries(PAGES)) test(`the page ${address} h
 
   let rest = visible(page.body());
   // longest first: a short text can be a part of a longer one
-  for (const value of Object.values(en).sort((a, b) => b.length - a.length)) rest = rest.replaceAll(value, '');
+  for (const value of Object.values(en).sort((a, b) => b.length - a.length)) {
+    // a text with a value in it: the value can be anything on its line
+    const pattern = value.split(/\{\w+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\n]*?');
+    rest = rest.replace(new RegExp(pattern, 'g'), '');
+  }
   assert.equal(rest.trim(), '');
 });

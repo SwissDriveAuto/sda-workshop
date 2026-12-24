@@ -2,6 +2,8 @@
 import { DatabaseError, type Pool } from 'pg';
 import { storedIdentifier } from './auth.ts';
 import { transaction } from './db.ts';
+import { keyed } from './keyed.ts';
+import { BLOCKED_SECONDS } from './limits.ts';
 import { checkName, type NameProblem } from './names.ts';
 
 export const ROLES = ['contributor', 'reviewer', 'maintainer'] as const;
@@ -64,14 +66,32 @@ export async function setBlocked(pool: Pool, userId: string, blocked: boolean): 
   });
 }
 
+/** Whether this address had a blocked account that was deleted less than a year ago. */
+export async function isBlockedAddress(pool: Pool, secret: string, email: string): Promise<boolean> {
+  const { rowCount } = await pool.query('select 1 from blocked_addresses where address = $1 and ends_at > now()', [keyed(secret, 'blocked', email)]);
+  return !!rowCount;
+}
+/** Lets the address of a blocked account that was deleted in again; false when there is no such address. */
+export async function forgetBlockedAddress(pool: Pool, secret: string, email: string): Promise<boolean> {
+  const { rowCount } = await pool.query('delete from blocked_addresses where address = $1', [keyed(secret, 'blocked', email)]);
+  return !!rowCount;
+}
+
 /**
- * Deletes an account with everything of it: address, sessions, open code, name and role. There are no objects of
+ * Deletes an account with everything of it: address, sessions, open code, name and role. Only of a blocked one a hash
+ * of the address stays for a year, so that the person cannot come back at once. There are no objects of
  * accounts yet; when there are, a profile with approved ones stays without its user.
  */
 export async function deleteAccount(pool: Pool, secret: string, userId: string): Promise<void> {
   await transaction(pool, async (db) => {
-    await db.query('delete from profiles where user_id = $1', [userId]);
+    const { rows: profiles } = await db.query<{ blocked: boolean }>('delete from profiles where user_id = $1 returning blocked', [userId]);
     const { rows } = await db.query<{ email: string }>('delete from users where id = $1 returning email', [userId]);
-    if (rows[0]) await db.query('delete from verifications where identifier = $1', [storedIdentifier(secret, rows[0].email)]);
+    if (!rows[0]) return;
+    await db.query('delete from verifications where identifier = $1', [storedIdentifier(secret, rows[0].email)]);
+    if (profiles[0]?.blocked)
+      await db.query('insert into blocked_addresses (address, ends_at) values ($1, now() + make_interval(secs => $2)) on conflict (address) do update set ends_at = excluded.ends_at', [
+        keyed(secret, 'blocked', rows[0].email),
+        BLOCKED_SECONDS,
+      ]);
   });
 }

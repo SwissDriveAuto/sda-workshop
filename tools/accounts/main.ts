@@ -3,14 +3,16 @@ import { createInterface } from 'node:readline/promises';
 import { readEmail } from '../../server/app.ts';
 import { openDatabase } from '../../server/db.ts';
 import { migrate } from '../../server/migrate.ts';
-import { accountOf, isRole, profileOf, ROLES, setBlocked, setRole } from '../../server/profiles.ts';
+import { accountOf, deleteAccount, forgetBlockedAddress, isRole, profileOf, ROLES, setBlocked, setRole } from '../../server/profiles.ts';
+import { readSecret } from '../../server/settings.ts';
 
 const USAGE = `Usage: npm run accounts -- <command>
   migrate                    bring the database to the newest state
   role <address> <role>      give a role: ${ROLES.join(', ')}
   block <address>            block an account and end its sessions
-  unblock <address>          let a blocked account in again
-The person must have signed in once. DATABASE_URL names the database.`;
+  unblock <address>          let a blocked account in again, also after it was deleted
+  delete <address>           delete an account, for a person who asks for it. Of a blocked one, a hash of the address stays for a year
+The person must have signed in once. DATABASE_URL names the database. "unblock" and "delete" need ACCOUNTS_SECRET, the one of the site.`;
 
 class Stop extends Error {}
 const stop = (text: string): never => {
@@ -25,10 +27,11 @@ async function ask(question: string): Promise<void> {
 }
 
 async function run([command, address, role]: string[]): Promise<string> {
-  const known = command === 'migrate' || command === 'block' || command === 'unblock' || (command === 'role' && isRole(role ?? ''));
+  const known = command === 'migrate' || command === 'block' || command === 'unblock' || command === 'delete' || (command === 'role' && isRole(role ?? ''));
   if (!known) stop(USAGE);
   const url = process.env.DATABASE_URL || stop('DATABASE_URL is not set');
   const where = URL.canParse(url) ? `${new URL(url).pathname.slice(1)} on ${new URL(url).hostname}` : stop('DATABASE_URL is not an address');
+  const secret = command === 'unblock' || command === 'delete' ? readSecret(process.env) : '';
   const pool = openDatabase(url);
   try {
     if (command === 'migrate') {
@@ -37,13 +40,21 @@ async function run([command, address, role]: string[]): Promise<string> {
       return done.length ? `Done: ${done.join(', ')}` : 'The database is up to date.';
     }
     // no answer repeats the address
-    const account = await accountOf(pool, readEmail(address) ?? stop('This is not an e-mail address.'));
+    const email = readEmail(address) ?? stop('This is not an e-mail address.');
+    const account = await accountOf(pool, email);
+    if (!account && command === 'unblock') {
+      await ask(`There is no account with this address. If a blocked one was deleted in the database ${where}, may the person come back?`);
+      return (await forgetBlockedAddress(pool, secret, email)) ? 'Done.' : 'There was no blocked one either. Nothing changed.';
+    }
     if (!account) return stop('There is no account with this address. The person must sign in once.');
     const profile = await profileOf(pool, account.userId);
     const person = `the account "${profile.name ?? 'without a name'}" (${profile.role}${profile.blocked ? ', blocked' : ''}) in the database ${where}`;
     if (command === 'role' && isRole(role!)) {
       await ask(`Give the role ${role} to ${person}?`);
       await setRole(pool, profile.id, role, null);
+    } else if (command === 'delete') {
+      await ask(`Delete ${person} for ever?`);
+      await deleteAccount(pool, secret, account.userId);
     } else {
       await ask(`${command === 'block' ? 'Block' : 'Unblock'} ${person}?`);
       await setBlocked(pool, account.userId, command === 'block');

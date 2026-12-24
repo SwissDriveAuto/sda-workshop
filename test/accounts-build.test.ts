@@ -1,0 +1,87 @@
+/** The site with the accounts switched on, as the hosting gets it. No database is needed: none is asked here. */
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { outputConfig, writeOutput } from '../tools/hosting/output.ts';
+
+const root = path.join(import.meta.dirname, '..');
+const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost:1/never' };
+let folder = '';
+
+before(async () => {
+  folder = await mkdtemp(path.join(tmpdir(), 'workshop-accounts-'));
+  // in a process of its own: the switch is read once, when the build starts
+  await promisify(execFile)(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error', '--outDir', path.join(folder, 'site')], { cwd: root, env: { ...process.env, ...ON, WORKSHOP_ISSUES: 'none' } });
+  await writeOutput(path.join(folder, 'site'), path.join(folder, 'output'));
+});
+after(async () => {
+  await rm(folder, { recursive: true, force: true });
+});
+
+test('the page of the account is there, linked, with own files only and nothing of the server', async () => {
+  const site = path.join(folder, 'output', 'static');
+  assert.match(await readFile(path.join(site, 'index.html'), 'utf8'), /href="\/account\.html"/);
+  const html = await readFile(path.join(site, 'account.html'), 'utf8');
+  assert.match(html, /autocomplete="one-time-code"/);
+  assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|https?:|%title%/i);
+  for (const name of (await readdir(site, { recursive: true })).filter((file) => file.endsWith('.js'))) {
+    assert.doesNotMatch(await readFile(path.join(site, name), 'utf8'), /better-auth|ACCOUNTS_SECRET|DATABASE_URL/, name);
+  }
+});
+
+test('the headers of the hosting are those of vercel.json, and every address under /api goes to the function', async () => {
+  const vercel = JSON.parse(await readFile(path.join(root, 'vercel.json'), 'utf8')) as { headers: Parameters<typeof outputConfig>[0] };
+  const { routes } = JSON.parse(await readFile(path.join(folder, 'output', 'config.json'), 'utf8')) as { routes: { src?: string; dest?: string; headers?: Record<string, string>; continue?: boolean }[] };
+  const [headers, api] = routes;
+  assert.deepEqual(headers!.headers, Object.fromEntries(vercel.headers[0]!.headers.map(({ key, value }) => [key, value])));
+  assert.ok(headers!.continue);
+  for (const address of ['/', '/account.html', '/api/me']) assert.match(address, new RegExp(headers!.src!));
+  assert.equal(api!.dest, '/api');
+  for (const address of ['/api', '/api/me', '/api/sign-in/code']) assert.match(address, new RegExp(api!.src!));
+  for (const address of ['/apis', '/objects/api/', '/account.html']) assert.doesNotMatch(address, new RegExp(api!.src!));
+});
+
+test('the function is one file that runs without the packages beside it', async () => {
+  const func = path.join(folder, 'output', 'functions', 'api.func');
+  assert.deepEqual((await readdir(func)).sort(), ['.vc-config.json', 'index.mjs']);
+  assert.equal((JSON.parse(await readFile(path.join(func, '.vc-config.json'), 'utf8')) as { handler: string }).handler, 'index.mjs');
+  // a server that calls the function as the hosting does
+  const runner = path.join(folder, 'run.mjs');
+  await writeFile(runner, `import { createServer } from 'node:http';
+const { default: handler } = await import(${JSON.stringify(pathToFileURL(path.join(func, 'index.mjs')).href)});
+const server = createServer(handler).listen(0, '127.0.0.1', () => console.log(server.address().port));`);
+  const free = createServer().listen(0, '127.0.0.1');
+  await once(free, 'listening');
+  const closed = (free.address() as AddressInfo).port;
+  free.close();
+  const child = execFile(process.execPath, [runner], { cwd: folder, env: { ...ON, DATABASE_URL: `postgresql://localhost:${closed}/never` } });
+  try {
+    const [line] = (await once(child.stdout!, 'data')) as [string];
+    const at = `http://127.0.0.1:${line.trim()}`;
+    const ask = async (method: string, address: string, body?: string, origin = ON.SITE_ORIGIN) => {
+      const answer = await fetch(at + address, { method, ...(body ? { body, headers: { 'content-type': 'application/json', origin } } : {}) });
+      return [answer.status, await answer.json(), answer.headers.get('cache-control')];
+    };
+    assert.deepEqual(await ask('GET', '/api/nothing'), [404, { problem: 'not-found' }, 'private, no-store']);
+    assert.deepEqual(await ask('GET', '/api/me'), [200, { signedIn: false }, 'private, no-store']);
+    assert.deepEqual(await ask('POST', '/api/sign-in/code', '{"email":"nobody"}'), [400, { problem: 'email' }, 'private, no-store']);
+    assert.deepEqual(await ask('POST', '/api/sign-in/code', '{"email":"nobody"}', 'https://other.example.test'), [403, { problem: 'origin' }, 'private, no-store']);
+    // the database does not answer: an error without a word about it
+    assert.deepEqual(await ask('POST', '/api/sign-in/code', '{"email":"person-1@example.test"}'), [500, { problem: 'server' }, 'private, no-store']);
+  } finally {
+    child.kill();
+  }
+});
+
+test('switched off, the build writes nothing for the hosting', async () => {
+  const { stdout } = await promisify(execFile)(process.execPath, ['tools/hosting/output.ts'], { cwd: root, env: { ...process.env, ACCOUNTS: 'off' } });
+  assert.equal(stdout, '');
+});

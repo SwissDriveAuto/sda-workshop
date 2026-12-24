@@ -1,17 +1,28 @@
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
+import { defineConfig, type Connect, type Plugin, type ViteDevServer } from 'vite';
 import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, objectPage } from './src/addresses.ts';
 import { objectTitle, renderGallery, renderObjectPage } from './src/gallery-page.ts';
 import { renderGuide } from './src/guide.ts';
 import { renderNeedsPage, type NeedList } from './src/needs-page.ts';
 import { t } from './src/i18n.ts';
-import { fillPage, PAGES } from './src/page.ts';
+import { fillPage, PAGES, pagesOf } from './src/page.ts';
+import { nodeHandler } from './server/node.ts';
+import { readSettings } from './server/settings.ts';
+import { startApp } from './server/start.ts';
 import { readNeeds } from './tools/needs/issues.ts';
 import { entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './tools/objects/check.ts';
 import { indexJson, objectFiles, readObjects, siteFiles } from './tools/objects/index.ts';
 import { PICTURE } from './tools/pictures/object.ts';
+
+try {
+  process.loadEnvFile(path.join(import.meta.dirname, '.env'));
+} catch {
+  // no such file: only the environment counts
+}
+/** Whether people can sign in: their page, the link to it and the server part. Off by default (README, "Accounts"). */
+const accounts = readSettings(process.env) !== undefined;
 
 /** The HTML files that become the gallery and the page of each object. */
 const FRAMES = { gallery: 'gallery.html', object: 'object.html' } as const;
@@ -22,7 +33,7 @@ const pages: Plugin = {
   transformIndexHtml(html, { path }) {
     const page = PAGES[path];
     // the pages with objects are filled by the plugin below
-    return page && fillPage(html, t(page.title), page.body());
+    return page && fillPage(html, t(page.title), page.body(accounts));
   },
 };
 
@@ -147,14 +158,25 @@ const licences: Plugin = {
   },
 };
 
+/** The server part, for `npm run dev` and `npm run preview`. */
+const server: Plugin = {
+  name: 'workshop-accounts',
+  configureServer: ({ middlewares }) => void middlewares.use(serveAccounts()),
+  configurePreviewServer: ({ middlewares }) => void middlewares.use(serveAccounts()),
+};
+function serveAccounts(): Connect.NextHandleFunction {
+  const handler = nodeHandler(startApp(process.env));
+  return (request, response, next) => (/^\/api(?:[/?]|$)/.test(request.url ?? '') ? void handler(request, response) : next());
+}
+
 export default defineConfig({
-  plugins: [pages, guide, licences, objects, needsWork()],
+  plugins: [pages, guide, licences, objects, needsWork(), server],
   build: {
     target: 'es2022',
     // the security policy allows own files only, no data: addresses
     assetsInlineLimit: 0,
     // three.js, in a file that loads only on the page of an object
     chunkSizeWarningLimit: 700,
-    rolldownOptions: { input: [...Object.keys(PAGES).map((path) => path.slice(1)), NEEDS_PAGE.slice(1), ...Object.values(FRAMES)] },
+    rolldownOptions: { input: [...pagesOf(accounts).map((path) => path.slice(1)), NEEDS_PAGE.slice(1), ...Object.values(FRAMES)] },
   },
 });

@@ -7,6 +7,8 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 export const SESSION_SECONDS = 30 * DAY;
+/** A blocked account that is deleted: how long its address cannot be used again. */
+export const BLOCKED_SECONDS = 365 * DAY;
 /** Deleting the account needs a sign-in that is not older. */
 export const FRESH_SECONDS = 10 * MINUTE;
 export const CODE = { length: 6, seconds: 10 * MINUTE, tries: 5 } as const;
@@ -89,10 +91,11 @@ export async function isFull(pool: Pool, { key, rules }: Count): Promise<boolean
 /** Forgets the counters of `key`. */
 export const forgetCounts = (db: Pool | PoolClient, key: string, rules: readonly Rule[]): Promise<unknown> => db.query('delete from limits where key = any($1)', [rules.map((r) => `${key}:${r.seconds}`)]);
 
-/** Deletes what is over: counters, codes and sessions. */
+/** Deletes what is over: counters, codes, sessions and the traces of blocked accounts. */
 export async function deleteOld(pool: Pool): Promise<void> {
   // without waiting for a counter in use, which could wait for this one in turn
   await pool.query('delete from limits where key in (select key from limits where ends_at <= now() for update skip locked)');
   await pool.query('delete from verifications where expires_at <= now()');
   await pool.query('delete from sessions where expires_at <= now()');
+  await pool.query('delete from blocked_addresses where ends_at <= now()');
 }

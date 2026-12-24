@@ -17,7 +17,7 @@ How an object gets from an idea into the map is in [docs/WORKFLOW.md](docs/WORKF
 | Project | Job |
 |---|---|
 | [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules) | The engine and the map tools. Also the object standard and the check that decides if a file is valid |
-| ymyr-workshop (here) | The site, the objects and their review. Publishes approved objects as an object release |
+| ymyr-workshop (here) | The site, the objects and their review. Makes [object releases](#object-releases) of the approved objects |
 | Any game or app built on the engine | Takes an object release and decides for itself what goes live |
 
 ## Run it
@@ -85,6 +85,51 @@ npm run objects -- check park-bench    # one folder; exit code 1 on problems
 `objects/park-bench/` is the example of the guide, as its script makes it; a test keeps them equal. When the script or the standard changes, run the script of the built `object-guide.md` and unpack its zip into `objects/`.
 
 The models are in Git for now. **When `objects/` passes 500 MB, they move to object storage.** The check and the build say so from 400 MB on.
+
+## Object releases
+
+A release is all approved objects at one moment, as plain files. Everything in `objects/` on `main` is approved, so make a release there. Approved here does not mean live in a game: each game decides what it takes. There is no public release yet.
+
+```sh
+npm run objects -- release <folder>              # write a release of objects/ into the folder, after those in it
+npm run objects -- compare <from>                # what is new, changed and removed in the newest one
+npm run objects -- compare <from> <older> <newer>
+npm run objects -- download <from> <folder>      # the newest one, checked; again: only what changed
+npm run objects -- download <from> <folder> --country ch --kind bench --object park-bench
+npm run objects -- download <from> <folder> --list my-list.json
+npm run objects -- download <from> <folder> --release <id>
+```
+
+`<from>` is a folder or an address (`https://…`). No command sends anything. No key and no account is needed for a download.
+
+| File | Contents |
+|---|---|
+| `releases.json` | `ymyr-object-releases`: the releases, oldest first, each with its `id` and the ids of the `new`, `changed` and `removed` objects since the one before. The only file that changes |
+| `releases/<id>.json` | `ymyr-object-release`: the index. `credits`, `places` (when an object has a place) and `objects`, sorted by id: the fields of their `object.json` without the place, and `files` with `sha256` and `size` of `model.glb` and `LICENSE.txt` |
+| `files/<aa>/<sha256>.<ext>` | Every other file, named by its hash: `.glb` a model, `.txt` a licence text or the credits, `.json` the places |
+| `.meta/` | Content type and cache time of each file, for the storage code of the engine. A web server does not need it |
+
+- **The id of a release is the SHA-256 of its index**, and the index has the hash of every other file. So a game that keeps the full id can trust what it gets. The same objects always give the same bytes and the same id: no time and no path is in a release.
+- **Old releases stay.** The commands never remove a file. To stay on a release, or to go back, use `--release <id>`; the folder then ends with that one.
+- **Two licences.** `ymyr-object-places` is map data under the ODbL (`id`, `country` when it is known, `place`). The models keep their own licences. So they are separate files.
+- **The credits** are plain text to show to players, in UTF-8. The names in it are words of strangers: show it as text, never as HTML.
+- **A choice** becomes a release of its own in the folder, with its own credits and places.
+- **Nothing is trusted** in a download: every size and hash is compared, and the engine checks each object again. When something is wrong, the command says what, and the folder still ends with the release that it had. An address must be `https://` (`http://` only for this computer) and may not lead to another one.
+- `source/` is not in a release.
+
+### The list file
+
+A choice can be in a file, for the command and later for a game:
+
+```json
+{ "format": "ymyr-object-list", "version": 1, "objects": ["park-bench"], "countries": ["ch"], "kinds": ["fountain"] }
+```
+
+- An object is taken when one of the three names it. Leave out what you do not need. `"objects": "all"` takes everything and stands alone.
+- `countries` has two small letters each. Only a real object with a place has a country (see "The gallery").
+- An id that the release does not have is only a note: objects can be removed later.
+- At most 1 MB and 10,000 entries for each field. Any other field is an error. **It never holds an address:** where the objects come from is set in the game, or written in the command.
+- `src/object-list.ts` reads it (`parseList`) and has no Node imports, so a page or a game can use the same code.
 
 ## Objects from an issue
 

@@ -32,7 +32,7 @@ npm run check    # types and tests
 npm run build    # the built site, in dist/
 ```
 
-The build reads the list of the page ["Needs work"](#needs-work) from GitHub; without network it passes with a warning. The tests build the example of the guide with `python3`. Without Python they skip it on your computer, but never on GitHub.
+The build reads the list of the page ["Needs work"](#needs-work) from GitHub; without network it passes with a warning. The tests of the accounts need a [database](#accounts); without it they are skipped on your computer, but never on GitHub. The tests build the example of the guide with `python3`. Without Python they skip it on your computer, but never on GitHub.
 
 ## Make an object with an AI
 
@@ -70,6 +70,51 @@ The page `/needs-work.html` lists what is wanted: the **open issues** with the l
 - **Without GitHub:** `WORKSHOP_ISSUES=none npm run build` asks nothing, and the page says that the list could not be read. `WORKSHOP_ISSUES=<file> npm run build` reads a JSON file with the list as the [GitHub API](https://docs.github.com/en/rest/issues/issues#list-repository-issues) gives it. `test/fixtures/issues.json` is an example. Both work for `npm run dev` too, which reads GitHub only once until you start it again.
 - When GitHub cannot be read (no network, the request limit, an error), the build passes with a warning.
 - **The texts of an issue are data of a stranger.** The page shows them as short plain text, never as HTML or Markdown. Only the known kinds, levels and countries are taken, else "not given". Only https addresses become links, at most five, shown by their host name. From an issue whose text is not that of the form, only the title is shown. Who is assigned is not shown.
+
+## Accounts
+
+The server part for the sign-in, in `server/`. **It is switched off, and has no pages yet.** Off means: every address under `/api/` answers 404, and no database is opened. It stays off until the rules and the privacy notice are decided. There is no sender for real mails yet, so it can be switched on only on your own computer.
+
+A person types an e-mail address, gets a code of 6 digits, and chooses a public name. [Better Auth](https://www.better-auth.com) keeps the codes and sessions; its own addresses are not served.
+
+| Address | What it does |
+|---|---|
+| `POST /api/sign-in/code` | `{ email }`. Sends a code. The answer is the same for a new, a known and a blocked address |
+| `POST /api/sign-in` | `{ email, code }`. Signs in, and makes the account at the first time |
+| `POST /api/sign-out` | Ends this session |
+| `GET /api/me` | Own address, name and role |
+| `PUT /api/me/name` | `{ name }`. Chooses or changes the public name |
+| `DELETE /api/me` | Deletes the account. The sign-in must not be older than 10 minutes |
+
+A refusal is `{ "problem": "<word>" }` (`Problem` in `server/app.ts`). A request that changes something must be JSON and come from the own site.
+
+**Settings:** copy `.env.example` to `.env`. Then `npm run accounts -- migrate` makes the tables. A migration (`server/migrations/`) only adds: write a new file, never change one that is there.
+
+**Roles:** contributor (every new account), reviewer, maintainer. The first maintainer signs in once; then the person who runs the site uses the command. It asks before it changes something.
+
+```sh
+npm run accounts -- role <address> maintainer
+npm run accounts -- block <address>      # and unblock
+```
+
+**Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day; for one network 10 codes and 30 tries in an hour; 5 tries for a code. All mails of a day have a limit too. A part of it is kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
+
+**What is stored**
+
+- The e-mail address is in the table `users` only. The public name and the role are in `profiles`.
+- Codes, the addresses of codes and the keys of the counters are hashes with the secret of the server. A hash without a key would not help: there are only a million codes.
+- No session holds an IP address or the name of a browser.
+- No log holds an address: an error is written without its message.
+- One cookie, only for the sign-in, for 30 days.
+- A deleted account is gone at once, with its sessions, name and role.
+
+**The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, a request shares one counter with all others like it.
+
+**Tests** need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
+
+```sh
+TEST_DATABASE_URL=postgresql://localhost/workshop_test npm run check
+```
 
 ## Objects
 

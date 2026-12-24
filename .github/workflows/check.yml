@@ -12,6 +12,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      # for the tests of the accounts: empty, and gone after the run
+      postgres:
+        image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: workshop_test
+        ports: ['127.0.0.1:5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,4 +32,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5432/workshop_test
       - run: npm run build

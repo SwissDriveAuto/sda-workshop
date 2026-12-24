@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createApp, readEmail } from './app.ts';
+import { clientNetwork, network } from './ip.ts';
+import { keyed } from './keyed.ts';
+import { readMigrations } from './migrate.ts';
+import { checkName, nameKey } from './names.ts';
+import { atLeast } from './profiles.ts';
+import { readSettings } from './settings.ts';
+import { startApp } from './start.ts';
+
+const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost/never' };
+
+test('the accounts are off unless they are switched on', async () => {
+  for (const env of [{}, { ACCOUNTS: '' }, { ACCOUNTS: 'off' }, { ...ON, ACCOUNTS: 'off' }]) {
+    assert.equal(readSettings(env), undefined);
+    const app = startApp(env);
+    for (const [method, path] of [['GET', '/api/me'], ['POST', '/api/sign-in/code'], ['POST', '/api/sign-in'], ['DELETE', '/api/me']] as const) {
+      const answer = await app(new Request(`http://localhost:5173${path}`, { method }), { after: () => assert.fail('works after the answer') });
+      assert.equal(answer.status, 404, path);
+    }
+  }
+  assert.ok(readSettings(ON));
+});
+
+test('a wrong setting is named, without its value', () => {
+  const wrong: [Record<string, string>, RegExp][] = [
+    [{ ACCOUNTS: 'yes' }, /ACCOUNTS/],
+    [{ ACCOUNTS_SECRET: 'short-secret' }, /ACCOUNTS_SECRET/],
+    [{ DATABASE_URL: '' }, /DATABASE_URL/],
+    [{ SITE_ORIGIN: 'http://localhost:5173/path' }, /SITE_ORIGIN/],
+    [{ SITE_ORIGIN: 'http://workshop.example.test' }, /SITE_ORIGIN/],
+    [{ MAIL: 'smtp' }, /MAIL/],
+    // codes in the log of a server on the internet
+    [{ SITE_ORIGIN: 'https://workshop.example.test' }, /MAIL/],
+  ];
+  for (const [change, message] of wrong) {
+    assert.throws(() => readSettings({ ...ON, ...change }), (error: Error) => {
+      assert.match(error.message, message);
+      assert.ok(!error.message.includes('short-secret'));
+      return true;
+    });
+  }
+});
+
+test('an address the app does not know gets 404, also the ones of the library', async () => {
+  const app = createApp({});
+  for (const path of ['/api/', '/api/auth/get-session', '/api/auth/update-user', '/api/me/', '/api/constructor']) {
+    assert.equal((await app(new Request(`http://localhost${path}`), { after: () => undefined })).status, 404, path);
+  }
+});
+
+test('hashes need the key, and differ for each use', () => {
+  assert.notEqual(keyed('a', 'code', '123456'), keyed('b', 'code', '123456'));
+  assert.notEqual(keyed('a', 'code', '123456'), keyed('a', 'limit', '123456'));
+});
+
+test('e-mail addresses are read in one way only', () => {
+  assert.equal(readEmail(' Person-1@Example.TEST '), 'person-1@example.test');
+  for (const wrong of ['', 'person', 'a@b', 'a b@example.test', 'a@example.test\nbcc: b@example.test', 'a@-example.test', `${'a'.repeat(65)}@example.test`, 7, null, ['a@example.test']]) {
+    assert.equal(readEmail(wrong), undefined, String(wrong));
+  }
+});
+
+test('the limits count an IPv4 address, or the /64 of an IPv6 address', () => {
+  assert.equal(network('192.0.2.7'), '192.0.2.7');
+  assert.equal(network('::ffff:192.0.2.7'), '192.0.2.7');
+  assert.equal(network('::ffff:c000:207'), '192.0.2.7');
+  assert.equal(network('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64');
+  assert.equal(network('2001:db8:1:2::1'), network('2001:0DB8:1:2:ffff::9'));
+  assert.notEqual(network('2001:db8:1:2::1'), network('2001:db8:1:3::1'));
+  assert.equal(network('::1'), '0:0:0:0::/64');
+  for (const wrong of ['', 'localhost', '192.0.2.7, 192.0.2.8', 'fe80::1%eth0', '1.2.3']) assert.equal(network(wrong), undefined, wrong);
+});
+
+test('a header counts only when the settings name it', () => {
+  const request = new Request('http://localhost/', { headers: { 'x-client': '192.0.2.1', 'x-forwarded-for': '192.0.2.2' } });
+  assert.equal(clientNetwork(request, '192.0.2.9', undefined), '192.0.2.9');
+  assert.equal(clientNetwork(request, '192.0.2.9', 'x-client'), '192.0.2.1');
+  // missing where it should be: one counter for all, never a fallback that a visitor can choose
+  assert.equal(clientNetwork(request, '192.0.2.9', 'x-other'), 'unknown');
+});
+
+test('names: letters of every language, no address, no name of the workshop', () => {
+  for (const name of ['Zoë', "Jean-Luc d'Arc", 'Müller 2', 'Иван', '山田太郎', 'हिन्दी', 'J. R.']) assert.ok('name' in checkName(name), name);
+  assert.deepEqual(checkName('  Two   Words '), { name: 'Two Words', key: nameKey('two words') });
+  const problems: [string, string][] = [
+    ['a', 'length'], ['', 'length'], ['x'.repeat(41), 'length'],
+    ['person@example.test', 'address'], ['www.example', 'address'], ['example.test', 'address'], ['http://x', 'address'],
+    ['<b>bold</b>', 'characters'], ['two\nlines', 'characters'], ['zero\u200bwidth', 'characters'], ['\u202eright', 'characters'], ['...', 'characters'], ['o\u0338\u0336\u0335\u0334', 'characters'],
+    ['Maintainer', 'reserved'], ['MAINTA1NER', 'reserved'], ['Anonymous contributor', 'reserved'], ['аdmin', 'reserved'], // the first letter is Cyrillic
+  ];
+  for (const [name, problem] of problems) assert.deepEqual(checkName(name), { problem }, name);
+  assert.equal(nameKey('Zoë'), nameKey('ZOE'));
+  assert.equal(nameKey('Paul'), nameKey('PAUI'));
+  // vowels of other scripts are no accents
+  assert.notEqual(nameKey('कि'), nameKey('का'));
+});
+
+test('each role may do what those before it may', () => {
+  assert.ok(atLeast('maintainer', 'reviewer') && atLeast('reviewer', 'reviewer') && !atLeast('contributor', 'reviewer'));
+});
+
+test('the migrations only add', async () => {
+  const files = await readMigrations();
+  files.forEach(({ name, sql }, i) => {
+    assert.match(name, new RegExp(`^${String(i + 1).padStart(4, '0')}_[a-z0-9_]+\\.sql$`));
+    const code = sql.replace(/--.*/g, '').replace(/on delete (cascade|set null)/g, '');
+    assert.doesNotMatch(code, /\b(drop|truncate|delete|rename|update)\b/i, name);
+  });
+});

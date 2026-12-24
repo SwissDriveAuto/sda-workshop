@@ -1,0 +1,248 @@
+/**
+ * The server part of the workshop: from a web request to a web response, without knowing what runs it. Every address
+ * under `/api/` ends here. While the accounts are switched off, all of them answer 404 and nothing asks the database.
+ */
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { Pool } from 'pg';
+import { createAuth, type Auth } from './auth.ts';
+import { clientNetwork } from './ip.ts';
+import { keyed } from './keyed.ts';
+import { CODE, count, deleteOld, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
+import { codeMail, type SendMail } from './mail.ts';
+import { accountOf, deleteAccount, profileOf, setName, type Profile } from './profiles.ts';
+import type { AccountSettings } from './settings.ts';
+
+export interface Surroundings {
+  /** The address of the connection, where the server knows it. */
+  connection?: string | undefined;
+  /** Keeps the server awake until work that goes on after the answer is done. */
+  after(work: Promise<void>): void;
+}
+export type App = (request: Request, around: Surroundings) => Promise<Response>;
+
+export interface AppOptions {
+  /** Undefined: the accounts are switched off. */
+  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail } | undefined;
+  rules?: Rules;
+  /** A refused sign-in takes at least so long, ms: the time does not tell if there was a code. */
+  refusalMs?: number;
+  log?: (line: string) => void;
+}
+
+/** What a page gets when something is not right: a word that it has a text for. */
+export type Problem = 'not-found' | 'method' | 'origin' | 'request' | 'email' | 'wait' | 'mails' | 'code' | 'signed-out' | 'fresh' | 'server' | `name-${string}`;
+
+const MAX_BODY = 4096;
+
+const json = (status: number, body: object, headers?: HeadersInit): Response => {
+  const answer = new Headers(headers);
+  answer.set('content-type', 'application/json; charset=utf-8');
+  answer.set('cache-control', 'private, no-store');
+  answer.set('x-content-type-options', 'nosniff');
+  return new Response(JSON.stringify(body), { status, headers: answer });
+};
+const refuse = (status: number, problem: Problem, headers?: HeadersInit): Response => json(status, { problem }, headers);
+
+type Fields = Record<string, unknown>;
+interface Call {
+  request: Request;
+  around: Surroundings;
+  body: Fields;
+}
+
+/** Ends the answer early, from any depth. */
+class Refusal extends Error {
+  readonly response: Response;
+  constructor(status: number, problem: Problem, headers?: HeadersInit) {
+    super(problem);
+    this.response = refuse(status, problem, headers);
+  }
+}
+
+/** The address as it is stored, or undefined. The library checks it again. */
+export function readEmail(value: unknown): string | undefined {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(email) ? email : undefined;
+}
+
+export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (line) => console.error(line) }: AppOptions): App {
+  /** Only the kind of the error: its message or its details can hold an address. */
+  const logError = (where: string, error: unknown): void => {
+    const code = (error as { code?: unknown } | null)?.code;
+    log(`[accounts] ${where}: ${error instanceof Error ? error.constructor.name : typeof error}${typeof code === 'string' ? ` ${code.slice(0, 40)}` : ''}`);
+  };
+  const routes = accounts ? accountRoutes(accounts, rules, refusalMs, logError) : {};
+
+  return async (request, around) => {
+    const { pathname } = new URL(request.url);
+    const methods = Object.hasOwn(routes, pathname) ? routes[pathname] : undefined;
+    if (!accounts || !methods) return refuse(404, 'not-found');
+    const route = Object.hasOwn(methods, request.method) ? methods[request.method] : undefined;
+    if (!route) return refuse(405, 'method', { allow: Object.keys(methods).join(', ') });
+    try {
+      const body = request.method === 'GET' ? {} : await readChange(request, accounts.settings.origin);
+      return await route({ request, around, body });
+    } catch (error) {
+      if (error instanceof Refusal) return error.response;
+      logError(`${request.method} ${pathname}`, error);
+      return refuse(500, 'server');
+    }
+  };
+}
+
+/** The body of a request that changes something: from the own site, as JSON, and small. */
+async function readChange(request: Request, origin: string): Promise<Fields> {
+  if (request.headers.get('origin') !== origin) throw new Refusal(403, 'origin');
+  if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new Refusal(415, 'request');
+  let text = '';
+  const decoder = new TextDecoder();
+  let size = 0;
+  for await (const part of request.body ?? []) {
+    size += part.length;
+    if (size > MAX_BODY) throw new Refusal(413, 'request');
+    text += decoder.decode(part, { stream: true });
+  }
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Fields;
+  } catch {
+    // answered below
+  }
+  throw new Refusal(400, 'request');
+}
+
+type Routes = Record<string, Record<string, (call: Call) => Promise<Response>>>;
+
+function accountRoutes({ settings, pool, sendMail }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
+  const { secret, origin, ipHeader } = settings;
+  const auth = createAuth({ pool, secret, origin, sendCode: (email, code) => sendMail(codeMail(email, code, CODE.seconds / 60)) });
+  const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email}`);
+  const networkKey = (what: 'codes' | 'tries', { request, around }: Call): string => keyed(secret, 'limit', `${what} ${clientNetwork(request, around.connection, ipHeader)}`);
+
+  /** Counts, or ends the answer with the time to wait. */
+  async function limit(counts: Parameters<typeof count>[1]): Promise<void> {
+    const wait = await count(pool, counts);
+    if (wait) throw new Refusal(429, 'wait', { 'retry-after': String(wait) });
+  }
+
+  /**
+   * Everything that depends on the address happens here, after the answer: neither its words nor its time tell a
+   * visitor if there is an account, if it is blocked, or if a mail went out.
+   */
+  async function sendCode(email: string): Promise<void> {
+    const account = await accountOf(pool, email);
+    if (account?.blocked) return;
+    // a part of the mails of a day is kept for people with an account
+    const full = await count(pool, [{ key: 'mails', rules: rules.mails }, ...(account ? [] : [{ key: 'mails-to-new', rules: rules.mailsToNew }])]);
+    if (full === undefined) await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+    await deleteOld(pool);
+  }
+
+  async function signIn(email: string, code: string): Promise<{ headers: Headers; profile: Profile } | undefined> {
+    let result: { headers: Headers; response: { user: { id: string } } };
+    try {
+      result = await auth.api.signInEmailOTP({ body: { email, otp: code }, returnHeaders: true });
+    } catch (error) {
+      // a wrong, an old and a missing code, and too many tries
+      if (isRefusal(error)) return undefined;
+      throw error;
+    }
+    const profile = await profileOf(pool, result.response.user.id);
+    if (!profile.blocked) return { headers: result.headers, profile };
+    // blocked between the mail and the code
+    await pool.query('delete from sessions where user_id = $1', [result.response.user.id]);
+    return undefined;
+  }
+
+  return {
+    '/api/sign-in/code': {
+      POST: async (call) => {
+        const email = readEmail(call.body.email);
+        if (!email) return refuse(400, 'email');
+        await limit([
+          { key: addressKey(email), rules: rules.codesPerAddress },
+          { key: networkKey('codes', call), rules: rules.codesPerNetwork },
+        ]);
+        // the same for everybody, also for people with an account
+        if (await isFull(pool, { key: 'mails', rules: rules.mails })) return refuse(503, 'mails');
+        call.around.after(sendCode(email).catch((error: unknown) => logError('sending a code', error)));
+        return json(202, { minutes: CODE.seconds / 60 });
+      },
+    },
+    '/api/sign-in': {
+      POST: async (call) => {
+        const started = performance.now();
+        const email = readEmail(call.body.email);
+        const code = typeof call.body.code === 'string' ? call.body.code.replace(/\s/g, '') : '';
+        if (!email) return refuse(400, 'email');
+        await limit([{ key: networkKey('tries', call), rules: rules.triesPerNetwork }]);
+        const signedIn = /^\d+$/.test(code) && code.length === CODE.length ? await signIn(email, code) : undefined;
+        if (signedIn) return json(200, { name: signedIn.profile.name, role: signedIn.profile.role }, cookiesOf(signedIn.headers));
+        await sleep(Math.max(0, refusalMs - (performance.now() - started)));
+        return refuse(400, 'code');
+      },
+    },
+    '/api/sign-out': {
+      POST: async ({ request }) => json(200, {}, await endSession(auth, request)),
+    },
+    '/api/me': {
+      GET: async ({ request }) => {
+        const person = await signedIn(auth, pool, request);
+        return json(200, person ? { signedIn: true, email: person.email, name: person.profile.name, role: person.profile.role, fresh: person.fresh } : { signedIn: false });
+      },
+      DELETE: async ({ request }) => {
+        const person = await signedInOrRefuse(auth, pool, request);
+        if (!person.fresh) return refuse(403, 'fresh');
+        const headers = await endSession(auth, request);
+        await deleteAccount(pool, secret, person.userId);
+        await forgetCounts(pool, addressKey(person.email), rules.codesPerAddress);
+        return json(200, {}, headers);
+      },
+    },
+    '/api/me/name': {
+      PUT: async ({ request, body }) => {
+        const { profile } = await signedInOrRefuse(auth, pool, request);
+        const result = await setName(pool, profile.id, typeof body.name === 'string' ? body.name : '');
+        return 'problem' in result ? refuse(400, `name-${result.problem}`) : json(200, result);
+      },
+    },
+  };
+}
+
+interface Person {
+  userId: string;
+  email: string;
+  profile: Profile;
+  /** Signed in a few minutes ago. */
+  fresh: boolean;
+}
+
+/** Who sends the request: undefined without a valid session, and for a blocked account. */
+async function signedIn(auth: Auth, pool: Pool, request: Request): Promise<Person | undefined> {
+  const found = await auth.api.getSession({ headers: request.headers });
+  if (!found) return undefined;
+  const profile = await profileOf(pool, found.user.id);
+  if (profile.blocked) return undefined;
+  return { userId: found.user.id, email: found.user.email, profile, fresh: Date.now() - found.session.createdAt.getTime() < FRESH_SECONDS * 1000 };
+}
+async function signedInOrRefuse(auth: Auth, pool: Pool, request: Request): Promise<Person> {
+  const person = await signedIn(auth, pool, request);
+  if (!person) throw new Refusal(401, 'signed-out');
+  return person;
+}
+
+/** Ends the session of the request; the headers that take its cookie away. */
+const endSession = async (auth: Auth, request: Request): Promise<Headers> => cookiesOf((await auth.api.signOut({ headers: request.headers, returnHeaders: true })).headers);
+
+/** Only the cookies of an answer of the library. */
+function cookiesOf(from: Headers): Headers {
+  const headers = new Headers();
+  for (const cookie of from.getSetCookie()) headers.append('set-cookie', cookie);
+  return headers;
+}
+
+/** The library refuses with an error that has a status below 500. */
+const isRefusal = (error: unknown): boolean => {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  return typeof status === 'number' && status >= 400 && status < 500;
+};

@@ -14,5 +14,5 @@
     "noUnusedLocals": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "tools", "vite.config.ts"]
+  "include": ["server", "src", "test", "tools", "vite.config.ts"]
 }

@@ -2,7 +2,7 @@
 
 The workshop of [Your Map, Your Rules](https://github.com/firepol-ai/your-map-your-rules): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
-**State: planning.** The site has a start page, a gallery with a page for each object, and the page "Make an object". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
+**State: planning.** The site has a start page, a gallery with a page for each object, the page "Make an object" and the page "Needs work". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it will do
 
@@ -32,7 +32,7 @@ npm run check    # types and tests
 npm run build    # the built site, in dist/
 ```
 
-The tests build the example of the guide with `python3`. Without Python they skip it on your computer, but never on GitHub.
+The build reads the list of the page ["Needs work"](#needs-work) from GitHub; without network it passes with a warning. The tests build the example of the guide with `python3`. Without Python they skip it on your computer, but never on GitHub.
 
 ## Make an object with an AI
 
@@ -59,6 +59,17 @@ The build writes both as whole pages (`src/gallery-page.ts`), so they work witho
 - **3D view:** three.js is in one file (`preview-*.js`) that loads only on the page of an object, after the page, and only when WebGL works. Else the picture stays. The view draws only when something changes.
 - **Images in a model:** the loader of three.js reads them through `blob:` addresses, which the security policy blocks. `src/model.ts` decodes them with `createImageBitmap` instead. Do not open the policy for them.
 - **Scrolling:** the mouse wheel zooms only with Ctrl. One finger turns the object to the sides and scrolls the page up and down. Two fingers zoom and tilt.
+
+## Needs work
+
+The page `/needs-work.html` lists what is wanted: the **open issues** with the label `wish` (an object that is missing) or `improve` (an object that needs work) **and** the label `shown`. People add one with the form "Wish for a missing object" or "An object needs work" (`.github/ISSUE_TEMPLATE/`). The second one sends no file: a better version comes with "Better version of an object". The three labels `wish`, `improve` and `shown` must exist on GitHub. The forms set `wish` or `improve`, never `shown`.
+
+- **To show an entry,** a maintainer reads its text: a public object, no private house, no spam. Then set the label `shown`. A later change of the text shows too, so remove the label when it is no longer right.
+- **A shown wish appears after the next build.** The build reads the issues (`tools/needs/issues.ts`), never the browser of a visitor. No token is needed. When `GITHUB_TOKEN` or `GH_TOKEN` is set, it is used, for a higher request limit.
+- **To hide an entry,** remove the label `shown` or close the issue. It is gone after the next build.
+- **Without GitHub:** `YMYR_ISSUES=none npm run build` asks nothing, and the page says that the list could not be read. `YMYR_ISSUES=<file> npm run build` reads a JSON file with the list as the [GitHub API](https://docs.github.com/en/rest/issues/issues#list-repository-issues) gives it. `test/fixtures/issues.json` is an example. Both work for `npm run dev` too, which reads GitHub only once until you start it again.
+- When GitHub cannot be read (no network, the request limit, an error), the build passes with a warning.
+- **The texts of an issue are data of a stranger.** The page shows them as short plain text, never as HTML or Markdown. Only the known kinds, levels and countries are taken, else "not given". Only https addresses become links, at most five, shown by their host name. From an issue whose text is not that of the form, only the title is shown. Who is assigned is not shown.
 
 ## Objects
 

@@ -4,6 +4,8 @@ export const GUIDE = '/object-guide.md';
 /** Of the code of others in the pages. */
 export const LICENCES = '/licences.txt';
 export const GALLERY = '/objects/';
+/** The wishes and the objects to improve. */
+export const NEEDS_PAGE = '/needs-work.html';
 /** The page and the files of one object. An id has only a to z, 0 to 9 and dashes. */
 export const objectPage = (id: string): string => `${GALLERY}${id}/`;
 /** The files that the build makes for each object, beside those of its folder. */
@@ -15,3 +17,13 @@ export const WORKSHOP = 'https://github.com/firepol-ai/ymyr-workshop';
 export const IN_REVIEW = `${WORKSHOP}/pulls`;
 /** The form of an issue that sends an object. */
 export const SEND = `${WORKSHOP}/issues/new?template=new-object.yml`;
+/** The labels of the issues on the page "Needs work". The forms set them. */
+export const NEED_LABELS = ['wish', 'improve'] as const;
+export type Need = (typeof NEED_LABELS)[number];
+/** An issue is on the page only with this label too. A maintainer sets it after a look at the text, never a form. */
+export const SHOWN_LABEL = 'shown';
+export const WISH_FORM = `${WORKSHOP}/issues/new?template=wish.yml`;
+/** With the id of an object, the form starts with it. */
+export const needsWorkForm = (id?: string): string => `${WORKSHOP}/issues/new?template=needs-work.yml${id ? `&what=${id}` : ''}`;
+/** On GitHub: all open ones, also those that nobody has looked at yet. */
+export const NEEDS_ON_GITHUB = `${WORKSHOP}/issues?q=${encodeURIComponent(`is:issue is:open label:${NEED_LABELS.join(',')}`)}`;

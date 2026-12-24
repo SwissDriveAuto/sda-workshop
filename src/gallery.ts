@@ -1,20 +1,18 @@
-/** The gallery: search and filter. The list itself is in the page; this script only hides what does not fit. */
+/** The gallery and the page "Needs work": search and filter. The list itself is in the page; this script only hides what does not fit. */
 import { fits, type Entry } from './filter.ts';
 
 const search = document.querySelector<HTMLInputElement>('#search');
 const count = document.querySelector<HTMLElement>('#count');
-// a filter with nothing to choose is not in the page
-const kind = document.querySelector<HTMLSelectElement>('#kind');
-const country = document.querySelector<HTMLSelectElement>('#country');
+// a filter with nothing to choose is not in the page; the id of a filter is the name of its field in an entry
+const selects = [...document.querySelectorAll<HTMLSelectElement>('.filters select')];
 const cards = [...document.querySelectorAll<HTMLElement>('#objects > li')].map((card) => {
-  const { name = '', author = '', kind = '', country = '' } = card.dataset;
-  return { card, entry: { name, author, kind, country } satisfies Entry };
+  const { name = '', author = '', kind = '', country = '', place, level, need } = card.dataset;
+  return { card, entry: { name, author, kind, country, place, level, need } satisfies Entry };
 });
-const chosen = (select: HTMLSelectElement | null): string | undefined => (!select || select.value === '*' ? undefined : select.value);
 
 function show(): void {
   if (!search || !count) return;
-  const wanted = { words: search.value, kind: chosen(kind), country: chosen(country) };
+  const wanted = { words: search.value, ...Object.fromEntries(selects.map((select) => [select.id, select.value === '*' ? undefined : select.value])) };
   let found = 0;
   for (const { card, entry } of cards) {
     card.hidden = !fits(entry, wanted);
@@ -24,7 +22,7 @@ function show(): void {
   // written only when it changes, so that a screen reader does not repeat it
   if (count.textContent !== text) count.textContent = text;
 }
-for (const input of [search, kind, country]) input?.addEventListener('input', show);
+for (const input of [search, ...selects]) input?.addEventListener('input', show);
 // a browser that comes back to the page can fill the fields in again
 addEventListener('pageshow', show);
 show();

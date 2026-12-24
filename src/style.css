@@ -424,3 +424,25 @@ main.wide {
     display: none;
   }
 }
+
+/* the page "Needs work" */
+
+.needs > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.needs h2,
+.needs h2 ~ p {
+  margin: 0 0 0.5rem;
+}
+
+.needs dl {
+  margin: 0.5rem 0 1rem;
+  font-size: 0.9rem;
+}
+
+.taken {
+  font-weight: 600;
+  color: var(--accent);
+}

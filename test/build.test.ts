@@ -5,12 +5,13 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { build } from 'vite';
 import { en } from '../src/i18n/en.ts';
+import { NEEDS_PAGE } from '../src/addresses.ts';
 import { PAGES } from '../src/page.ts';
 
 /** Every page, as its file in the built site. */
 const GALLERY_PAGE = '/objects/index.html';
 const OBJECT_PAGE = '/objects/park-bench/index.html';
-const ADDRESSES = [...Object.keys(PAGES), GALLERY_PAGE, OBJECT_PAGE];
+const ADDRESSES = [...Object.keys(PAGES), NEEDS_PAGE, GALLERY_PAGE, OBJECT_PAGE];
 
 const root = path.join(import.meta.dirname, '..');
 let out = '';
@@ -18,6 +19,8 @@ const pages = new Map<string, string>();
 let files: string[] = [];
 
 before(async () => {
+  // the build must not ask GitHub for the issues: they come from a file
+  process.env.YMYR_ISSUES = 'test/fixtures/issues.json';
   out = await mkdtemp(path.join(tmpdir(), 'ymyr-build-'));
   await build({ root, logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
   for (const address of ADDRESSES) pages.set(address, await readFile(path.join(out, address), 'utf8'));
@@ -54,6 +57,19 @@ test('the built pages have their texts', () => {
   // the frames of the pages with objects are not pages themselves
   assert.deepEqual(files.filter((name) => name.endsWith('.html')).map((name) => `/${name}`).sort(), ADDRESSES.toSorted());
   for (const html of pages.values()) assert.doesNotMatch(html, /%title%|<!--page-->/);
+});
+
+test('the page "Needs work" lists the issues of the file, and words of a stranger stay text', () => {
+  const html = pages.get(NEEDS_PAGE) ?? '';
+  assert.match(html, /<title>Needs work<\/title>/);
+  assert.match(html, /<h2><bdi>Stone trough<\/bdi><\/h2>/);
+  // Vite and the frames have places of their own, which a title must not reach
+  assert.ok(html.includes('__VITE_ASSET__abc__ &lt;script&gt;'));
+  assert.doesNotMatch(html, /<img|<script>/);
+  // the fixture has one issue without the label "shown"
+  assert.doesNotMatch(html, /not looked at yet<\/bdi>|issues\/104/);
+  for (const from of ['/index.html', '/make-an-object.html', GALLERY_PAGE]) assert.ok(pages.get(from)?.includes(`href="${NEEDS_PAGE}"`), from);
+  assert.ok(pages.get(OBJECT_PAGE)?.includes('template=needs-work.yml&amp;what=park-bench'));
 });
 
 test('the start page has no script', () => {

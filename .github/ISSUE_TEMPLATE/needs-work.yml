@@ -1,0 +1,96 @@
+name: An object needs work
+description: Say what is poor on an object. You send no file. To send a better version, use "Better version of an object".
+title: "Needs work: "
+labels: [improve]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue and your account name are public. A person looks at it first.
+        After that it shows on the page "Needs work" of the site, when the site is built the next time.
+        Please keep the headings of this form, also when you edit the issue later.
+  - type: input
+    id: what
+    attributes:
+      label: What
+      description: The name of the object, or its id in the gallery, for example park-bench.
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Place
+      description: The town and the public place where the real thing stands.
+    validations:
+      required: true
+  - type: input
+    id: country
+    attributes:
+      label: Country
+      description: In English, for example Switzerland.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Bench
+        - Street lamp
+        - Traffic light
+        - "Street furniture: bin, bollard, bicycle rack, sign"
+        - Bus stop
+        - Fountain
+        - Playground
+        - Garden
+        - Animal
+        - "Large technical thing: crane, pylon, silo, tower"
+        - "Landmark: one famous public building or monument"
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Level
+      description: "How hard is the work? Easy: a small change. Hard: many details, or make it anew."
+      options:
+        - Easy
+        - Medium
+        - Hard
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: Size in metres
+      description: For example "3 m wide, 3 m long, 5 m high". Write "not known" when you do not know it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What is wrong or missing, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Open sources
+      description: Links that start with https, one per line, for example to Wikimedia Commons, Wikipedia or OpenStreetMap.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: What you confirm
+      options:
+        - label: It is a public object that everybody can see.
+          required: true
+        - label: It is not a private house.
+          required: true
+        - label: Nothing here comes from Google Street View or other Google imagery.
+          required: true
+        - label: I know that my account name and this issue are public.
+          required: true

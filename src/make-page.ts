@@ -1,6 +1,6 @@
 /** The HTML of the page "Make an object", written at build time. make.ts brings it to life. */
 import { KINDS, MAX_SIDE } from 'your-map-your-rules/tools/object-check';
-import { GALLERY, GUIDE, LICENCES, SEND } from './addresses.ts';
+import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, SEND } from './addresses.ts';
 import { text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { isKindName, KIND_TEXT } from './kinds.ts';
@@ -26,7 +26,7 @@ export function renderMakePage(): string {
 <header><h1>${text('makeTitle')}</h1><p>${text('makeIntro')}</p><p><strong>${text('makeState')}</strong></p><p><a href="${SEND}">${text('sendLink')}</a></p></header>
 <noscript><p class="state">${text('noScript')}</p></noscript>
 
-<section aria-labelledby="wish-title"><h2 id="wish-title">${text('wishTitle')}</h2><p>${text('wishIntro')}</p>
+<section aria-labelledby="wish-title"><h2 id="wish-title">${text('wishTitle')}</h2><p>${text('wishIntro')}</p><p><a href="${NEEDS_PAGE}">${text('needsIdeas')}</a></p>
 <div class="field"><label for="kind">${text('kindLabel')}</label><select id="kind" autocomplete="off"><option value="">${text('kindOpen')}</option>${kinds}</select></div>
 <p><a href="#landmark">${text('landmarkLink')}</a></p>
 <div class="field"><label for="wish">${text('textLabel')}</label><textarea id="wish" rows="3" maxlength="${MAX_WISH}" aria-describedby="wish-hint" autocomplete="off"></textarea><p id="wish-hint" class="hint">${text('textHint')}</p></div>

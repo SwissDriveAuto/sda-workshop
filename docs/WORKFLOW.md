@@ -43,5 +43,5 @@ In the first stage there are no accounts. A GitHub issue or pull request takes t
 
 ## After the approval
 
-- The object is in the next object release, with its author. Each game decides for itself what it takes over.
+- The object is in the next [object release](../README.md#object-releases), with its author in the credits. Each game decides for itself what it takes over, and can stay on an older release.
 - For a real object you get an invitation, never a duty: add it to OpenStreetMap if it is missing there, and share the model in the [3D Model Repository](https://3dmr.eu). You do this with your own account. The workshop never uploads for you.

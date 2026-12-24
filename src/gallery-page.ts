@@ -2,6 +2,7 @@
 import { LICENCES as OPEN_LICENCES, MODEL_GLB, type ModelFacts, type ObjectFile, type ObjectSource } from 'your-map-your-rules/tools/object-check';
 import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, objectPage, PICTURE_FILE, WORKSHOP, zipName } from './addresses.ts';
 import { bytesText } from './bytes.ts';
+import { countryOf, type Country } from './country.ts';
 import { escapeHtml, foreign, foreignHtml, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
 import { KIND_NAME, KIND_TEXT } from './kinds.ts';
@@ -17,10 +18,7 @@ export interface ObjectPageData {
   zipBytes: number;
 }
 
-type Country = 'ch';
 const COUNTRY_TEXT: Readonly<Record<Country, MessageKey>> = { ch: 'countrySwitzerland' };
-/** An object.json has no country. The one that is sure comes from the map of its place. */
-export const countryOf = ({ real, place }: ObjectFile): Country | undefined => (real && place?.map === 'lv95' ? 'ch' : undefined);
 
 /** What the script of the gallery compares (filter.ts). */
 const attribute = (value: string): string => escapeHtml(foreign(value));

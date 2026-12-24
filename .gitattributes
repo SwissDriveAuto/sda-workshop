@@ -1,0 +1,2 @@
+# The bytes of the objects are the same on every computer: git changes no line end.
+objects/** -text

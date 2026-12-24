@@ -62,10 +62,11 @@ The build writes both as whole pages (`src/gallery-page.ts`), so they work witho
 
 ## Needs work
 
-The page `/needs-work.html` lists what is wanted: the **open issues** with the label `wish` (an object that is missing) or `improve` (an object that needs work). People add one with the form "Wish for a missing object" or "An object needs work" (`.github/ISSUE_TEMPLATE/`). The second one sends no file: a better version comes with "Better version of an object". The labels `wish` and `improve` must exist on GitHub, else the forms do not set them.
+The page `/needs-work.html` lists what is wanted: the **open issues** with the label `wish` (an object that is missing) or `improve` (an object that needs work) **and** the label `shown`. People add one with the form "Wish for a missing object" or "An object needs work" (`.github/ISSUE_TEMPLATE/`). The second one sends no file: a better version comes with "Better version of an object". The three labels `wish`, `improve` and `shown` must exist on GitHub. The forms set `wish` or `improve`, never `shown`.
 
-- **A new wish shows after the next build.** The build reads the issues (`tools/needs/issues.ts`), never the browser of a visitor. No token is needed. When `GITHUB_TOKEN` or `GH_TOKEN` is set, it is used, for a higher request limit.
-- **To hide an entry,** close its issue or remove the label. It is gone after the next build.
+- **To show an entry,** a maintainer reads its text: a public object, no private house, no spam. Then set the label `shown`. A later change of the text shows too, so remove the label when it is no longer right.
+- **A shown wish appears after the next build.** The build reads the issues (`tools/needs/issues.ts`), never the browser of a visitor. No token is needed. When `GITHUB_TOKEN` or `GH_TOKEN` is set, it is used, for a higher request limit.
+- **To hide an entry,** remove the label `shown` or close the issue. It is gone after the next build.
 - **Without GitHub:** `YMYR_ISSUES=none npm run build` asks nothing, and the page says that the list could not be read. `YMYR_ISSUES=<file> npm run build` reads a JSON file with the list as the [GitHub API](https://docs.github.com/en/rest/issues/issues#list-repository-issues) gives it. `test/fixtures/issues.json` is an example. Both work for `npm run dev` too, which reads GitHub only once until you start it again.
 - When GitHub cannot be read (no network, the request limit, an error), the build passes with a warning.
 - **The texts of an issue are data of a stranger.** The page shows them as short plain text, never as HTML or Markdown. Only the known kinds, levels and countries are taken, else "not given". Only https addresses become links, at most five, shown by their host name. From an issue whose text is not that of the form, only the title is shown. Who is assigned is not shown.

@@ -66,6 +66,8 @@ test('the page "Needs work" lists the issues of the file, and words of a strange
   // Vite and the frames have places of their own, which a title must not reach
   assert.ok(html.includes('__VITE_ASSET__abc__ &lt;script&gt;'));
   assert.doesNotMatch(html, /<img|<script>/);
+  // the fixture has one issue without the label "shown"
+  assert.doesNotMatch(html, /not looked at yet<\/bdi>|issues\/104/);
   for (const from of ['/index.html', '/make-an-object.html', GALLERY_PAGE]) assert.ok(pages.get(from)?.includes(`href="${NEEDS_PAGE}"`), from);
   assert.ok(pages.get(OBJECT_PAGE)?.includes('template=needs-work.yml&amp;what=park-bench'));
 });

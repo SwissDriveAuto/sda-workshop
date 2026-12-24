@@ -6,6 +6,9 @@
     "labels": [
       {
         "name": "wish"
+      },
+      {
+        "name": "shown"
       }
     ],
     "assignees": [],
@@ -18,6 +21,9 @@
     "labels": [
       {
         "name": "improve"
+      },
+      {
+        "name": "shown"
       }
     ],
     "assignees": [
@@ -31,6 +37,21 @@
     "number": 103,
     "state": "open",
     "title": "Wish: __VITE_ASSET__abc__ <script>",
+    "labels": [
+      {
+        "name": "wish"
+      },
+      {
+        "name": "shown"
+      }
+    ],
+    "assignees": [],
+    "body": null
+  },
+  {
+    "number": 104,
+    "state": "open",
+    "title": "Wish: not looked at yet",
     "labels": [
       {
         "name": "wish"

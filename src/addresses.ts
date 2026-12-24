@@ -20,8 +20,10 @@ export const SEND = `${WORKSHOP}/issues/new?template=new-object.yml`;
 /** The labels of the issues on the page "Needs work". The forms set them. */
 export const NEED_LABELS = ['wish', 'improve'] as const;
 export type Need = (typeof NEED_LABELS)[number];
+/** An issue is on the page only with this label too. A maintainer sets it after a look at the text, never a form. */
+export const SHOWN_LABEL = 'shown';
 export const WISH_FORM = `${WORKSHOP}/issues/new?template=wish.yml`;
 /** With the id of an object, the form starts with it. */
 export const needsWorkForm = (id?: string): string => `${WORKSHOP}/issues/new?template=needs-work.yml${id ? `&what=${id}` : ''}`;
-/** The same list on GitHub. */
+/** On GitHub: all open ones, also those that nobody has looked at yet. */
 export const NEEDS_ON_GITHUB = `${WORKSHOP}/issues?q=${encodeURIComponent(`is:issue is:open label:${NEED_LABELS.join(',')}`)}`;

@@ -6,7 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        This issue and your account name are public. It shows on the page "Needs work" of the site.
+        This issue and your account name are public. A person looks at it first.
+        After that it shows on the page "Needs work" of the site, when the site is built the next time.
         Please keep the headings of this form, also when you edit the issue later.
   - type: input
     id: what

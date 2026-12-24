@@ -1,11 +1,11 @@
 /**
- * The open issues with the labels "wish" and "improve", for the page "Needs work". The build reads them, never the
+ * The open issues with the label "wish" or "improve" that a maintainer has shown, for the page "Needs work". The build reads them, never the
  * browser. Every text in them is from a stranger: here it becomes short plain text, known values and https links.
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ModelKind } from 'your-map-your-rules/tools/object-check';
-import { NEED_LABELS, type Need } from '../../src/addresses.ts';
+import { NEED_LABELS, SHOWN_LABEL, type Need } from '../../src/addresses.ts';
 import { countryCode } from '../../src/country.ts';
 import { foreign } from '../../src/html.ts';
 import { t } from '../../src/i18n.ts';
@@ -69,14 +69,14 @@ const string = (value: unknown): string => (typeof value === 'string' ? value : 
 /** A name must show something. */
 const readable = (name: string): boolean => /[\p{L}\p{N}]/u.test(name);
 
-/** One entry of the list of GitHub. Nothing: a pull request, a closed issue, one without the labels or without a name. */
+/** One entry of the list of GitHub. Nothing: a pull request, a closed issue, one without both labels or without a name. */
 export function entry(issue: unknown): NeedEntry | undefined {
   if (!record(issue) || issue.pull_request !== undefined || issue.state === 'closed') return undefined;
   const { number, labels, assignee, assignees } = issue;
   if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1) return undefined;
   const names = new Set((Array.isArray(labels) ? labels : []).map((label: unknown) => (record(label) ? label.name : label)));
   const need: Need | undefined = NEED_LABELS.find((label) => names.has(label));
-  if (!need) return undefined;
+  if (!need || !names.has(SHOWN_LABEL)) return undefined;
 
   let form: ReturnType<typeof readNeedForm> | undefined;
   try {
@@ -119,7 +119,7 @@ export function entries(issues: readonly unknown[]): NeedEntry[] {
 /** Why the list is not there, in words that are our own. */
 class Unread extends Error {}
 
-/** All pages of both labels. */
+/** All pages of the shown wishes and of the shown objects to improve. */
 async function download(fetcher: typeof fetch, token: string | undefined, timeoutMs: number): Promise<unknown[]> {
   const signal = AbortSignal.timeout(timeoutMs);
   const headers = { accept: 'application/vnd.github+json', 'user-agent': 'ymyr-workshop-build', ...(token ? { authorization: `Bearer ${token}` } : {}) };
@@ -127,7 +127,7 @@ async function download(fetcher: typeof fetch, token: string | undefined, timeou
   for (const label of NEED_LABELS) {
     for (let page = 1; ; page++) {
       if (page > MAX_PAGES) throw new Unread('the list has too many pages');
-      const response = await fetcher(`${API}?state=open&labels=${label}&per_page=${PER_PAGE}&page=${page}`, { headers, signal, redirect: 'error' });
+      const response = await fetcher(`${API}?state=open&labels=${label},${SHOWN_LABEL}&per_page=${PER_PAGE}&page=${page}`, { headers, signal, redirect: 'error' });
       if (!response.ok) throw new Unread(`GitHub answered ${response.status}${response.status === 403 || response.status === 429 ? ' (request limit?)' : ''}`);
       const items: unknown = await response.json();
       if (!Array.isArray(items)) throw new Unread('GitHub answered with no list');

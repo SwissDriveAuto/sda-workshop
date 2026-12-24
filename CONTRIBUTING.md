@@ -10,11 +10,11 @@ The site has no upload yet, and it is not online yet. Objects come in on GitHub,
 
 ## Wish for an object, or say what needs work
 
-You need no file and no knowledge of 3D. Open the form [Wish for a missing object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=wish.yml) or [An object needs work](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=needs-work.yml). Choose a public object that everybody can see, never a private house, and name open sources. Your issue shows on the page "Needs work" of the site after its next build.
+You need no file and no knowledge of 3D. Open the form [Wish for a missing object](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=wish.yml) or [An object needs work](https://github.com/firepol-ai/ymyr-workshop/issues/new?template=needs-work.yml). Choose a public object that everybody can see, never a private house, and name open sources. A maintainer looks at each one first. After that it shows on the page "Needs work" of the site, when the site is built the next time.
 
-**To help with one,** pick it on that page or in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues?q=is%3Aissue%20is%3Aopen%20label%3Awish%2Cimprove), write a comment that you work on it, and make it as below. A maintainer assigns you, and the page then says that somebody works on it.
+**To help with one,** pick it on that page. The [issues](https://github.com/firepol-ai/ymyr-workshop/issues?q=is%3Aissue%20is%3Aopen%20label%3Awish%2Cimprove) also hold those that nobody has looked at yet. Then write a comment that you work on it, and make it as below. A maintainer assigns you, and the page then says that somebody works on it.
 
-A maintainer hides an entry by closing its issue or removing its label.
+A maintainer hides an entry by removing its label `shown` or by closing its issue.
 
 ## Send an object without Git
 

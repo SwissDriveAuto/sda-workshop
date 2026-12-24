@@ -13,7 +13,7 @@ const issue = (more: Record<string, unknown> = {}): Record<string, unknown> => (
   number: 1,
   state: 'open',
   title: 'Wish: a thing',
-  labels: [{ name: 'wish' }],
+  labels: [{ name: 'wish' }, { name: 'shown' }],
   assignees: [],
   body: body({ what: 'Thing', place: 'Square', country: 'Italy', kind: 'Fountain', level: 'Hard', size: '2 m', why: 'Because.', sources: 'https://example.org/a' }),
   ...more,
@@ -47,8 +47,13 @@ test('an issue of the form becomes an entry', () => {
 test('pull requests, closed issues, issues without the labels and things that are no issues are left out', () => {
   for (const other of [issue({ pull_request: {} }), issue({ state: 'closed' }), issue({ labels: [{ name: 'bug' }] }), issue({ labels: undefined }), issue({ number: '1' }), issue({ number: -1 }), null, 'text', []])
     assert.equal(entry(other), undefined);
-  assert.equal(entry(issue({ labels: ['improve'] }))?.need, 'improve');
+  assert.equal(entry(issue({ labels: ['improve', 'shown'] }))?.need, 'improve');
   assert.equal(entries([issue(), issue()]).length, 1);
+});
+
+test('an issue that nobody has shown is not on the page', () => {
+  for (const labels of [['wish'], ['improve'], ['shown'], [{ name: 'wish' }, { name: 'Shown ' }]]) assert.equal(entry(issue({ labels })), undefined);
+  assert.ok(!page(issue({ labels: ['wish'] })).includes('Thing'));
 });
 
 test('unknown kind, level and country are not given', () => {
@@ -136,11 +141,11 @@ const root = import.meta.dirname;
 
 test('all pages of both labels are read, and a token is sent only when there is one', async () => {
   const full = Array.from({ length: 100 }, (_, i) => issue({ number: i + 1 }));
-  const net = answers(full, [issue({ number: 200 }), issue({ number: 201, pull_request: {} })], [issue({ number: 300, labels: [{ name: 'improve' }] })]);
+  const net = answers(full, [issue({ number: 200 }), issue({ number: 201, pull_request: {} })], [issue({ number: 300, labels: [{ name: 'improve' }, { name: 'shown' }] })]);
   const list = await readNeeds({ root, fetch: net.fetch });
   assert.equal(list.entries?.length, 102);
   assert.equal(list.warning, undefined);
-  assert.deepEqual(net.asked.map(({ url }) => url.replace(/^.*\?/, '')), ['state=open&labels=wish&per_page=100&page=1', 'state=open&labels=wish&per_page=100&page=2', 'state=open&labels=improve&per_page=100&page=1']);
+  assert.deepEqual(net.asked.map(({ url }) => url.replace(/^.*\?/, '')), ['state=open&labels=wish,shown&per_page=100&page=1', 'state=open&labels=wish,shown&per_page=100&page=2', 'state=open&labels=improve,shown&per_page=100&page=1']);
   assert.equal(net.asked[0]!.headers.authorization, undefined);
   const known = answers();
   await readNeeds({ root, fetch: known.fetch, token: 'test-token' });
@@ -190,7 +195,7 @@ test('an empty list and a list that could not be read have their own words and t
 test('filters show only with two choices or more, and have "not given"', () => {
   const one = renderNeedsPage({ entries: entries([issue()]) as NeedEntry[] });
   assert.doesNotMatch(one, /<select/);
-  const two = page(issue(), issue({ number: 2, labels: ['improve'], body: null }));
+  const two = page(issue(), issue({ number: 2, labels: ['improve', 'shown'], body: null }));
   for (const id of ['need', 'level', 'kind', 'country']) assert.ok(two.includes(`<select id="${id}">`), id);
   assert.ok(two.includes('<option value="it">Italy</option>'));
 });

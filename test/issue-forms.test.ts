@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 import { LICENCES, OWN_WORK } from 'your-map-your-rules/tools/object-check';
+import { SHOWN_LABEL } from '../src/addresses.ts';
 import { t } from '../src/i18n.ts';
 import { KIND_TEXT } from '../src/kinds.ts';
 import { LEVEL_TEXT } from '../src/needs-page.ts';
@@ -55,6 +56,7 @@ for (const [file, label] of [['wish.yml', 'wish'], ['needs-work.yml', 'improve']
   for (const key of ['name', 'description']) assert.ok(typeof form[key] === 'string' && form[key], key);
   for (const key of Object.keys(form)) assert.ok(['name', 'description', 'title', 'labels', 'body'].includes(key), key);
   assert.deepEqual(form.labels, [label]);
+  assert.ok(!form.labels.includes(SHOWN_LABEL), 'only a maintainer shows an entry');
   for (const element of form.body) {
     assert.ok(element.type in KEYS, element.type);
     for (const key of Object.keys(element.attributes)) assert.ok(KEYS[element.type]!.includes(key), `${element.type}: ${key}`);

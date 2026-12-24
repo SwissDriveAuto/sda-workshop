@@ -13,7 +13,7 @@ import { isKindName, KIND_NAME, KIND_TEXT } from '../../src/kinds.ts';
 import { LEVEL_TEXT, type Level, type NeedEntry, type NeedList } from '../../src/needs-page.ts';
 import { readNeedForm } from '../objects/issue-form.ts';
 
-const API = 'https://api.github.com/repos/firepol-ai/ymyr-workshop/issues';
+const API = 'https://api.github.com/repos/SwissDriveAuto/sda-workshop/issues';
 const PER_PAGE = 100;
 /** A guard against a list without end. */
 const MAX_PAGES = 30;
@@ -122,7 +122,7 @@ class Unread extends Error {}
 /** All pages of the shown wishes and of the shown objects to improve. */
 async function download(fetcher: typeof fetch, token: string | undefined, timeoutMs: number): Promise<unknown[]> {
   const signal = AbortSignal.timeout(timeoutMs);
-  const headers = { accept: 'application/vnd.github+json', 'user-agent': 'ymyr-workshop-build', ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  const headers = { accept: 'application/vnd.github+json', 'user-agent': 'sda-workshop-build', ...(token ? { authorization: `Bearer ${token}` } : {}) };
   const all: unknown[] = [];
   for (const label of NEED_LABELS) {
     for (let page = 1; ; page++) {

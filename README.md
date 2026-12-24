@@ -1,8 +1,8 @@
-# ymyr-workshop
+# sda-workshop
 
-The workshop of [Your Map, Your Rules](https://github.com/firepol-ai/your-map-your-rules): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
+The workshop of [Your Map, Your Rules](https://github.com/SwissDriveAuto/swiss-drive-auto): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
-**State: planning.** The site has a start page, a gallery with a page for each object, the page "Make an object" and the page "Needs work". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/firepol-ai/ymyr-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/firepol-ai/ymyr-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
+**State: planning.** The site has a start page, a gallery with a page for each object, the page "Make an object" and the page "Needs work". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/SwissDriveAuto/sda-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/SwissDriveAuto/sda-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it will do
 
@@ -16,8 +16,8 @@ How an object gets from an idea into the map is in [docs/WORKFLOW.md](docs/WORKF
 
 | Project | Job |
 |---|---|
-| [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules) | The engine and the map tools. Also the object standard and the check that decides if a file is valid |
-| ymyr-workshop (here) | The site, the objects and their review. Makes [object releases](#object-releases) of the approved objects |
+| [swiss-drive-auto](https://github.com/SwissDriveAuto/swiss-drive-auto) | The engine and the map tools. Also the object standard and the check that decides if a file is valid |
+| sda-workshop (here) | The site, the objects and their review. Makes [object releases](#object-releases) of the approved objects |
 | Any game or app built on the engine | Takes an object release and decides for itself what goes live |
 
 ## Run it
@@ -77,7 +77,7 @@ Each object is a folder `objects/<id>/`. The name of the folder is the `id` in i
 
 | File | Contents |
 |---|---|
-| `object.json` | The fields of the [object standard](https://github.com/firepol-ai/your-map-your-rules/blob/main/docs/make-an-object.md) |
+| `object.json` | The fields of the [object standard](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/docs/make-an-object.md) |
 | `model.glb` | The model |
 | `LICENSE.txt` | Only when the licence asks for its text |
 | `source/` | What made the model. Never run |
@@ -175,7 +175,7 @@ To stop a pull request with a failed check from being merged, add a rule for `ma
 
 ## The engine package
 
-The object standard and its check come from [your-map-your-rules](https://github.com/firepol-ai/your-map-your-rules), a git submodule in `upstream/` at a fixed commit, installed as the package `your-map-your-rules` (`file:upstream`).
+The object standard and its check come from [swiss-drive-auto](https://github.com/SwissDriveAuto/swiss-drive-auto), a git submodule in `upstream/` at a fixed commit, installed as the package `your-map-your-rules` (`file:upstream`).
 
 - **After a clone:** `git submodule update --init`, then `npm ci`. The hosting must fetch submodules too.
 - **Take a newer engine:** check out the wanted commit of its `main` in `upstream/`, run `npm install`, `npm run check` and `npm run build`, and commit `upstream` with `package-lock.json`. A new kind needs its words in `src/kinds.ts`; the type check says so.
@@ -187,4 +187,4 @@ The object standard and its check come from [your-map-your-rules](https://github
 
 - **Code and texts:** [MIT](LICENSE).
 - **Objects:** each object names its own open licence in its `object.json`. New work is CC0 or CC BY 4.0. The MIT licence does not cover the objects.
-- **Where an object stands** (its place on the map) is community map data under the [ODbL](https://github.com/firepol-ai/your-map-your-rules/blob/main/LICENSE-DATA.md).
+- **Where an object stands** (its place on the map) is community map data under the [ODbL](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/LICENSE-DATA.md).

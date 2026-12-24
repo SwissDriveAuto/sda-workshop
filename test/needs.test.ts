@@ -40,7 +40,7 @@ test('an issue of the form becomes an entry', () => {
   });
   const html = page(issue({ assignees: [{ login: 'person-1' }] }));
   assert.ok(html.includes(en.needTaken) && !html.includes('person-1'));
-  assert.ok(html.includes('href="https://github.com/firepol-ai/ymyr-workshop/issues/1"'));
+  assert.ok(html.includes('href="https://github.com/SwissDriveAuto/sda-workshop/issues/1"'));
   assert.ok(html.includes('href="/make-an-object.html"'));
 });
 

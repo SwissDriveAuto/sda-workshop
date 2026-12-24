@@ -231,7 +231,7 @@ export const en = {
   promptEnd: 'At the end, give me the zip and tell me its size in metres and what you guessed. I check it on the page "Make an object" and bring you the problems.',
   promptLandmark: 'It is one public building or monument. Ask me for these, and wait for them:',
   promptAgentProject:
-    'Get the project from github.com/firepol-ai/your-map-your-rules into a new folder (it needs git and Node.js 24.2 or newer). Explain and ask me before you install a program. You need no map data.',
+    'Get the project from github.com/SwissDriveAuto/swiss-drive-auto into a new folder (it needs git and Node.js 24.2 or newer). Explain and ask me before you install a program. You need no map data.',
   promptAgentRules: 'Read AGENTS.md, docs/make-an-object.md and docs/photos-for-the-map.md of the project, and follow them. The standard there wins over what you remember.',
   promptAgentGuide: 'Guide me step by step: one question at a time, in simple words, with a suggestion for the answer. Wait for my answer.',
   promptAgentFree: 'First look for a free model with an open licence that we may change. Show me what you found.',

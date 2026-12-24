@@ -62,7 +62,7 @@ export async function download(link: string, limit: number, fetcher: typeof fetc
   const { signal, late } = timeLimit(timeoutMs);
   let address = link;
   for (let redirects = 0; ; redirects++) {
-    const response = await Promise.race([fetcher(address, { redirect: 'manual', credentials: 'omit', headers: { 'user-agent': 'ymyr-workshop' }, signal }), late]);
+    const response = await Promise.race([fetcher(address, { redirect: 'manual', credentials: 'omit', headers: { 'user-agent': 'sda-workshop' }, signal }), late]);
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       void response.body?.cancel().catch(() => {});
       if (redirects === MAX_REDIRECTS) throw new Error('the download was redirected too often');

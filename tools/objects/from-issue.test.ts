@@ -90,7 +90,7 @@ async function world() {
 
   const state = {
     zip: zipOfObject('red-bench'),
-    issue: { number: 7, state: 'OPEN', url: 'https://github.com/firepol-ai/ymyr-workshop/issues/7', body: issueText(), author: { login: 'person-1' } },
+    issue: { number: 7, state: 'OPEN', url: 'https://github.com/SwissDriveAuto/sda-workshop/issues/7', body: issueText(), author: { login: 'person-1' } },
     pulls: [] as { url: string; state: string; isCrossRepository: boolean }[],
     calls: [] as { program: string; args: readonly string[]; input?: string }[],
     requests: [] as { url: string; init: RequestInit }[],
@@ -104,8 +104,8 @@ async function world() {
       if (program === 'git') return runProgram(program, args, options);
       if (args[0] === 'issue') return Buffer.from(JSON.stringify(state.issue));
       if (args[1] === 'list') return Buffer.from(JSON.stringify(state.pulls));
-      state.pulls.push({ url: 'https://github.com/firepol-ai/ymyr-workshop/pull/8', state: 'OPEN', isCrossRepository: false });
-      return Buffer.from('https://github.com/firepol-ai/ymyr-workshop/pull/8\n');
+      state.pulls.push({ url: 'https://github.com/SwissDriveAuto/sda-workshop/pull/8', state: 'OPEN', isCrossRepository: false });
+      return Buffer.from('https://github.com/SwissDriveAuto/sda-workshop/pull/8\n');
     },
     fetch: async (url, init) => {
       state.requests.push({ url: String(url), init: init! });
@@ -158,7 +158,7 @@ test('--open after a run without it pushes exactly that commit and opens one pul
   assert.equal(w.branches(w.origin), before);
   const create = w.state.calls.filter((c) => c.args[1] === 'create');
   assert.equal(create.length, 1);
-  assert.deepEqual(create[0]!.args, ['pr', 'create', '-R', 'firepol-ai/ymyr-workshop', '--base', 'main', '--head', BRANCH, '--title', 'feat(objects): add red-bench', '--body-file', '-']);
+  assert.deepEqual(create[0]!.args, ['pr', 'create', '-R', 'SwissDriveAuto/sda-workshop', '--base', 'main', '--head', BRANCH, '--title', 'feat(objects): add red-bench', '--body-file', '-']);
   assert.match(create[0]!.input!, /^Closes #7\n/);
   assert.equal(await w.go(true), 0);
   assert.equal(w.state.calls.filter((c) => c.args[1] === 'create').length, 1);
@@ -218,7 +218,7 @@ test('the issue number is digits, and the issue is an open one of this repositor
   assert.equal(w.state.calls.length, 0);
   w.state.issue.state = 'CLOSED';
   await assert.rejects(w.go(), /not open/);
-  w.state.issue = { ...w.state.issue, state: 'OPEN', url: 'https://github.com/firepol-ai/ymyr-workshop/pull/7' };
+  w.state.issue = { ...w.state.issue, state: 'OPEN', url: 'https://github.com/SwissDriveAuto/sda-workshop/pull/7' };
   await assert.rejects(w.go(), /is not an issue/);
   w.state.issue.url = 'https://github.com/other/repository/issues/7';
   await assert.rejects(w.go(), /is not an issue/);

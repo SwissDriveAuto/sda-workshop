@@ -145,7 +145,7 @@ npm run objects -- withdraw --storage <object id>         # in the object storag
 ```
 
 - `--reason` is `"removed on request"` (default), `"breaks a rule of the workshop"` or `"faulty file"`. No other text is possible, so that no personal data gets into the list.
-- `--storage` takes the storage and its keys from the environment variables of the [storage code of the engine](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/tools/storage/README.md) (`S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…`). The command reads no `.env` file. The keys must be allowed to read, write and delete.
+- `--storage` takes the storage and its keys from the environment variables of the [storage code of the engine](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/tools/storage/README.md) (`S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…`). The command reads no `.env` file. The keys must be allowed to read, write, delete and list: without the right to list, many storages answer 403 and not 404 for a missing file, and the command then stops.
 - When two objects have the same model, both lose it. The command names them first.
 
 **What stays.** A release never changes, so the name of the object, its credits, its place and the text of its licence stay readable in old releases. Git history and the copies of others stay too.

@@ -50,6 +50,14 @@ test('the page of the uploads is there, linked, and shows the wording that the s
   assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|%title%/i);
 });
 
+test('the form for a report is on the page of an object, and the gallery asks what is hidden', async () => {
+  const site = path.join(folder, 'output', 'static');
+  const [object, gallery, reports] = await Promise.all(['objects/park-bench/index.html', 'objects/index.html', 'reports.html'].map((name) => readFile(path.join(site, name), 'utf8')));
+  assert.match(object!, /<form id="report-form" data-object="park-bench">/);
+  assert.match(gallery!, /<ul id="objects" class="gallery" data-reports="">/);
+  for (const html of [object!, reports!]) assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|%title%/i);
+});
+
 test('with a storage at another address, the pages may talk to it and to nothing else', () => {
   const rules = [{ source: '/(.*)', headers: [{ key: 'Content-Security-Policy', value: "default-src 'self'" }] }];
   const policy = (storage?: string): string => (outputConfig(rules, storage) as { routes: { headers: Record<string, string> }[] }).routes[0]!.headers['Content-Security-Policy']!;

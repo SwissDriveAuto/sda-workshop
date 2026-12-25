@@ -9,6 +9,8 @@ export const ACCOUNT_PAGE = '/account.html';
 export const UPLOADS_PAGE = '/my-objects.html';
 /** For the moderators, with the uploads. Everybody can open it, and only a moderator sees something there. */
 export const REVIEW_PAGE = '/review.html';
+/** For the maintainers, in the same way. */
+export const REPORTS_PAGE = '/reports.html';
 export const GALLERY = '/objects/';
 /** The wishes and the objects to improve. */
 export const NEEDS_PAGE = '/needs-work.html';

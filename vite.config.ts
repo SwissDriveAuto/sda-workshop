@@ -83,8 +83,8 @@ const objects: Plugin = {
     });
   },
 };
-const galleryHtml = (frame: string, all: Parameters<typeof renderGallery>[0]): string => fillPage(frame, t('galleryTitle'), renderGallery(all, PICTURE));
-const objectHtml = (frame: string, page: Parameters<typeof renderObjectPage>[0]): string => fillPage(frame, objectTitle(page.object), renderObjectPage(page, PICTURE));
+const galleryHtml = (frame: string, all: Parameters<typeof renderGallery>[0]): string => fillPage(frame, t('galleryTitle'), renderGallery(all, PICTURE, features.uploads));
+const objectHtml = (frame: string, page: Parameters<typeof renderObjectPage>[0]): string => fillPage(frame, objectTitle(page.object), renderObjectPage(page, PICTURE, features.uploads));
 
 const TYPES: Readonly<Record<string, string>> = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.glb': 'model/gltf-binary', '.zip': 'application/zip' };
 

@@ -2,6 +2,8 @@
 import { MODEL_GLB, type ModelFacts, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, NEEDS_PAGE, needsWorkForm, objectPage, PICTURE_FILE, WORKSHOP, zipName } from './addresses.ts';
 import { bytesText } from './bytes.ts';
+import { REASON_TEXT } from './report-text.ts';
+import { REPORT_LENGTH } from './name-length.ts';
 import { countryOf, type Country } from './country.ts';
 import { escapeHtml, foreign, foreignHtml, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
@@ -34,7 +36,7 @@ function card(object: ObjectFile, { width, height }: PictureSize): string {
   const { id, kind, name, author, licence } = object;
   const country = countryOf(object);
   const facts = [text(KIND_NAME[kind]), ...(country ? [text(COUNTRY_TEXT[country])] : []), escapeHtml(licenceName(licence))];
-  return `<li data-name="${attribute(name)}" data-author="${attribute(author)}" data-kind="${kind}" data-country="${country ?? ''}">
+  return `<li data-id="${id}" data-name="${attribute(name)}" data-author="${attribute(author)}" data-kind="${kind}" data-country="${country ?? ''}">
 <img src="${objectPage(id)}${PICTURE_FILE}" width="${width}" height="${height}" alt="" loading="lazy" decoding="async" />
 <h2><a href="${objectPage(id)}">${foreignHtml(name)}</a></h2><p>${byAuthor(author)}</p><p>${facts.join(' · ')}</p></li>`;
 }
@@ -45,7 +47,7 @@ const byAuthor = (author: string): string => {
   return `${escapeHtml(before)}${foreignHtml(author)}${escapeHtml(after)}`;
 };
 
-export function renderGallery(objects: readonly ObjectFile[], size: PictureSize): string {
+export function renderGallery(objects: readonly ObjectFile[], size: PictureSize, reports = false): string {
   const kinds = (Object.keys(KIND_NAME) as (keyof typeof KIND_NAME)[]).filter((kind) => objects.some((o) => o.kind === kind)).map((kind) => [kind, KIND_NAME[kind]] as const);
   const found = new Set(objects.map(countryOf));
   const countries = [
@@ -56,7 +58,7 @@ export function renderGallery(objects: readonly ObjectFile[], size: PictureSize)
   const list = `<search class="filters"><div class="field"><label for="search">${text('search')}</label><input id="search" type="search" /></div>
 ${select('kind', 'filterKind', 'filterKindAll', kinds)}${select('country', 'filterCountry', 'filterCountryAll', countries)}</search>
 <p id="count" class="status" role="status" data-count="${text('galleryCount', { count: '{count}' })}" data-none="${text('galleryNone')}">${text('galleryCount', { count: objects.length })}</p>
-<ul id="objects" class="gallery">${sorted.map((object) => card(object, size)).join('\n')}</ul>`;
+<ul id="objects" class="gallery"${reports ? ' data-reports=""' : ''}>${sorted.map((object) => card(object, size)).join('\n')}</ul>`;
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" class="wide" tabindex="-1">
 <nav class="places"><a href="/">${text('home')}</a> <a href="${MAKE_PAGE}">${text('makeLink')}</a> <a href="${NEEDS_PAGE}">${text('needsLink')}</a></nav>
@@ -68,7 +70,19 @@ ${objects.length ? list : `<p>${text('galleryEmpty')}</p>`}
 
 export const objectTitle = ({ name }: ObjectFile): string => t('objectTitle', { name: foreign(name) });
 
-export function renderObjectPage({ object, model, zipBytes }: ObjectPageData, picture: PictureSize): string {
+/** Closed at first. For everybody, also without an account. */
+function reportForm(id: string): string {
+  const reasons = Object.entries(REASON_TEXT).map(([reason, key]) => `<option value="${reason}">${text(key)}</option>`).join('');
+  return `<details id="report"><summary>${text('reportTitle')}</summary>
+<form id="report-form" data-object="${id}"><p>${text('reportIntro')}</p>
+<div class="field"><label for="report-reason">${text('reportReason')}</label><select id="report-reason" required><option value="">${text('reportChoose')}</option>${reasons}</select></div>
+<div class="field"><label for="report-words">${text('reportWords')}</label><textarea id="report-words" rows="4" maxlength="${REPORT_LENGTH}" autocomplete="off" aria-describedby="report-hint"></textarea><p class="hint" id="report-hint">${text('reportWordsHint', { max: REPORT_LENGTH })}</p></div>
+<p id="report-status" class="status" role="status"></p>
+<p class="buttons"><button type="submit">${text('reportSend')}</button></p></form></details>`;
+}
+
+/** `reports`: people can report objects, and maintainers can hide them. */
+export function renderObjectPage({ object, model, zipBytes }: ObjectPageData, picture: PictureSize, reports = false): string {
   const { id, name, sources } = object;
   const home = objectPage(id);
   const facts: [MessageKey, string][] = [
@@ -92,7 +106,8 @@ ${viewHtml(` data-model="${home}${MODEL_GLB}" data-label="${text('previewLabel',
 <ul class="links"><li><a href="${home}${zipName(id)}" download>${text('downloadZip', { size: bytesText(zipBytes) })}</a></li><li><a href="${home}${MODEL_GLB}" download="${id}.glb">${text('downloadModel', { size: bytesText(model.bytes) })}</a></li>
 <li><a href="${WORKSHOP}/tree/main/objects/${id}">${text('sourceFolder')}</a></li></ul><p class="hint">${text('downloadNote')}</p><p><a href="${escapeHtml(needsWorkForm(id))}">${text('objectNeedsWork')}</a></p></section>
 <section aria-labelledby="sources"><h2 id="sources">${text('sourcesUsedTitle')}</h2>${sourcesHtml(sources)}</section>
-</div></div>
+${reports ? reportForm(id) : ''}</div></div>
+${reports ? `<p id="hidden" hidden>${text('objectHidden')}</p>` : ''}
 <p class="hint"><a href="${LICENCES}">${text('licences')}</a></p>
 </main>`;
 }

@@ -190,6 +190,40 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 
 **Not there yet:** a second reviewer, comments, the report of an agent, the place in the game, and approved objects of accounts in the gallery of the site: the gallery shows `objects/` only.
 
+## Reports
+
+Everybody can report an object, also without an account. A maintainer reads the reports on the page `reports.html`, and can hide the object, show it again, and block its author. **It is switched on and off together with the uploads.**
+
+**What "hide" does, and what it does not do**
+
+| | Hide | [Withdraw](#withdraw-an-object) |
+|---|---|---|
+| Gallery and page of the object | Gone at once, in the browser | Gone after the next build without its folder |
+| Next release (`release --accounts`) | Without it | Without it |
+| Releases that exist | Still have it | Its model is deleted |
+| A game that has the object already | **Keeps it.** It can see that a new release is without it | Takes it out, because `withdrawn.json` names the model |
+| Can be undone | Yes, at once | No |
+
+So hide first, then look. When the object must go from the games too, withdraw it.
+
+- **An object of `objects/`** is a file of the built site. While it is hidden, its page shows nothing, but somebody who knows the address of a file can still load it. Take its folder out with a pull request to end that.
+- **`release` without `--accounts`** does not ask the database, so it does not know what is hidden. Once the reports are on, always use `--accounts`.
+- Reports alone hide nothing, however many they are.
+- **Nothing is deleted.** The tables `reports`, `hidings` and `block_changes` keep every step with its time and who did it. An object that somebody has looked at stays on the page, so it can be hidden again.
+- **Block:** the author is signed out and cannot sign in. The approved objects of the person stay: hide them too when it is necessary. A maintainer cannot be blocked on the page, only with the command.
+- **Of a visitor, only the reason and the text are stored.** Who is signed in is stored with the report, until the account is deleted. The network is counted as for the sign-in: a hash with the key of the server, for a day at most.
+- Limits: 5 reports in an hour and 10 in a day for one network, and 500 a day for all together.
+
+| Address | What it does |
+|---|---|
+| `POST /api/report` | `{ object, reason, words }`, for everybody. `object`: its id. `reason`: a word of `REPORT_REASONS` in `server/reports.ts`; `other` needs words |
+| `GET /api/hidden` | For everybody: the ids of the hidden objects. The gallery and the page of an object ask it |
+| `GET /api/reports` | For maintainers: each object that was reported or hidden, with its reports. For all others this one and the next two answer 404 |
+| `POST /api/reports` | `{ object, action, newest }`. `action`: `hide`, `show` or `close`. `newest`: the last report that the maintainer saw; a later one stays open |
+| `POST /api/block` | `{ account, blocked }`. Blocks the author of an object, or lets the person in again |
+
+**Not there yet:** hiding by itself after three reports, a mail to the maintainers, and reports about comments.
+
 ## Objects
 
 Each object is a folder `objects/<id>/`. The name of the folder is the `id` in its `object.json`, so no two objects have the same id.
@@ -242,7 +276,7 @@ npm run objects -- download <from> <folder> --release <id>
 | `.meta/` | Content type and cache time of each file, for the storage code of the engine. A web server does not need it |
 
 - **The id of a release is the SHA-256 of its index**, and the index has the hash of every other file. So a game that keeps the full id can trust what it gets. The same objects always give the same bytes and the same id: no time and no path is in a release.
-- **Objects of accounts:** with `--accounts`, the release takes the newest approved version of each object from the database and the storage of `.env`, and puts it beside those of `objects/`. It compares every file with the hash of the approval and runs the check of the standard again; when something is wrong, it writes nothing. It only reads there. The same `id` in `objects/` and in an account is an error, and `--without <id>` leaves out the one of the account.
+- **Objects of accounts:** with `--accounts`, the release takes the newest approved version of each object from the database and the storage of `.env`, and puts it beside those of `objects/`. It compares every file with the hash of the approval and runs the check of the standard again; when something is wrong, it writes nothing. It only reads there. The same `id` in `objects/` and in an account is an error, and `--without <id>` leaves out the one of the account. Objects that are [hidden](#reports) are left out, also those of `objects/`.
 - **Old releases stay.** `release` never removes a file, and an index never changes. Only a withdrawn model goes, also from old releases. To stay on a release, or to go back, use `--release <id>`; the folder then ends with that one.
 - **Two licences.** `ymyr-object-places` is map data under the ODbL (`id`, `country` when it is known, `place`). The models keep their own licences. So they are separate files.
 - **The credits** are plain text to show to players, in UTF-8. The names in it are words of strangers: show it as text, never as HTML.

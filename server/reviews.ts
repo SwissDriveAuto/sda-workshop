@@ -27,11 +27,11 @@ export const versionHash = (files: readonly { path: string; sha256: string }[]):
     .update(JSON.stringify(files.map(({ path, sha256 }) => [path, sha256]).sort(([a], [b]) => (a! < b! ? -1 : 1))))
     .digest('hex');
 
-/** The text of a moderator as it is stored, or undefined when it is empty or too long. */
-export function readReason(value: unknown): string | undefined {
+/** Words of a person as they are stored, or undefined when they are empty or too long. */
+export function readReason(value: unknown, longest: number = REVIEW_LENGTH): string | undefined {
   if (typeof value !== 'string') return undefined;
   const text = foreign(value.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]/gu, ' ')).trim();
-  return text && [...text].length <= REVIEW_LENGTH ? text : undefined;
+  return text && [...text].length <= longest ? text : undefined;
 }
 
 // ---- the author ----

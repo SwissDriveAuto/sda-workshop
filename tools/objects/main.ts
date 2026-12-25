@@ -32,7 +32,8 @@ from-issue: makes the branch of the object in an issue. Nothing is sent.
 
 release: writes a release of all objects into the folder, after the releases that are in it. Nothing is sent.
   --root <folder>    Take the objects of this folder instead of objects/.
-  --accounts         Also the approved objects of the accounts, from the database and the storage of .env. It changes nothing there.
+  --accounts         Also the approved objects of the accounts, and without the objects that are hidden on the site, from the
+                     database and the storage of .env. It changes nothing there.
   --without <id>     Leave out this object of an account. Can be given more than once.
 
 compare: shows what is new, changed and removed. Without ids: the newest release and the one before it.
@@ -133,22 +134,23 @@ export function joined(own: readonly CheckedObject[], others: readonly CheckedOb
 }
 
 /** Only this command needs the database, so its code loads here. */
-async function approvedObjects(without: string[] | undefined, log: (line: string) => void): Promise<CheckedObject[]> {
+async function approvedObjects(without: string[] = [], log: (line: string) => void): Promise<{ objects: CheckedObject[]; hidden: string[] }> {
   try {
     process.loadEnvFile('.env');
   } catch {
     // no such file: only the environment counts
   }
-  const [{ readApproved }, { openDatabase }, { readSecret, readStorage }, { openStorage }] = await Promise.all([import('./approved.ts'), import('../../server/db.ts'), import('../../server/settings.ts'), import('../../server/storage.ts')]);
+  const [{ readApproved }, { hiddenObjects }, { openDatabase }, { readSecret, readStorage }, { openStorage }] = await Promise.all([import('./approved.ts'), import('../../server/reports.ts'), import('../../server/db.ts'), import('../../server/settings.ts'), import('../../server/storage.ts')]);
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
   const store = openStorage(readStorage(process.env), readSecret(process.env));
   const pool = openDatabase(url);
   try {
-    const { objects, notes } = await readApproved(pool, store, without);
+    const hidden = await hiddenObjects(pool);
+    const { objects, notes } = await readApproved(pool, store, without, hidden);
     for (const note of notes) log(`Note: ${note}`);
     log(`Approved objects of accounts: ${objects.length}`);
-    return objects;
+    return { objects, hidden };
   } finally {
     await pool.end();
   }
@@ -167,8 +169,10 @@ export async function run(argv: string[], log: (line: string) => void = console.
       const root = values.root ?? OBJECTS_FOLDER;
       if (values.without && !values.accounts) throw new Error('--without needs --accounts');
       const own = await readObjects(root);
-      const others = values.accounts ? await approvedObjects(values.without, log) : [];
-      for (const line of savedLines(await writeRelease(ids[0]!, joined(own, others)))) log(line);
+      const { objects: others, hidden } = values.accounts ? await approvedObjects(values.without, log) : { objects: [], hidden: [] };
+      if (hidden.length) log(`Hidden on the site, so left out: ${hidden.join(', ')}`);
+      for (const line of savedLines(await writeRelease(ids[0]!, joined(own.filter(({ object }) => !hidden.includes(object.id)), others)))) log(line);
+      if (!values.accounts) log('Note: without --accounts, nobody looks which objects are hidden on the site.');
       return 0;
     }
     if (!values.help && command === 'compare' && ids.length >= 1 && ids.length <= 3) {

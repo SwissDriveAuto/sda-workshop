@@ -23,6 +23,7 @@ interface DraftLine {
   changedAt: string;
   state: ReviewState | null;
   approved: number | null;
+  hidden: boolean;
 }
 interface Drafts {
   drafts: DraftLine[];
@@ -115,11 +116,11 @@ async function showList(mine: number): Promise<void> {
   const { drafts, used, limits } = answer.body as unknown as Drafts;
   byId('none', HTMLElement).hidden = drafts.length > 0;
   byId('drafts', HTMLElement).replaceChildren(
-    ...drafts.map(({ id, name, kind, version: number, changedAt, state, approved }) => {
+    ...drafts.map(({ id, name, kind, version: number, changedAt, state, approved, hidden }) => {
       const link = element('a', foreign(name)) as HTMLAnchorElement;
       link.href = `#${id}`;
       link.dir = 'auto';
-      return element('li', '', element('h3', '', link), element('p', isKindName(kind) ? t(KIND_NAME[kind]) : kind), element('p', t('draftChanged', { number, day: day.format(new Date(changedAt)) })), element('p', approved && state !== 'approved' ? t('draftStateApproved', { state: t(STATE_TEXT[state ?? 'draft']), number: approved }) : t(STATE_TEXT[state ?? 'draft'])));
+      return element('li', '', element('h3', '', link), element('p', isKindName(kind) ? t(KIND_NAME[kind]) : kind), element('p', t('draftChanged', { number, day: day.format(new Date(changedAt)) })), element('p', approved && state !== 'approved' ? t('draftStateApproved', { state: t(STATE_TEXT[state ?? 'draft']), number: approved }) : t(STATE_TEXT[state ?? 'draft'])), ...(hidden ? [element('p', t('draftHidden'))] : []));
     }),
   );
   byId('space', HTMLElement).textContent = t('draftsSpace', { drafts: used.drafts, most: limits.objects, used: bytesText(used.bytes), space: bytesText(limits.bytes) });

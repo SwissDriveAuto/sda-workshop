@@ -11,14 +11,19 @@ export const SESSION_SECONDS = 30 * DAY;
 export const BLOCKED_SECONDS = 365 * DAY;
 /** Deleting the account needs a sign-in that is not older. */
 export const FRESH_SECONDS = 10 * MINUTE;
+/** One request to the mail service. */
+export const MAIL_MS = 10_000;
 export const CODE = { length: 6, seconds: 10 * MINUTE, tries: 5 } as const;
 
 /** An upload: how long its address works, how long it can be checked after that, how often, how long one check may take, and how late a file can still arrive. */
 export const UPLOAD = { seconds: 10 * MINUTE, checkSeconds: HOUR, checks: 5, leaseSeconds: 3 * MINUTE, lateSeconds: 5 * MINUTE } as const;
 /** One request to the storage may take `ms`. After that it can still have an effect, but not later than `unclearSeconds`. */
 export const STORAGE = { ms: 20_000, unclearSeconds: HOUR } as const;
-/** The cleaning: how long one file is taken, and after how many refusals of the storage it stops until the next time. */
-export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5 } as const;
+/**
+ * The cleaning: how long one file is taken, and after how many refusals of the storage it stops until the next time, and how old a file in `waiting/` is when it goes in any case.
+ * `routeMs`: `/api/clean` begins nothing new after it. The last request to the storage still fits into the 60 seconds of the function.
+ */
+export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5, waitingSeconds: DAY, routeMs: 30_000 } as const;
 /** The check of one zip, and how many a server does at the same time. */
 export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */
@@ -51,6 +56,15 @@ export const RULES = {
   uploads: [{ max: 300, seconds: DAY }],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Rules = Readonly<Record<keyof typeof RULES, readonly Rule[]>>;
+
+/** The part of the mails of a day for addresses without an account. */
+const NEW_SHARE = 0.6;
+/** The limits with another number of mails for a day, from 1 on. With 1 or 2, nothing or one is kept for people with an account. */
+export const rulesWithMails = (perDay: number): Rules => ({
+  ...RULES,
+  mails: [{ max: perDay, seconds: DAY }],
+  mailsToNew: [{ max: Math.max(1, Math.floor(perDay * NEW_SHARE)), seconds: DAY }],
+});
 
 export interface Count {
   /** What is counted: a hash, or the name of a counter for all. */

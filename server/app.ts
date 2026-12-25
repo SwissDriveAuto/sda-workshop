@@ -8,14 +8,14 @@ import { createAuth, SESSION_COOKIE, type Auth } from './auth.ts';
 import { json, Refusal, refuse, waitFor, type Call, type Fields, type Routes } from './http.ts';
 import type { Inspect } from './inspect.ts';
 import { clientNetwork } from './ip.ts';
-import { keyed } from './keyed.ts';
-import { CODE, count, deleteOld, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
+import { keyed, sameText } from './keyed.ts';
+import { CLEANING, CODE, count, deleteOld, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
 import { codeMail, type SendMail } from './mail.ts';
 import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
 import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { uploadRoutes } from './upload-routes.ts';
-import { cleaner } from './uploads.ts';
+import { cleaner, cleanStorage, cleanWaiting } from './uploads.ts';
 
 export interface Surroundings {
   /** The address of the connection, where the server knows it. */
@@ -27,7 +27,7 @@ export type App = (request: Request, around: Surroundings) => Promise<Response>;
 
 export interface AppOptions {
   /** Undefined: the accounts are switched off. */
-  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined } | undefined;
+  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** Undefined: `/api/clean` is not there. */ cleaning?: { secret: string; store: DraftStore } | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined } | undefined;
   rules?: Rules;
   /** A refused sign-in takes at least so long, ms: the time does not tell if there was a code. */
   refusalMs?: number;
@@ -56,6 +56,7 @@ export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (lin
     const methods = Object.hasOwn(routes, pathname) ? routes[pathname] : undefined;
     if (!accounts || !methods) return refuse(404, 'not-found');
     const route = Object.hasOwn(methods, request.method) ? methods[request.method] : undefined;
+    if (!route && pathname === '/api/clean') return refuse(404, 'not-found');
     if (!route) return refuse(405, 'method', { allow: Object.keys(methods).join(', ') });
     try {
       const body = request.method === 'GET' ? {} : await readChange(request, accounts.settings.origin);
@@ -89,14 +90,16 @@ async function readChange(request: Request, origin: string): Promise<Fields> {
   throw new Refusal(400, 'request');
 }
 
-function accountRoutes({ settings, pool, sendMail, store, inspect }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
+function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
   const clean = store && cleaner({ pool, store });
   /** After the answer: nobody waits for the storage. */
   const cleanAfter = ({ around }: Pick<Call, 'around'>): void => {
     if (clean) around.after(clean().then(() => undefined, (error: unknown) => logError('cleaning the storage', error)));
   };
   const { secret, origin, ipHeader } = settings;
-  const auth = createAuth({ pool, secret, origin, sendCode: (email, code) => sendMail(codeMail(email, code, CODE.seconds / 60)) });
+  // the library waits for the mail, but says nothing about its error
+  const mailCode = (email: string, code: string): Promise<void> => sendMail(codeMail(email, code, CODE.seconds / 60)).catch((error: unknown) => logError('sending a mail', error));
+  const auth = createAuth({ pool, secret, origin, sendCode: mailCode });
   const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email}`);
   const networkKey = (what: 'codes' | 'tries', { request, around }: Call): string => keyed(secret, 'limit', `${what} ${clientNetwork(request, around.connection, ipHeader)}`);
 
@@ -137,6 +140,18 @@ function accountRoutes({ settings, pool, sendMail, store, inspect }: NonNullable
 
   return {
     ...(store ? uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await signedInOrRefuse(auth, pool, request)).profile.id, cleanAfter) : {}),
+    ...(cleaning
+      ? {
+          // the timer of the hosting asks once a day; it may ask twice, also at the same time
+          '/api/clean': {
+            GET: async ({ request }: Call) => {
+              if (!sameText(request.headers.get('authorization') ?? '', `Bearer ${cleaning.secret}`)) return refuse(404, 'not-found');
+              const until = performance.now() + CLEANING.routeMs;
+              return json(200, { tables: await cleanStorage({ pool, store: cleaning.store }, { until }), waiting: await cleanWaiting(cleaning.store, { until }) });
+            },
+          },
+        }
+      : {}),
     '/api/sign-in/code': {
       POST: async (call) => {
         const email = readEmail(call.body.email);

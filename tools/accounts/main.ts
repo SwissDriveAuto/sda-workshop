@@ -7,11 +7,11 @@ import { accountOf, deleteAccount, forgetBlockedAddress, isRole, profileOf, ROLE
 import { keyed } from '../../server/keyed.ts';
 import { readSecret, readStorage } from '../../server/settings.ts';
 import { openStorage } from '../../server/storage.ts';
-import { cleanStorage } from '../../server/uploads.ts';
+import { cleanStorage, cleanWaiting } from '../../server/uploads.ts';
 
 const USAGE = `Usage: npm run accounts -- <command>
   migrate                    bring the database to the newest state
-  clean                      delete the files of uploads and drafts that are over. Run it every day, also after the uploads were switched off; it needs the settings of the site and of the storage
+  clean                      delete the files of uploads and drafts that are over. Run it every day, also after the uploads were switched off; it needs the settings of the site and of the storage. It also looks into the storage, and deletes what lies in waiting/ for more than a day
   role <address> <role>      give a role: ${ROLES.join(', ')}
   block <address>            block an account and end its sessions
   unblock <address>          let a blocked account in again, also after it was deleted
@@ -30,14 +30,24 @@ async function ask(question: string): Promise<void> {
   if (!/^y(es)?$/i.test(answer.trim())) stop('Nothing changed.');
 }
 
+const cleaned = (removed: number, failed: number): string => `Deleted: ${removed}.${failed ? ` Refused by the storage: ${failed}. They are tried again later.` : ''}`;
+
 /** Asks nothing: it deletes only what the site gave up, and a timer can run it. */
 async function clean(): Promise<string> {
   const url = process.env.DATABASE_URL || stop('DATABASE_URL is not set');
   const store = openStorage(readStorage(process.env), keyed(readSecret(process.env), 'files', 'addresses'));
   const pool = openDatabase(url);
   try {
-    const { removed, failed } = await cleanStorage({ pool, store }, 10_000);
-    return `Deleted: ${removed}.${failed ? ` Refused by the storage: ${failed}. They are tried again later.` : ''}`;
+    const { removed, failed } = await cleanStorage({ pool, store }, { most: 10_000 });
+    const lines = [cleaned(removed, failed)];
+    try {
+      const waiting = await cleanWaiting(store);
+      lines.push(`In waiting/, older than a day: ${cleaned(waiting.removed, waiting.failed)}`);
+    } catch (error) {
+      console.log(lines[0]);
+      stop(`No list of the files in waiting/, so old ones can still be there. The key needs the right to list the bucket. ${(error as Error).message}`);
+    }
+    return lines.join('\n');
   } finally {
     await pool.end();
   }

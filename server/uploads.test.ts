@@ -1,7 +1,7 @@
 /** Uploads and drafts with a real Postgres and a folder as storage. All people are made up, and the zips are hostile. */
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, describe, test } from 'node:test';
@@ -15,7 +15,7 @@ import { accountOf, deleteAccount, setBlocked } from './profiles.ts';
 import { openStorage, withTimeLimit, type DraftStore } from './storage.ts';
 import { ORIGIN, P1, P2, SECRET, skip, testSite, type Browser, type BrowserOptions } from './test-site.ts';
 import { limited } from './time-limit.ts';
-import { cleanStorage } from './uploads.ts';
+import { cleanStorage, cleanWaiting } from './uploads.ts';
 
 const BENCH = path.join(import.meta.dirname, '..', 'objects', 'park-bench');
 const bench: Record<string, Uint8Array> = { 'object.json': readFileSync(path.join(BENCH, 'object.json')), 'model.glb': readFileSync(path.join(BENCH, 'model.glb')) };
@@ -451,6 +451,53 @@ describe('uploads', { skip }, () => {
     assert.ok(asked >= CLEANING.failures && asked <= 2 * CLEANING.failures, String(asked));
     // a request that was given up goes on for a while
     assert.ok(most <= 4, String(most));
+  });
+
+  test('a zip that waits for more than a day goes, also when no table knows it, and nothing else', async () => {
+    const who = await person(P1);
+    assert.equal((await upload(who)).status, 200);
+    const { body } = await announce(who, goodZip());
+    await who.settled();
+    const type = { contentType: 'application/zip' };
+    for (const key of ['waiting/late.zip', 'waiting/new.zip', 'drafts/old', 'waitings/old']) await store.put(key, new Uint8Array(3), type);
+    const old = new Date(Date.now() - 25 * 3600 * 1000);
+    for (const key of files()) if (key !== 'waiting/new.zip') utimesSync(path.join(folder, key), old, old);
+    const before = files();
+    assert.deepEqual(await cleanWaiting(store), { removed: 1, failed: 0 });
+    assert.deepEqual(files(), before.filter((key) => key !== 'waiting/late.zip'));
+    assert.deepEqual(await cleanWaiting(store, { now: Date.now() + 26 * 3600 * 1000 }), { removed: 1, failed: 0 });
+    assert.ok(!files().includes('waiting/new.zip'));
+    assert.ok(body.id);
+  });
+
+  test('the address of the timer: only with its secret, and an error when the storage gives no list', async () => {
+    const secret = 'made-up-secret-of-the-timer';
+    const timer = again(await person(P1), { cleaning: { secret, store } });
+    const ask = (to: Browser, authorization?: string, method = 'GET') => to.send(method, '/api/clean', undefined, authorization ? { authorization } : {});
+    for (const wrong of [undefined, 'Bearer ', secret, `Bearer ${secret}x`, `bearer ${secret}`]) assert.deepEqual((await ask(timer, wrong)).body, { problem: 'not-found' }, wrong);
+    assert.equal((await ask(timer, `Bearer ${secret}`, 'POST')).status, 404);
+    assert.equal((await ask(await person(P2), `Bearer ${secret}`)).status, 404, 'without the setting');
+
+    await store.put('waiting/late.zip', new Uint8Array(3), { contentType: 'application/zip' });
+    const old = new Date(Date.now() - 25 * 3600 * 1000);
+    utimesSync(path.join(folder, 'waiting/late.zip'), old, old);
+    await site.pool.query("insert into removals (key, not_before) values ('drafts/over', now())");
+    // twice at the same time, as a timer can do
+    const answers = await Promise.all([1, 2].map(() => ask(timer, `Bearer ${secret}`)));
+    assert.deepEqual(answers.map(({ status }) => status), [200, 200]);
+    assert.ok(!files().includes('waiting/late.zip'));
+    assert.equal(await rows('removals'), 0);
+
+    const blind = again(timer, { cleaning: { secret, store: { ...store, list: () => Promise.reject(new Error()) } } });
+    assert.equal((await ask(blind, `Bearer ${secret}`)).status, 500);
+  });
+
+  test('a cleaning that has no time left begins nothing', async () => {
+    await site.pool.query("insert into removals (key, not_before) values ('drafts/over', now())");
+    const never: DraftStore = { ...store, list: () => assert.fail(), remove: () => assert.fail() };
+    assert.deepEqual(await cleanStorage({ pool: site.pool, store: never }, { until: 0 }), { removed: 0, failed: 0 });
+    assert.deepEqual(await cleanWaiting(never, { until: 0 }), { removed: 0, failed: 0 });
+    assert.equal(await rows('removals'), 1);
   });
 
   test('a file that must be deleted once more later, set during its deletion, stays in the list', async () => {

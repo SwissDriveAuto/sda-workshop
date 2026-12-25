@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { RULES, type Rules } from './limits.ts';
+import { MailError } from './mail.ts';
 import { migrate, readMigrations } from './migrate.ts';
 import { accountOf, deleteAccount, forgetBlockedAddress, profileOf, setBlocked, setRole } from './profiles.ts';
 import { ORIGIN, P1, P2, SECRET, skip, testSite, type Browser } from './test-site.ts';
@@ -300,6 +301,13 @@ describe('accounts', { skip }, () => {
     const wrongMethod = await person.send('POST', '/api/me');
     assert.deepEqual([wrongMethod.status, wrongMethod.headers.get('allow')], [405, 'GET, DELETE']);
     assert.equal(await number('users'), 1);
+  });
+
+  test('a mail service that refuses: the log says how, and nothing of the mail', async () => {
+    const person = browser({ sendMail: async () => Promise.reject(new MailError('mail-http-403')) });
+    assert.equal((await person.send('POST', '/api/sign-in/code', { email: P1 })).status, 202);
+    await person.settled();
+    assert.deepEqual(site.logs, ['[accounts] sending a mail: MailError mail-http-403']);
   });
 
   test('no log and no answer to others holds an address', async () => {

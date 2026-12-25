@@ -19,10 +19,12 @@ interface HeaderRule {
 /** The pages may also send to the storage of the uploads and read from it. All other addresses stay blocked. */
 export const withStorage = (policy: string, storage: string | undefined): string => (storage ? `${policy}; connect-src 'self' ${storage}` : policy);
 
-/** The headers of `vercel.json` and the way to the function, in the form of the output folder. `storage`: its origin, when files come from another address. */
-export function outputConfig(rules: readonly HeaderRule[], storage?: string): object {
+/** The headers of `vercel.json` and the way to the function, in the form of the output folder. `storage`: its origin, when files come from another address. `cleaning`: with the daily cleaning. */
+export function outputConfig(rules: readonly HeaderRule[], storage?: string, cleaning = false): object {
   return {
     version: 3,
+    // once a day, in UTC. The hosting sends CRON_SECRET with it
+    ...(cleaning ? { crons: [{ path: '/api/clean', schedule: '30 3 * * *' }] } : {}),
     routes: [
       ...rules.map(({ source, headers }) => ({ src: `^${source}$`, headers: Object.fromEntries(headers.map(({ key, value }) => [key, key === 'Content-Security-Policy' ? withStorage(value, storage) : value])), continue: true })),
       // the function gets the whole address, and answers 404 itself
@@ -42,7 +44,7 @@ const bundle = (ssr: string, outDir: string, entryFileNames: string): Promise<un
     build: { ssr, outDir, emptyOutDir: false, target: 'node24', minify: false, copyPublicDir: false, rolldownOptions: { output: { entryFileNames, codeSplitting: false } } },
   });
 
-export async function writeOutput(site: string, out: string, storage?: string): Promise<void> {
+export async function writeOutput(site: string, out: string, storage?: string, cleaning = false): Promise<void> {
   const { headers } = JSON.parse(await readFile(path.join(ROOT, 'vercel.json'), 'utf8')) as { headers: HeaderRule[] };
   const folder = path.join(out, 'functions', 'api.func');
   await rm(out, { recursive: true, force: true });
@@ -52,7 +54,7 @@ export async function writeOutput(site: string, out: string, storage?: string): 
   // the check of a zip runs in a process of its own
   await bundle('server/object-process.ts', folder, PROCESS_FILE);
   await writeFile(path.join(folder, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }));
-  await writeFile(path.join(out, 'config.json'), JSON.stringify(outputConfig(headers, storage), null, 2));
+  await writeFile(path.join(out, 'config.json'), JSON.stringify(outputConfig(headers, storage, cleaning), null, 2));
 }
 
 if (import.meta.main) {
@@ -65,7 +67,7 @@ if (import.meta.main) {
   // a wrong setting stops the build, not the first visitor
   const settings = readSettings(process.env);
   if (settings) {
-    await writeOutput(path.join(ROOT, 'dist'), path.join(ROOT, '.vercel', 'output'), settings.uploads && storageOrigin(settings.uploads));
+    await writeOutput(path.join(ROOT, 'dist'), path.join(ROOT, '.vercel', 'output'), settings.uploads && storageOrigin(settings.uploads), !!settings.cleaning);
     console.log('accounts: on. The site with its server part is in .vercel/output');
   }
 }

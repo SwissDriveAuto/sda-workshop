@@ -458,6 +458,13 @@ describe('reviews', { skip }, () => {
     assert.deepEqual(site.logs.filter((line) => !line.includes('a picture')), []);
   });
 
+  test('an object.json that starts with a mark of its encoding goes the whole way', async () => {
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    const zip = zipSync({ 'object.json': Buffer.from(`\ufeff${JSON.stringify({ ...record, id: 'made-up-bench' })}`), 'model.glb': model });
+    await approved(author, moderator, zip);
+    assert.deepEqual((await readApproved(site.pool, store)).objects.map((o) => o.object.id), ['made-up-bench']);
+  });
+
   test('a limit for one person', async () => {
     const author = await person(P1, 'contributor', { rules: { ...RULES, reviewsPerPerson: [{ max: 1, seconds: 60 }] } });
     const id = await draft(author);

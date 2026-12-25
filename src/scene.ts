@@ -84,7 +84,7 @@ export function figuresFor(box: Box3): { figures: Group; ground: Mesh } {
   const size = all.getSize(new Vector3());
   const ground = new Mesh(
     new CircleGeometry(Math.hypot(size.x, size.z) / 2 + 1, 64).rotateX(-Math.PI / 2),
-    new MeshBasicMaterial({ color: 0x7f8a84, transparent: true, opacity: 0.35, depthWrite: false }),
+    new MeshBasicMaterial({ color: 0x98a4b1, transparent: true, opacity: 0.35, depthWrite: false }),
   );
   const middle = all.getCenter(new Vector3());
   ground.position.set(middle.x, GROUND / 2, middle.z);

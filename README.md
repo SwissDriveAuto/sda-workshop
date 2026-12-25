@@ -34,6 +34,22 @@ npm run build    # the built site, in dist/
 
 The build reads the list of the page ["Needs work"](#needs-work) from GitHub; without network it passes with a warning. The tests of the accounts need a [database](#accounts); without it they are skipped on your computer, but never on GitHub. The tests build the example of the guide with `python3`. Without Python they skip it on your computer, but never on GitHub.
 
+## Header, look and pictures
+
+`src/frame.ts` writes what all pages share: the header with the main ways and the mark on the current page, and the footer. `src/style.css` has the look of the game: dark only, with its colours as variables at the top. With `GAME_URL` (see [See a draft in a game](#see-a-draft-in-a-game)) the header has a way back to the game.
+
+**Logo and background.** The logo of the game is not in this repository, because it is not under its licence. Two settings of the build name the addresses of the pictures. Both are optional:
+
+| Setting | Example | What is taken |
+|---|---|---|
+| `SITE_LOGO_URL` | `https://www.example.org/logo.svg` | SVG, PNG or WebP, at most 100 kB. Bright on a transparent ground, because the pages are dark |
+| `SITE_BACKGROUND_URL` | `https://www.example.org/background.avif` | AVIF, WebP or JPEG, at most 1 MB. Dark, because text stands on it on the start page |
+
+- **The build fetches them and gives them out as own files** (`tools/look/pictures.ts`, `assets/site-logo-<hash>.svg`). The browser of a visitor asks no other site, and the security policy stays as it is. A new picture shows after the next build.
+- An address needs `https://` (`http://` only for this computer), and may not lead to another one. The build waits 10 seconds at most.
+- **Without a setting, or when a file cannot be used, the build goes on:** a warning says why, and the site shows its name as text and a plain dark ground.
+- A logo is only ever in an `<img>`, so a script in an SVG does not run in a page.
+
 ## Make an object with an AI
 
 | Address | What it is |
@@ -127,7 +143,7 @@ npm run accounts -- delete <address>     # for a person who asks for it
 
 A signed-in person sends the zip of an object, and it becomes a draft that only they can see. **It is switched off by default,** with a switch of its own (`UPLOADS=on`) that needs the accounts.
 
-**The page** is `my-objects.html`: the own drafts with the space that they use, one draft (`#<id>`) with its 3D view, its versions, a new version and deleting, and the field for a zip. The browser checks the zip first (`src/zip-check.ts`, the same check as on "Make an object"), then the person confirms the points of `server/confirmation.ts`, then it is sent. **The place of a real object:** the author pastes the position that the copy icon of the game gives, with the direction of the front, or the two LV95 numbers that map.geo.admin.ch shows after a right click, and then chooses one of 8 directions. The page reads it (`src/position.ts`), writes `place` and `"real": true` into a copy of the files, and sends that copy as a new version, with the same check and the same confirmation as any zip. With a bucket, the build lets the pages of the site talk to the address of the bucket too (`connect-src`), and to no other.
+**The page** is `my-objects.html`: the own drafts with the space that they use, one draft (`#<id>`) with its 3D view, its versions, a new version and deleting, and the field for a zip. The browser checks the zip first (`src/zip-check.ts`, the same check as on "Make an object"), then the person confirms the points of `server/confirmation.ts`, then it is sent. **The place of a real object:** the author pastes the position that the copy icon of the game gives, with the direction of the front, or the two LV95 numbers that map.geo.admin.ch shows after a right click, and then chooses one of 8 directions. The page reads it (`src/position.ts`), writes `place` and `"real": true` into a copy of the files, and sends that copy as a new version, with the same check and the same confirmation as any zip. **A new zip without a place** takes over the whole place of the newest version, in the same way and before the check; the page says so. A place that does not fit to the new object is left out. With a bucket, the build lets the pages of the site talk to the address of the bucket too (`connect-src`), and to no other.
 
 | Address | What it does |
 |---|---|
@@ -262,7 +278,7 @@ A private link with which a game shows one version at its real place, before it 
 
 **What the operator sets**
 
-- `GAME_URL`, when there is a game that reads the link.
+- `GAME_URL`, when there is a game that reads the link. The header of all pages then has a way back to this address, so build the site with it too.
 - A CORS rule of the private bucket: `GET` from the address of the game, beside the rule for the site. Name the address of the game, not `*`. The answer of the site itself may be read by every page; no other address of the server allows that.
 - In the game: its security policy must allow requests to the site and to the bucket (`connect-src`).
 

@@ -4,9 +4,7 @@ import { NAME_LENGTH } from './name-length.ts';
 
 /** The body of the page "Your account". Its script shows the part that fits: sign in, type the code, or the account. */
 export function renderAccountPage(uploads = false, games = false): string {
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" tabindex="-1">
-<p><a href="/">${text('backToStart')}</a></p>
+  return `<main id="content" class="narrow" tabindex="-1">
 <h1>${text('accountTitle')}</h1>
 <p id="message" class="status" role="status" tabindex="-1">${text('accountLoading')}</p>
 <noscript><p>${text('accountNoScript')}</p></noscript>

@@ -1,5 +1,6 @@
 /** The page "Make an object": writes the prompts, copies them, and shows what the check says about a zip. */
 import { GUIDE, UPLOADS_PAGE } from './addresses.ts';
+import { copyText } from './copy.ts';
 import { byId, element, onZip } from './dom.ts';
 import { t } from './i18n.ts';
 import { keepZip } from './kept-zip.ts';
@@ -47,20 +48,7 @@ async function loadGuide(): Promise<string | undefined> {
 // at once, so that it is there when the person clicks: a browser lets a page copy only right after a click
 const guide = loadGuide();
 
-/** Copies a text. When the browser does not allow it, the text is selected in its box, for the keyboard. */
-async function copy(text: string, box: HTMLTextAreaElement): Promise<void> {
-  const status = byId(`${box.id}-status`, HTMLElement);
-  status.textContent = '';
-  try {
-    await navigator.clipboard.writeText(text);
-    status.textContent = t('copied');
-  } catch {
-    box.value = text;
-    box.focus();
-    box.select();
-    status.textContent = t('copyFailed');
-  }
-}
+const copy = (text: string, box: HTMLTextAreaElement): Promise<void> => copyText(text, box, byId(`${box.id}-status`, HTMLElement));
 const onClick = (id: string, action: () => Promise<void>): void => byId(id, HTMLButtonElement).addEventListener('click', () => void action());
 
 onClick('copy-prompt', () => {

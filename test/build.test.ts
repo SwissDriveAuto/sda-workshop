@@ -11,7 +11,7 @@ import { PAGES, pagesOf } from '../src/page.ts';
 /** Every page, as its file in the built site. */
 const GALLERY_PAGE = '/objects/index.html';
 const OBJECT_PAGE = '/objects/park-bench/index.html';
-const OFF = { accounts: false, uploads: false, games: false };
+const OFF = { accounts: false, uploads: false };
 const ADDRESSES = [...pagesOf(OFF), NEEDS_PAGE, GALLERY_PAGE, OBJECT_PAGE];
 
 const root = path.join(import.meta.dirname, '..');
@@ -25,6 +25,7 @@ before(async () => {
   // as it is by default, also when the .env of this computer switches them on
   process.env.ACCOUNTS = 'off';
   process.env.UPLOADS = 'off';
+  process.env.SITE_LOGO_URL = process.env.SITE_BACKGROUND_URL = '';
   out = await mkdtemp(path.join(tmpdir(), 'workshop-build-'));
   await build({ root, logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
   for (const address of ADDRESSES) pages.set(address, await readFile(path.join(out, address), 'utf8'));

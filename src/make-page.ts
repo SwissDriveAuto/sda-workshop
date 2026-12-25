@@ -1,6 +1,6 @@
 /** The HTML of the page "Make an object", written at build time. make.ts brings it to life. */
 import { MAX_SIDE } from 'your-map-your-rules/tools/object-check';
-import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, SEND, UPLOADS_PAGE } from './addresses.ts';
+import { GUIDE, NEEDS_PAGE, SEND } from './addresses.ts';
 import { text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { KIND_TEXT, OFFERED_KINDS } from './kinds.ts';
@@ -12,18 +12,16 @@ const side = (id: 'width' | 'length' | 'height'): string =>
 /** A text to copy, its buttons and the place where the page says that it is copied. */
 const copyBox = (id: string, label: MessageKey, buttons: readonly (readonly [string, MessageKey])[]): string =>
   `<div class="field"><label for="${id}">${text(label)}</label><textarea id="${id}" class="copy" rows="12" readonly></textarea></div>
-<div class="buttons">${buttons.map(([button, name]) => `<button type="button" id="${button}">${text(name)}</button>`).join('')}</div>
+<div class="buttons">${buttons.map(([button, name], i) => `<button type="button" id="${button}"${i ? '' : ' class="main"'}>${text(name)}</button>`).join('')}</div>
 <p id="${id}-status" class="status" role="status"></p>`;
 
 /** `uploads`: one sends the object on the site, and GitHub is the second way. */
 export function renderMakePage({ uploads } = { uploads: false }): string {
   const kinds = OFFERED_KINDS.map((kind) => `<option value="${kind}">${text(KIND_TEXT[kind])}</option>`).join('');
   const state = uploads
-    ? `<p><strong>${text('makeStateOn')}</strong></p><p><a href="${UPLOADS_PAGE}">${text('uploadsTitle')}</a></p><p><a href="${SEND}">${text('sendLinkOn')}</a></p>`
+    ? `<p><strong>${text('makeStateOn')}</strong></p><p><a href="${SEND}">${text('sendLinkOn')}</a></p>`
     : `<p><strong>${text('makeState')}</strong></p><p><a href="${SEND}">${text('sendLink')}</a></p>`;
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${GALLERY}">${text('galleryLink')}</a></nav>
+  return `<main id="content" tabindex="-1">
 <header><h1>${text('makeTitle')}</h1><p>${text('makeIntro')}</p>${state}</header>
 <noscript><p class="state">${text('noScript')}</p></noscript>
 
@@ -46,7 +44,7 @@ ${copyBox('agent-prompt', 'agentPromptLabel', [['copy-agent-prompt', 'copyAgentP
 <section aria-labelledby="check-title"><h2 id="check-title">${text('checkTitle')}</h2>
 <div id="drop" class="drop"><p>${text('checkIntro')}</p><div class="field"><label for="zip">${text('checkLabel')}</label><input id="zip" type="file" accept=".zip,application/zip" /></div></div>
 <p id="check-status" class="status" role="status"></p>
-${uploads ? `<p id="go-on" class="buttons" hidden><button type="button" id="send-on">${text('makeSend')}</button></p>` : ''}
+${uploads ? `<p id="go-on" class="buttons" hidden><button type="button" id="send-on" class="main">${text('makeSend')}</button></p>` : ''}
 <div id="check-details"></div>
 <div id="report-box" hidden>${copyBox('report', 'reportLabel', [['copy-report', 'copyReport']])}</div>
 </section>
@@ -58,6 +56,5 @@ ${list(['landmarkGround', 'landmarkDrone', 'landmarkMeasure'])}
 <section aria-labelledby="sources"><h2 id="sources">${text('sourcesTitle')}</h2>
 <div class="ways"><div class="card"><h3>${text('allowedTitle')}</h3>${list(['allowedPhotos', 'allowedData', 'allowedModels'])}</div>
 <div class="card"><h3>${text('forbiddenTitle')}</h3>${list(['forbiddenGoogle', 'forbiddenGames', 'forbiddenPhotos', 'forbiddenOther'])}</div></div></section>
-<p class="hint"><a href="${LICENCES}">${text('licences')}</a></p>
 </main>`;
 }

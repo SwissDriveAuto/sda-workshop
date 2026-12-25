@@ -3,14 +3,16 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, type Connect, type Plugin, type ViteDevServer } from 'vite';
 import { GALLERY, GUIDE, LICENCES, LLMS, NEEDS_PAGE, objectPage } from './src/addresses.ts';
+import type { Site } from './src/frame.ts';
 import { objectTitle, renderGallery, renderObjectPage } from './src/gallery-page.ts';
 import { renderGuide, renderLlms } from './src/guide.ts';
 import { renderNeedsPage, type NeedList } from './src/needs-page.ts';
 import { t } from './src/i18n.ts';
-import { fillPage, PAGES, pagesOf, type Features } from './src/page.ts';
+import { fillFramed, PAGES, pagesOf } from './src/page.ts';
 import { nodeHandler } from './server/node.ts';
 import { readSettings } from './server/settings.ts';
 import { startApp } from './server/start.ts';
+import { readPictures, type Picture, type PictureName } from './tools/look/pictures.ts';
 import { readNeeds } from './tools/needs/issues.ts';
 import { entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './tools/objects/check.ts';
 import { indexJson, objectFiles, readObjects, siteFiles } from './tools/objects/index.ts';
@@ -23,10 +25,35 @@ try {
 }
 /** Whether people can sign in and upload: the pages, the links to them and the server part. Off by default (README, "Accounts"). */
 const settings = readSettings(process.env);
-const features: Features = { accounts: settings !== undefined, uploads: settings?.uploads !== undefined, games: settings?.games !== undefined };
+const site: Site = { accounts: settings !== undefined, uploads: settings?.uploads !== undefined, games: settings?.games !== undefined, game: settings?.gameUrl };
 
 /** The HTML files that become the gallery and the page of each object. */
 const FRAMES = { gallery: 'gallery.html', object: 'object.html' } as const;
+
+/** The logo and the background picture, as own files of the site (README, "Header, look and pictures"). */
+const look: Plugin = {
+  name: 'workshop-look',
+  async buildStart() {
+    const pictures = await readPictures(process.env, (line) => this.warn(line));
+    for (const [name, picture] of Object.entries(pictures) as [PictureName, Picture][]) {
+      site[name] = `/${picture.fileName}`;
+      lookFiles.set(site[name], picture);
+    }
+  },
+  generateBundle() {
+    for (const { fileName, content } of lookFiles.values()) this.emitFile({ type: 'asset', fileName, source: content });
+  },
+  configureServer({ middlewares }) {
+    middlewares.use((request, response, next) => {
+      const picture = lookFiles.get(request.url ?? '');
+      if (!picture) return next();
+      response.setHeader('Content-Type', picture.type);
+      response.end(picture.content);
+    });
+  },
+};
+/** By their address in the site. */
+const lookFiles = new Map<string, Picture>();
 
 /** The pages are written at build time: the start page needs no script in the browser. */
 const pages: Plugin = {
@@ -34,7 +61,7 @@ const pages: Plugin = {
   transformIndexHtml(html, { path }) {
     const page = PAGES[path];
     // the pages with objects are filled by the plugin below
-    return page && fillPage(html, t(page.title), page.body(features));
+    return page && fillFramed(html, t(page.title), page.body(site), path, site);
   },
 };
 
@@ -43,7 +70,7 @@ const guide: Plugin = {
   name: 'workshop-guide',
   generateBundle() {
     this.emitFile({ type: 'asset', fileName: GUIDE.slice(1), source: renderGuide() });
-    this.emitFile({ type: 'asset', fileName: LLMS.slice(1), source: renderLlms(features.uploads) });
+    this.emitFile({ type: 'asset', fileName: LLMS.slice(1), source: renderLlms(site.uploads) });
   },
   configureServer(server) {
     server.middlewares.use(GUIDE, (_, response) => {
@@ -52,7 +79,7 @@ const guide: Plugin = {
     });
     server.middlewares.use(LLMS, (_, response) => {
       response.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      response.end(renderLlms(features.uploads));
+      response.end(renderLlms(site.uploads));
     });
   },
 };
@@ -88,8 +115,8 @@ const objects: Plugin = {
     });
   },
 };
-const galleryHtml = (frame: string, all: Parameters<typeof renderGallery>[0]): string => fillPage(frame, t('galleryTitle'), renderGallery(all, PICTURE, features.uploads));
-const objectHtml = (frame: string, page: Parameters<typeof renderObjectPage>[0]): string => fillPage(frame, objectTitle(page.object), renderObjectPage(page, PICTURE, features.uploads));
+const galleryHtml = (frame: string, all: Parameters<typeof renderGallery>[0]): string => fillFramed(frame, t('galleryTitle'), renderGallery(all, PICTURE, site.uploads), GALLERY, site);
+const objectHtml = (frame: string, page: Parameters<typeof renderObjectPage>[0]): string => fillFramed(frame, objectTitle(page.object), renderObjectPage(page, PICTURE, site.uploads), objectPage(page.object.id), site);
 
 const TYPES: Readonly<Record<string, string>> = { '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.glb': 'model/gltf-binary', '.zip': 'application/zip' };
 
@@ -122,7 +149,7 @@ function needsWork(): Plugin {
   let root = '';
   const read = (): Promise<NeedList> =>
     readNeeds({ from: process.env.WORKSHOP_ISSUES, root, token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN, fetch });
-  const fill = (frame: string, list: NeedList): string => fillPage(frame, t('needsTitle'), renderNeedsPage(list));
+  const fill = (frame: string, list: NeedList): string => fillFramed(frame, t('needsTitle'), renderNeedsPage(list), NEEDS_PAGE, site);
   /** `npm run dev` asks once: GitHub limits the requests. Start it again for a newer list. */
   let kept: Promise<NeedList> | undefined;
   return {
@@ -176,13 +203,13 @@ function serveAccounts(): Connect.NextHandleFunction {
 }
 
 export default defineConfig({
-  plugins: [pages, guide, licences, objects, needsWork(), server],
+  plugins: [look, pages, guide, licences, objects, needsWork(), server],
   build: {
     target: 'es2022',
     // the security policy allows own files only, no data: addresses
     assetsInlineLimit: 0,
     // three.js, in a file that loads only on the page of an object
     chunkSizeWarningLimit: 700,
-    rolldownOptions: { input: [...pagesOf(features).map((path) => path.slice(1)), NEEDS_PAGE.slice(1), ...Object.values(FRAMES)] },
+    rolldownOptions: { input: [...pagesOf(site).map((path) => path.slice(1)), NEEDS_PAGE.slice(1), ...Object.values(FRAMES)] },
   },
 });

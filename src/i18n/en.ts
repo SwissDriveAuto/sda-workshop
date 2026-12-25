@@ -1,6 +1,17 @@
 /** All texts of the site. A translation is a second catalog with the same keys. */
 export const en = {
   title: 'SDA Workshop',
+  gameName: 'Swiss Drive Auto',
+  workshop: 'Workshop',
+  navLabel: 'Main ways',
+  navGallery: 'Gallery',
+  navMake: 'Make an object',
+  navAccount: 'Account',
+  backToGame: 'Back to the game',
+  footerWorkflow: 'From an idea to the map',
+  footerBoard: 'What is planned',
+  footerCode: 'The workshop on GitHub',
+  footerEngine: 'The engine on GitHub',
   skipToContent: 'Skip to the content',
   intro:
     'The workshop of Swiss Drive Auto: the place where people share 3D objects for the map, review them and improve the work of others.',
@@ -24,10 +35,6 @@ export const en = {
   modelText: 'You use Blender or similar. Follow the object standard and send the GLB file.',
   toolsTitle: 'Public tools',
   toolsText: 'You have Swiss Drive Auto installed. Make the object, run the check and send it.',
-  linksTitle: 'Where to go now',
-  board: 'The board: what is planned, and what you can start',
-  workflow: 'The workflow: from an idea to the map',
-  engine: 'The engine: Swiss Drive Auto',
 
   // the page "Make an object"
   makeTitle: 'Make an object with your AI',
@@ -35,7 +42,6 @@ export const en = {
     'You need no knowledge of 3D. Say what you want, copy a text (a "prompt") into your AI, and answer its questions. The AI makes a zip file. Then you check the file here.',
   makeState: 'This site has no upload yet. Keep your zip file and send it with a form on GitHub. You need a free account, and what you send is public.',
   makeStateOn: 'When the check is good, send the object on the page "My objects". You need only an e-mail address. At first only you see it.',
-  home: 'Start page',
   noScript: 'This page needs JavaScript to write your prompt and to check your file. The guide works without it: give it to your AI.',
 
   wishTitle: '1. Say what you want',
@@ -131,7 +137,7 @@ export const en = {
   forbiddenGames: 'Pictures of other games or maps, and models from other games',
   forbiddenPhotos: 'Photos of other people without their permission',
   forbiddenOther: 'Private homes, faces, number plates, and brands that one can read',
-  licences: 'Licences of the code that this page uses',
+  licences: 'Licences of the code',
 
   // the gallery and the page of an object
   galleryTitle: 'Objects for the map',
@@ -191,7 +197,6 @@ export const en = {
 
   // the page "Needs work"
   needsTitle: 'Needs work',
-  needsLink: 'What needs work: wishes and objects to improve',
   needsIdeas: 'You have no idea yet? Look at what others wish for.',
   needsIntro: 'Objects that are missing, and objects that can be better. Choose one and make it with your AI.',
   needsFresh: 'A person looks at each new wish first. After that it shows here, when the site is built the next time.',
@@ -260,7 +265,7 @@ export const en = {
   placeTitle: 'Place in the world',
   placeNone: 'No place yet. Without one, a game does not know where to show the object. Only a thing that really stands somewhere has a place.',
   placeLabel: 'Position from the game or from the map',
-  placeHint: 'In the game, stand where the object is, look where its front looks, and click the small copy icon after the coordinates. Or click the place on the map with the right mouse button, and copy the numbers of "LV95". Paste the text here.',
+  placeHint: 'In the game, stand where the object is, look where its front looks, and click the small copy icon after the coordinates. Or click the place on map.geo.admin.ch with the right mouse button, and copy the first line, "CH1903+ / LV95". Paste the text here.',
   placeMap: 'Open the map of Switzerland (map.geo.admin.ch)',
   placeFront: 'Its front looks to the',
   north: 'North',
@@ -273,10 +278,11 @@ export const en = {
   northWest: 'North-west',
   placeNoHouse: 'Never the place of a private house.',
   placeSet: 'Take this place',
-  placeUnreadable: 'There is no position in this text. Paste all that the copy icon of the game gives, or the two numbers of "LV95" from the map, for example 2600000, 1200000.',
+  placeUnreadable: 'There is no position in this text. Paste all that the copy icon of the game gives, or the first line, "CH1903+ / LV95", from map.geo.admin.ch, for example 2600000, 1200000.',
   placeSystem: 'These are not Swiss coordinates of the kind "LV95". There the first number starts with 2, the second with 1, and both have seven digits before the point.',
   placeOutside: 'This position is outside of the map: the workshop has places in Switzerland only.',
   placeNoFiles: 'The files of the draft could not be read. Load the page again.',
+  placeKept: 'It has no place of its own, so it takes the place of the version before. You can change the place after you sent it.',
   placeNext: 'The place is in a copy of your object. Confirm below, and send it as a new version.',
   gameTitle: 'See it in the game',
   gameIntro: 'With a link, a game shows this version at its place, before it is approved. Everybody who has the link can see this version, without an account. It opens nothing else.',
@@ -294,7 +300,7 @@ export const en = {
   uploadTitle: 'Send an object',
   uploadIntro: 'Choose the zip file of the object, or drop it here. Your browser checks it before you send it.',
   uploadVersionTitle: 'Send a new version',
-  uploadVersionIntro: 'Changed something? Choose the new zip file, or drop it here. The versions before stay. A new zip from your AI has no place: set the place again after you sent it.',
+  uploadVersionIntro: 'Changed something? Choose the new zip file, or drop it here. The versions before stay. A zip without a place keeps the place of the version before.',
   uploadBad: 'Not ready yet. Problems found: {count}. Correct them and choose the new zip.',
   confirmTitle: 'What you confirm',
   confirmAll: 'I confirm all of this.',
@@ -407,9 +413,7 @@ export const en = {
   decided: '"{name}": {state}. Saved.',
 
   // the page "Your account"
-  accountLink: 'Your account',
   accountTitle: 'Your account',
-  backToStart: 'Start page',
   accountLoading: 'Loading …',
   accountNoScript: 'This page needs JavaScript.',
   signInTitle: 'Sign in',

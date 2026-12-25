@@ -5,10 +5,8 @@ import { viewHtml } from './view-html.ts';
 
 /** The body of the page for an approved object of an account. Its script fills it (`#<id of the object>`). */
 export function renderSharedPage(): string {
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" class="wide" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${GALLERY}">${text('backToGallery')}</a></nav>
-<h1 id="name">${text('sharedTitle')}</h1>
+  return `<main id="content" class="wide" tabindex="-1">
+<div class="title-row"><h1 id="name">${text('sharedTitle')}</h1><a href="${GALLERY}">${text('backToGallery')}</a></div>
 <p id="message" class="status" role="status">${text('accountLoading')}</p>
 <noscript><p>${text('accountNoScript')}</p></noscript>
 <div id="one" class="object" hidden>

@@ -1,4 +1,5 @@
 /** The own files that are linked from more than one place. */
+export const START_PAGE = '/index.html';
 export const MAKE_PAGE = '/make-an-object.html';
 export const GUIDE = '/object-guide.md';
 export const LLMS = '/llms.txt';
@@ -28,6 +29,10 @@ export const BESIDE_FILE = 'size.png';
 export const zipName = (id: string): string => `${id}.zip`;
 
 export const WORKSHOP = 'https://github.com/SwissDriveAuto/sda-workshop';
+/** What is planned, and how an object gets into the map. */
+export const BOARD = 'https://github.com/orgs/SwissDriveAuto/projects/2';
+export const WORKFLOW = `${WORKSHOP}/blob/main/docs/WORKFLOW.md`;
+export const ENGINE = 'https://github.com/SwissDriveAuto/swiss-drive-auto';
 export const IN_REVIEW = `${WORKSHOP}/pulls`;
 /** The form of an issue that sends an object. */
 export const SEND = `${WORKSHOP}/issues/new?template=new-object.yml`;

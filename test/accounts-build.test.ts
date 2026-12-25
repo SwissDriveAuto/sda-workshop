@@ -22,14 +22,19 @@ import { outputConfig, writeOutput } from '../tools/hosting/output.ts';
 const root = path.join(import.meta.dirname, '..');
 const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost:1/never', UPLOADS: 'on', UPLOADS_STORAGE: 'folder:.uploads' };
 let folder = '';
+const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>';
+const pictures = createServer((request, response) => response.writeHead(request.url === '/logo.svg' ? 200 : 404, { 'content-type': 'image/svg+xml' }).end(LOGO));
 
 before(async () => {
   folder = await mkdtemp(path.join(tmpdir(), 'workshop-accounts-'));
+  await once(pictures.listen(0, '127.0.0.1'), 'listening');
+  const from = `http://127.0.0.1:${(pictures.address() as AddressInfo).port}`;
   // in a process of its own: the switch is read once, when the build starts
-  await promisify(execFile)(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error', '--outDir', path.join(folder, 'site')], { cwd: root, env: { ...process.env, ...ON, WORKSHOP_ISSUES: 'none' } });
+  await promisify(execFile)(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error', '--outDir', path.join(folder, 'site')], { cwd: root, env: { ...process.env, ...ON, WORKSHOP_ISSUES: 'none', GAME_URL: 'https://game.example.test/?map=a&b=c', SITE_LOGO_URL: `${from}/logo.svg`, SITE_BACKGROUND_URL: `${from}/gone.webp` } });
   await writeOutput(path.join(folder, 'site'), path.join(folder, 'output'));
 });
 after(async () => {
+  pictures.close();
   await rm(folder, { recursive: true, force: true });
 });
 
@@ -38,9 +43,24 @@ test('the page of the account is there, linked, with own files only and nothing 
   assert.match(await readFile(path.join(site, 'index.html'), 'utf8'), /href="\/account\.html"/);
   const html = await readFile(path.join(site, 'account.html'), 'utf8');
   assert.match(html, /autocomplete="one-time-code"/);
-  assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|https?:|%title%/i);
+  // the footer has links to GitHub, which a person follows
+  assert.doesNotMatch(html.replaceAll(/<a\s[^>]*>/g, ''), /\s(on[a-z]+|style)\s*=\s*"|<style\b|https?:|%title%/i);
   for (const name of (await readdir(site, { recursive: true })).filter((file) => file.endsWith('.js'))) {
     assert.doesNotMatch(await readFile(path.join(site, name), 'utf8'), /better-auth|ACCOUNTS_SECRET|DATABASE_URL/, name);
+  }
+});
+
+test('the logo is an own file of the site, a background that is gone is left out, and every page has the way back to the game', async () => {
+  const site = path.join(folder, 'output', 'static');
+  const [logo, ...more] = (await readdir(path.join(site, 'assets'))).filter((name) => name.startsWith('site-'));
+  assert.match(logo!, /^site-logo-[0-9a-f]{10}\.svg$/);
+  assert.deepEqual(more, []);
+  assert.equal(await readFile(path.join(site, 'assets', logo!), 'utf8'), LOGO);
+  for (const name of ['index.html', 'my-objects.html', 'needs-work.html', 'objects/index.html', 'objects/park-bench/index.html']) {
+    const html = await readFile(path.join(site, name), 'utf8');
+    assert.deepEqual(html.match(/<img class="logo"[^>]*>/g), [`<img class="logo" src="/assets/${logo}" alt="Swiss Drive Auto" />`], name);
+    assert.ok(html.includes('href="https://game.example.test/?map=a&amp;b=c"'), name);
+    assert.ok(!html.includes('127.0.0.1') && !html.includes('<svg'), name);
   }
 });
 
@@ -63,7 +83,7 @@ test('the pages and llms.txt say that one sends an object on the site, and GitHu
     assert.ok(html.indexOf('href="/my-objects.html"') < html.indexOf('template=new-object.yml'));
     for (const old of ['state', 'makeState', 'waysIntro', 'sendLink'] as const) assert.ok(!html.includes(text(old)), old);
   }
-  assert.match(make!, /<button type="button" id="send-on">/);
+  assert.match(make!, /<button type="button" id="send-on"[^>]*>/);
   assert.doesNotMatch(llms!, /\{\{/);
   assert.ok(!llms!.includes(t('llmsSendOff')));
 });

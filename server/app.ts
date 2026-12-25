@@ -5,7 +5,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
 import { codeBrowser, createAuth, forBrowser, newCodeCookie, SESSION_COOKIE, type Auth } from './auth.ts';
-import { json, Refusal, refuse, waitFor, type Call, type Fields, type Routes } from './http.ts';
+import { connectRoutes, FOR_GAMES } from './connect-routes.ts';
+import { gameRefusal, json, Refusal, refuse, waitFor, type Call, type Fields, type Routes } from './http.ts';
 import type { Inspect } from './inspect.ts';
 import { clientNetworks } from './ip.ts';
 import { keyed, sameText } from './keyed.ts';
@@ -66,28 +67,43 @@ export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (lin
     if (!route && pathname === '/api/clean') return refuse(404, 'not-found');
     if (!route) return refuse(405, 'method', { allow: Object.keys(methods).join(', ') });
     try {
-      const body = request.method === 'GET' || request.method === 'OPTIONS' ? {} : await readChange(request, accounts.settings.origin);
+      const body = request.method === 'GET' || request.method === 'OPTIONS' ? {} : FOR_GAMES.has(pathname) ? await readForm(request) : await readChange(request, accounts.settings.origin);
       return await route({ request, around, body });
     } catch (error) {
       if (error instanceof Refusal) return error.response;
       logError(`${request.method} ${pathname}`, error);
-      return refuse(500, 'server');
+      return FOR_GAMES.has(pathname) ? gameRefusal(500, 'server_error').response : refuse(500, 'server');
     }
   };
+}
+
+/** Undefined when it is too large. */
+async function readText(request: Request): Promise<string | undefined> {
+  let text = '';
+  const decoder = new TextDecoder();
+  let size = 0;
+  for await (const part of request.body ?? []) {
+    size += part.length;
+    if (size > MAX_BODY) return undefined;
+    text += decoder.decode(part, { stream: true });
+  }
+  return text;
+}
+
+/** The body of a request from the server of a game, as RFC 6749 wants it. It proves who it is with its secret, so it may come from anywhere. */
+async function readForm(request: Request): Promise<Fields> {
+  const form = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() === 'application/x-www-form-urlencoded';
+  const fields = new URLSearchParams(form ? await readText(request) : undefined);
+  if (!fields.size || new Set(fields.keys()).size !== fields.size) throw gameRefusal(400, 'invalid_request');
+  return Object.fromEntries(fields);
 }
 
 /** The body of a request that changes something: from the own site, as JSON, and small. */
 async function readChange(request: Request, origin: string): Promise<Fields> {
   if (request.headers.get('origin') !== origin) throw new Refusal(403, 'origin');
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new Refusal(415, 'request');
-  let text = '';
-  const decoder = new TextDecoder();
-  let size = 0;
-  for await (const part of request.body ?? []) {
-    size += part.length;
-    if (size > MAX_BODY) throw new Refusal(413, 'request');
-    text += decoder.decode(part, { stream: true });
-  }
+  const text = await readText(request);
+  if (text === undefined) throw new Refusal(413, 'request');
   try {
     const value: unknown = JSON.parse(text);
     if (value && typeof value === 'object' && !Array.isArray(value)) return value as Fields;
@@ -114,7 +130,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
     { key: addressKey(email), rules: rules.codesPerAddress },
     { key: addressKey(email, clientNetworks(request, around.connection, ipHeader).at(-1)), rules: rules.codesPerAddressAndNetwork },
   ];
-  const countVisitor = (what: 'codes' | 'tries' | 'previews' | 'reports', { request, around }: Call, each: readonly Rule[]): Count[] => countNetworks(clientNetworks(request, around.connection, ipHeader), each, (network) => keyed(secret, 'limit', `${what} ${network}`));
+  const countVisitor = (what: 'codes' | 'tries' | 'previews' | 'reports' | 'games' | 'secrets' | 'keys', { request, around }: Call, each: readonly Rule[]): Count[] => countNetworks(clientNetworks(request, around.connection, ipHeader), each, (network) => keyed(secret, 'limit', `${what} ${network}`));
 
   /** Counts, or ends the answer with the time to wait. */
   async function limit(counts: Parameters<typeof count>[1]): Promise<void> {
@@ -181,6 +197,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
 
   return {
     ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision, afterSubmit), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
+    ...(store && settings.games ? connectRoutes({ pool, store, secret, rules }, { origin, games: settings.games, personOf: (request) => signedIn(auth, pool, request), networks: countVisitor }) : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time

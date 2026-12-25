@@ -15,6 +15,8 @@ export type Problem =
   | 'newer' | 'reviewed' | 'in-review' | 'object-id' | 'object-id-taken' | 'decided' | 'own' | 'review-text' | 'approved'
   /** A link to a game: the object has no place yet. */
   | 'no-place'
+  /** The request of a game to be connected is not one that the workshop knows. */
+  | 'connect'
   /** A report without a good reason or with a long text; today there were too many without an account; a maintainer cannot be blocked from the page. */
   | 'report' | 'reports' | 'maintainer';
 
@@ -38,10 +40,13 @@ export type Routes = Record<string, Record<string, (call: Call) => Promise<Respo
 /** Ends the answer early, from any depth. */
 export class Refusal extends Error {
   readonly response: Response;
-  constructor(status: number, problem: Problem, headers?: HeadersInit) {
+  constructor(status: number, problem: Problem, headers?: HeadersInit, body: object = { problem }) {
     super(problem);
-    this.response = refuse(status, problem, headers);
+    this.response = json(status, body, headers);
   }
 }
+/** What the server of a game gets: the names of RFC 6749, and `invalid_token` of RFC 6750. */
+export type GameError = 'invalid_request' | 'invalid_client' | 'invalid_grant' | 'unsupported_grant_type' | 'temporarily_unavailable' | 'server_error' | 'invalid_token';
+export const gameRefusal = (status: number, error: GameError, headers?: HeadersInit): Refusal => new Refusal(status, 'request', headers, { error });
 /** `seconds` until the next try. */
 export const waitFor = (seconds: number): Refusal => new Refusal(429, 'wait', { 'retry-after': String(seconds) });

@@ -54,6 +54,11 @@ export const FILE_SECONDS = 10 * MINUTE;
 /** How long the link to a game works: enough for a review with a weekend in it. */
 export const PREVIEW_SECONDS = 14 * DAY;
 
+/** A game that is connected: how long its code works, how long its key without any use, and how many objects it gets. */
+export const CONNECT_CODE_SECONDS = MINUTE;
+export const CONNECTION_SECONDS = 180 * DAY;
+export const CONNECTED_LIST = 20;
+
 /** `max` times in `seconds`, counted from the first time on. */
 export interface Rule {
   max: number;
@@ -103,6 +108,16 @@ export const RULES = {
   previewsPerNetwork: [{ max: 60, seconds: HOUR }],
   /** Of all together, with a good key. */
   previews: [{ max: 3000, seconds: DAY }],
+  /** How often a person can say yes to a game. There is one key for a person and a game, so the settings limit how many. */
+  connectsPerPerson: [{ max: 20, seconds: HOUR }],
+  /** The server of a game that changes codes into keys or gives keys back, for all its players. And, counted apart, keys that open nothing. */
+  gamesPerNetwork: [{ max: 600, seconds: HOUR }],
+  wrongSecretsPerNetwork: [{ max: 20, seconds: HOUR }],
+  /** A game asks every 10 seconds for a while, then once a minute, maybe in more than one window. */
+  readsPerConnection: [
+    { max: 60, seconds: MINUTE },
+    { max: 1200, seconds: HOUR },
+  ],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Rules = Readonly<Record<keyof typeof RULES, readonly Rule[]>>;
 
@@ -191,11 +206,13 @@ export async function isFull(pool: Pool, { key, rules }: Count): Promise<boolean
 /** Forgets the counters of `key`. */
 export const forgetCounts = (db: Pool | PoolClient, key: string, rules: readonly Rule[]): Promise<unknown> => db.query('delete from limits where key = any($1)', [rules.map((r) => `${key}:${r.seconds}`)]);
 
-/** Deletes what is over: counters, codes, sessions and the traces of blocked accounts. */
+/** Deletes what is over: counters, codes, sessions, the traces of blocked accounts, and connections that nobody used. */
 export async function deleteOld(pool: Pool): Promise<void> {
   // without waiting for a counter in use, which could wait for this one in turn
   await pool.query('delete from limits where key in (select key from limits where ends_at <= now() for update skip locked)');
   await pool.query('delete from verifications where expires_at <= now()');
   await pool.query('delete from sessions where expires_at <= now()');
   await pool.query('delete from blocked_addresses where ends_at <= now()');
+  await pool.query('delete from connection_codes where ends_at <= now()');
+  await pool.query('delete from connections where used_at <= now() - make_interval(secs => $1)', [CONNECTION_SECONDS]);
 }

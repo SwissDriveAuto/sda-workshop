@@ -89,6 +89,11 @@ test('the uploads are off: the pages and llms.txt say that one sends an object o
   assert.ok((await readFile(path.join(out, 'llms.txt'), 'utf8')).includes(en.llmsSendOff));
 });
 
+test('no game can be connected: no page and no word of it', () => {
+  assert.ok(!files.includes('connect.html'));
+  for (const [address, html] of pages) assert.ok(!html.includes(en.gamesTitle), address);
+});
+
 test('the start page has no script', () => {
   assert.doesNotMatch(pages.get('/index.html') ?? '', /<script\b/i);
 });

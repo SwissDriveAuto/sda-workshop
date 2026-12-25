@@ -130,7 +130,8 @@ npm run accounts -- delete <address>     # for a person who asks for it
 - No session holds an IP address or the name of a browser.
 - No log holds an address: an error is written without its message.
 - Two cookies, only for the sign-in: the session for 30 days, and the random text of the browser that asked for a code, for 10 minutes.
-- A deleted account is gone at once, with its sessions, name and role.
+- A [connected game](#connect-a-game): its id, the day and the last use, and a hash of its key, until the person or the game ends it, or for 180 days without use. A yes that the game has not taken yet is there for a minute, and goes with the next cleaning.
+- A deleted account is gone at once, with its sessions, name, role and connections.
 - **Only of a blocked account** that is deleted, a hash of the address stays for one year, so that the person cannot come back at once. Nobody can read the address from it. A blocked person cannot sign in, so the person who runs the site deletes the account with the command.
 
 **The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, with more than one address in it, or with something that is no address, a request shares one counter with all others like it: that is strict, never open. So do not name a header that lists several addresses, such as `X-Forwarded-For` behind two proxies: then all visitors together have the limits of one.
@@ -293,6 +294,43 @@ A private link with which a game shows one version at its real place, before it 
 | `POST /api/preview-link` | `{ object, version }` or `{ review }`. Switches it on; one that is on stays the same |
 | `DELETE /api/preview-link` | The same fields. Switches it off |
 | `GET /api/preview` | The public answer |
+
+## Connect a game
+
+A person connects a game with the account once. Then the server of the game can read all own objects of this person, also drafts, and show them to this person on the map. **It is switched off by default,** and it needs the uploads. The contract for people who make games is in [docs/connect-a-game.md](docs/connect-a-game.md).
+
+**What the person sees:** the page `/connect` (`connect.html`, `src/connect.ts`) names the game and the account, says what the game can read, and needs a click each time. "Your account" lists the connected games with the day and the last use, and ends each of them.
+
+**Register a game:** `CONNECT_GAMES` is a JSON list on one line, with at most 20 games. There is no page for it. Build the site again after a change, and set it for the function too.
+
+```json
+[{ "id": "example-game", "name": "Example Game", "redirect": "https://game.example.org/workshop/back", "secretHash": "<SHA-256 of the secret, hex>", "enabled": true }]
+```
+
+- `redirect` is the one address to which people come back, with https (http only for `localhost`). It must be the same letter by letter in each request.
+- `secretHash`: the game makes the secret and gives only its hash (`printf %s '<secret>' | sha256sum`).
+- `"enabled": false` stops the game at once: its keys, its secret and its page. The connections stay in the database, and work again when it is switched on. **To end all keys of a game for ever,** for example after a theft at the game, give it another `id`: then everybody connects again.
+- The bucket of the uploads needs a CORS rule for `GET` from the address of the game, when the browser of the player loads the files.
+
+**What is built, and why not a library:** `server/connections.ts` (codes and keys), `server/own-objects.ts` (the list) and `server/connect-routes.ts`. It is one way of OAuth 2 and no identity service: there is no address that says who the person is, none that registers games, and none that lists what is possible.
+
+- A code and a key have 256 bits each and are in the database only as hashes with the secret of the server. With a new `ACCOUNTS_SECRET` all connections are over.
+- A code works once, for 60 seconds, and only with the game, the address and the proof (PKCE) of its request. A code that comes twice ends the key that came from it.
+- There is one key for a person and a game. It reads and can do nothing else. A block and a deletion of the account delete it. Who is let in again connects again.
+- A key that nobody uses for 180 days ends. The last use is written once a day only.
+- When nothing changed, the answer to a game is a 304 from the database, without the storage. The place of an object is in the table `versions` for that; for an upload from before, the file is read once.
+- **The game never gets** the e-mail address, the public name, or the author, sources and licence text of an object, which hold names.
+- No log has a code, a key, a secret or an address of a file.
+
+| Address | What it does |
+|---|---|
+| `GET /api/connect?…` | For the page: `{ game, cancel, person }`, for the request in the address |
+| `POST /api/connect` | The fields of the request and `person`, the account that the page showed. The yes: `{ address }`, where the person goes back to |
+| `GET /api/connections` | The connected games of the person |
+| `DELETE /api/connections` | `{ id }`. Ends one |
+| `POST /api/connect/token`, `POST /api/connect/revoke`, `GET /api/connect/objects` | For the server of a game |
+
+**Known limits:** addresses of files that a game has already work on for 10 minutes at most after the end of a connection.
 
 ## Reports
 

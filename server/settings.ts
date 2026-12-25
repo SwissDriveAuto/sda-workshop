@@ -3,6 +3,20 @@ import path from 'node:path';
 import { isMailService, MAIL_SERVICES, type MailTarget } from './mail.ts';
 import type { UploadStorage } from './storage.ts';
 
+/** A game that people may connect with their account. */
+export interface Game {
+  id: string;
+  /** What people read. */
+  name: string;
+  /** The one address to which a person comes back. */
+  redirect: string;
+  /** The SHA-256 of its secret, in lowercase hex. */
+  secretHash: string;
+  enabled: boolean;
+}
+/** So a person has at most as many keys. */
+const MOST_GAMES = 20;
+
 export interface AccountSettings {
   databaseUrl: string;
   /** Signs the cookies and is the key of every hash. */
@@ -18,6 +32,8 @@ export interface AccountSettings {
   uploads?: UploadStorage;
   /** The address of a game that reads the links to a draft, without a part behind #. Undefined: the page only offers the link to copy. */
   gameUrl?: string;
+  /** The games that people may connect. Undefined: this is switched off. */
+  games?: readonly Game[];
   /** The daily cleaning by a request of the hosting, also while the uploads are off. Undefined: only the command cleans. */
   cleaning?: { secret: string; storage: UploadStorage };
 }
@@ -42,6 +58,7 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
   const cronSecret = value('CRON_SECRET');
   if (cronSecret && !/^[\x21-\x7e]{16,}$/.test(cronSecret)) fail('CRON_SECRET is shorter than 16 characters, or has one that does not fit into a header');
   const gameUrl = uploads === 'on' ? readGame(value('GAME_URL'), local) : undefined;
+  const games = uploads === 'on' ? readGames(value('CONNECT_GAMES')) : [];
   const ipHeader = value('CLIENT_IP_HEADER').toLowerCase();
   return {
     databaseUrl: needed('DATABASE_URL'),
@@ -52,6 +69,7 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
     ...(ipHeader ? { ipHeader } : {}),
     ...(uploads === 'on' ? { uploads: readStorage(env) } : {}),
     ...(gameUrl ? { gameUrl } : {}),
+    ...(games.length ? { games } : {}),
     ...(cronSecret && value('UPLOADS_STORAGE') ? { cleaning: { secret: cronSecret, storage: readStorage(env) } } : {}),
   };
 }
@@ -96,6 +114,29 @@ function readGame(game: string, local: boolean): string | undefined {
   // the page adds its own part behind the #
   if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || game.includes('#')) fail('GAME_URL is not an address with https and without #, as https://game.example.test/');
   return url.href;
+}
+
+function readGames(text: string): Game[] {
+  let list: unknown;
+  try {
+    list = JSON.parse(text || '[]');
+  } catch {
+    // answered below
+  }
+  if (!Array.isArray(list) || list.length > MOST_GAMES) fail(`CONNECT_GAMES is not a JSON list of at most ${MOST_GAMES} games`);
+  const games = (list as unknown[]).map((entry, i): Game => {
+    const { id, name, redirect, secretHash, enabled } = (entry ?? {}) as Record<string, unknown>;
+    const wrong = (field: string, need: string): never => fail(`CONNECT_GAMES: "${field}" of game ${i + 1} is not ${need}`);
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id)) return wrong('id', '1 to 40 of a to z, 0 to 9 and -');
+    if (typeof name !== 'string' || !name.trim() || name.length > 60 || /\p{C}/u.test(name)) return wrong('name', 'a text of at most 60 letters');
+    const url = typeof redirect === 'string' && URL.canParse(redirect) ? new URL(redirect) : undefined;
+    if (typeof redirect !== 'string' || !url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL.has(url.hostname))) || url.username || url.password || redirect.includes('#')) return wrong('redirect', 'an address with https and without #');
+    if (typeof secretHash !== 'string' || !/^[0-9a-f]{64}$/.test(secretHash)) return wrong('secretHash', 'a SHA-256 in lowercase hex');
+    // never a guess: a typing error must not leave a game switched on
+    if (typeof enabled !== 'boolean') return wrong('enabled', 'true or false');
+    return { id, name: name.trim(), redirect, secretHash, enabled };
+  });
+  return new Set(games.map((game) => game.id)).size === games.length ? games : fail('CONNECT_GAMES has an id twice');
 }
 
 /**

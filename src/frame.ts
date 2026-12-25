@@ -3,10 +3,12 @@ import { ACCOUNT_PAGE, BOARD, ENGINE, GALLERY, LICENCES, MAKE_PAGE, NEEDS_PAGE, 
 import { escapeHtml, text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 
-/** What is switched on. The uploads need the accounts. */
+/** What is switched on. The uploads need the accounts, and the games need the uploads. */
 export interface Features {
   accounts: boolean;
   uploads: boolean;
+  /** People can connect a game. */
+  games?: boolean;
 }
 export interface Site extends Features {
   /** The address of the game, for the way back. */

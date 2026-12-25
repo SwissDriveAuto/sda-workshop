@@ -25,6 +25,7 @@ before(async () => {
   // as it is by default, also when the .env of this computer switches them on
   process.env.ACCOUNTS = 'off';
   process.env.UPLOADS = 'off';
+  process.env.SITE_LOGO_URL = process.env.SITE_BACKGROUND_URL = '';
   out = await mkdtemp(path.join(tmpdir(), 'workshop-build-'));
   await build({ root, logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
   for (const address of ADDRESSES) pages.set(address, await readFile(path.join(out, address), 'utf8'));

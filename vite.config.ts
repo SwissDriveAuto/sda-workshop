@@ -30,7 +30,7 @@ const site: Site = { accounts: settings !== undefined, uploads: settings?.upload
 /** The HTML files that become the gallery and the page of each object. */
 const FRAMES = { gallery: 'gallery.html', object: 'object.html' } as const;
 
-/** The logo and the background picture, as own files of the site (README, "Logo and background"). */
+/** The logo and the background picture, as own files of the site (README, "Header, look and pictures"). */
 const look: Plugin = {
   name: 'workshop-look',
   async buildStart() {

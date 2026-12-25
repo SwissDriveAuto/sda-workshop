@@ -15,7 +15,9 @@ const USAGE = `Usage: npm run accounts -- <command>
   role <address> <role>      give a role: ${ROLES.join(', ')}
   block <address>            block an account and end its sessions
   unblock <address>          let a blocked account in again, also after it was deleted
-  delete <address>           delete an account, for a person who asks for it. Of a blocked one, a hash of the address stays for a year
+  delete <address> [keep-name]
+                             delete an account, for a person who asks for it. Of a blocked one, a hash of the address stays for a year.
+                             Approved objects stay, by "Anonymous contributor", or with their name when the person wants that
 The person must have signed in once. DATABASE_URL names the database. "unblock" and "delete" need ACCOUNTS_SECRET, the one of the site.`;
 
 class Stop extends Error {}
@@ -55,7 +57,7 @@ async function clean(): Promise<string> {
 
 async function run([command, address, role]: string[]): Promise<string> {
   if (command === 'clean') return clean();
-  const known = command === 'migrate' || command === 'block' || command === 'unblock' || command === 'delete' || (command === 'role' && isRole(role ?? ''));
+  const known = command === 'migrate' || command === 'block' || command === 'unblock' || (command === 'delete' && (role === undefined || role === 'keep-name')) || (command === 'role' && isRole(role ?? ''));
   if (!known) stop(USAGE);
   const url = process.env.DATABASE_URL || stop('DATABASE_URL is not set');
   const where = URL.canParse(url) ? `${new URL(url).pathname.slice(1)} on ${new URL(url).hostname}` : stop('DATABASE_URL is not an address');
@@ -81,8 +83,8 @@ async function run([command, address, role]: string[]): Promise<string> {
       await ask(`Give the role ${role} to ${person}?`);
       await setRole(pool, profile.id, role, null);
     } else if (command === 'delete') {
-      await ask(`Delete ${person} for ever?`);
-      await deleteAccount(pool, secret, account.userId);
+      await ask(`Delete ${person} for ever?${role === 'keep-name' ? ' The name stays on approved objects.' : ''}`);
+      await deleteAccount(pool, secret, account.userId, role === 'keep-name');
     } else {
       await ask(`${command === 'block' ? 'Block' : 'Unblock'} ${person}?`);
       await setBlocked(pool, account.userId, command === 'block');

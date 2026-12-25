@@ -28,6 +28,8 @@ export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5, waitingSeconds:
 export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
+/** Of a review: letters of the text for the author, and how many the list shows. */
+export const REVIEW = { reason: 1000, list: 200 } as const;
 /** How long the address of a file of a draft works. */
 export const FILE_SECONDS = 10 * MINUTE;
 
@@ -46,18 +48,19 @@ export const RULES = {
   triesPerNetwork: [{ max: 30, seconds: HOUR }],
   /** All mails of a day: a stop when somebody misuses the form. */
   mails: [{ max: 500, seconds: DAY }],
-  /** The part of them for addresses without an account. The rest is kept for people who have one. */
+  /** The part of them for addresses without an account and for the mails after a review. The rest is kept for the sign-in of people who have one. */
   mailsToNew: [{ max: 300, seconds: DAY }],
   uploadsPerPerson: [
     { max: 10, seconds: HOUR },
     { max: 30, seconds: DAY },
   ],
+  reviewsPerPerson: [{ max: 10, seconds: DAY }],
   /** All uploads of a day: a stop when somebody misuses it. */
   uploads: [{ max: 300, seconds: DAY }],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Rules = Readonly<Record<keyof typeof RULES, readonly Rule[]>>;
 
-/** The part of the mails of a day for addresses without an account. */
+/** The part of the mails of a day for `mailsToNew`. */
 const NEW_SHARE = 0.6;
 /** The limits with another number of mails for a day, from 1 on. With 1 or 2, nothing or one is kept for people with an account. */
 export const rulesWithMails = (perDay: number): Rules => ({

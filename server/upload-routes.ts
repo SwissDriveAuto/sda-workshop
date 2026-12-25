@@ -4,10 +4,12 @@ import { json, Refusal, type Call, type Fields, type Routes } from './http.ts';
 import { checkUpload, deleteDraft, draftOf, draftsOf, MAX_ZIP, startUpload, type Uploads } from './uploads.ts';
 
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
-const idIn = (value: unknown): string => {
+export const idIn = (value: unknown): string => {
   if (!isId(value)) throw new Refusal(404, 'not-found');
   return value;
 };
+
+export const isVersion = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0 && value < 1e7;
 
 function readZip({ bytes, sha256 }: Fields): { bytes: number; sha256: string } {
   if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 1 || bytes > MAX_ZIP) throw new Refusal(400, 'request');

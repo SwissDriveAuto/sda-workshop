@@ -14,6 +14,7 @@ import { Refusal, waitFor } from './http.ts';
 import { inspectZip, type Inspect, type Inspection, type Report } from './inspect.ts';
 import { keyed } from './keyed.ts';
 import { CLEANING, countIn, DRAFTS, FILE_SECONDS, INSPECTION, STORAGE, UPLOAD, type Rules } from './limits.ts';
+import type { ReviewState } from './reviews.ts';
 import type { DraftStore } from './storage.ts';
 
 export interface Uploads {
@@ -28,7 +29,7 @@ export interface Uploads {
 const STILL_OPEN = `u.state = 'open' and u.expires_at + make_interval(secs => ${UPLOAD.checkSeconds}) > now()`;
 
 /** Locks everything of a person until the end of the transaction. */
-async function lock(db: PoolClient, profileId: string): Promise<void> {
+export async function lock(db: PoolClient, profileId: string): Promise<void> {
   const { rowCount } = await db.query('select 1 from profiles where id = $1 and not blocked for update', [profileId]);
   if (!rowCount) throw new Refusal(401, 'signed-out');
 }
@@ -37,19 +38,22 @@ interface Used {
   drafts: number;
   bytes: number;
 }
+/** Approved versions are no drafts any more: they take no space of the person, and they stay. */
+const APPROVED = "(select r.version_id from reviews r where r.state = 'approved')";
+
 /** What a person has, with the zips on their way, but without the upload `except`. */
 async function used(db: Pool | PoolClient, profileId: string, except: string | null = null): Promise<Used> {
   const { rows } = await db.query<Used>(
     `select
-       ((select count(*) from objects where profile_id = $1) + (select count(*) from uploads u where profile_id = $1 and object_id is null and ${STILL_OPEN}))::int as drafts,
-       ((select coalesce(sum(v.bytes), 0) from versions v join objects o on o.id = v.object_id where o.profile_id = $1)
+       ((select count(*) from objects where profile_id = $1 and slug is null) + (select count(*) from uploads u where profile_id = $1 and object_id is null and ${STILL_OPEN}))::int as drafts,
+       ((select coalesce(sum(v.bytes), 0) from versions v join objects o on o.id = v.object_id where o.profile_id = $1 and v.id not in ${APPROVED})
         + (select coalesce(sum(u.bytes), 0) from uploads u where profile_id = $1 and u.id is distinct from $2 and ${STILL_OPEN}))::float8 as bytes`,
     [profileId, except],
   );
   return rows[0]!;
 }
 
-async function ownObject(db: Pool | PoolClient, profileId: string, objectId: string): Promise<void> {
+export async function ownObject(db: Pool | PoolClient, profileId: string, objectId: string): Promise<void> {
   const { rowCount } = await db.query('select 1 from objects where id = $1 and profile_id = $2', [objectId, profileId]);
   // the same for an object of somebody else and for none
   if (!rowCount) throw new Refusal(404, 'not-found');
@@ -272,11 +276,16 @@ export interface Draft {
   /** The newest version. */
   version: number;
   changedAt: Date;
+  /** Of the newest version; null for a draft. */
+  state: ReviewState | null;
+  /** The newest approved version, which the releases have. */
+  approved: number | null;
 }
 export async function draftsOf({ pool }: Uploads, profileId: string): Promise<{ drafts: Draft[]; used: Used; limits: typeof DRAFTS }> {
   const { rows } = await pool.query<Draft>(
-    `select distinct on (o.id) o.id, v.name, v.kind, v.number as version, v.created_at as "changedAt"
-     from objects o join versions v on v.object_id = o.id where o.profile_id = $1 order by o.id, v.number desc`,
+    `select distinct on (o.id) o.id, v.name, v.kind, v.number as version, v.created_at as "changedAt", r.state,
+       (select max(a.number) from versions a where a.object_id = o.id and a.id in ${APPROVED}) as approved
+     from objects o join versions v on v.object_id = o.id left join reviews r on r.version_id = v.id where o.profile_id = $1 order by o.id, v.number desc`,
     [profileId],
   );
   return { drafts: rows.sort((a, b) => b.changedAt.getTime() - a.changedAt.getTime()), used: await used(pool, profileId), limits: DRAFTS };
@@ -285,40 +294,64 @@ export async function draftsOf({ pool }: Uploads, profileId: string): Promise<{ 
 /** One version of a draft with an address for each file, good for a few minutes. `number`: undefined for the newest. */
 export async function draftOf({ pool, store }: Uploads, profileId: string, objectId: string, number: number | undefined): Promise<object> {
   await ownObject(pool, profileId, objectId);
-  const { rows: versions } = await pool.query<{ id: string; number: number; name: string; kind: string; createdAt: Date; report: Report }>(
-    'select id, number, name, kind, created_at as "createdAt", report from versions where object_id = $1 order by number desc',
+  const { rows: versions } = await pool.query<{ id: string; number: number; name: string; kind: string; createdAt: Date; report: Report; state: ReviewState | null; reason: string | null }>(
+    'select v.id, v.number, v.name, v.kind, v.created_at as "createdAt", v.report, r.state, r.reason from versions v left join reviews r on r.version_id = v.id where v.object_id = $1 order by v.number desc',
     [objectId],
   );
   const version = number === undefined ? versions[0] : versions.find((v) => v.number === number);
   if (!version) throw new Refusal(404, 'not-found');
-  const { rows: files } = await pool.query<{ path: string; key: string; bytes: number; sha256: string }>('select path, key, bytes::float8 as bytes, sha256 from files where version_id = $1 order by path', [version.id]);
   const { id: _, ...shown } = version;
   return {
     id: objectId,
     ...shown,
-    versions: versions.map((v) => ({ number: v.number, createdAt: v.createdAt })),
+    versions: versions.map((v) => ({ number: v.number, createdAt: v.createdAt, state: v.state })),
     seconds: FILE_SECONDS,
-    files: await Promise.all(files.map(async ({ key, ...file }) => ({ ...file, url: await store.presignGet(key, FILE_SECONDS) }))),
+    files: await signedFiles(pool, store, version.id),
   };
 }
 
-/** Deletes a draft with all its versions, and what is on its way to it. */
+export interface SignedFile {
+  path: string;
+  bytes: number;
+  sha256: string;
+  url: string;
+}
+/** The files of a version, each with an address for a few minutes. The caller knows that the person may see them. */
+export async function signedFiles(pool: Pool, store: DraftStore, versionId: string): Promise<SignedFile[]> {
+  const { rows } = await pool.query<{ path: string; key: string; bytes: number; sha256: string }>('select path, key, bytes::float8 as bytes, sha256 from files where version_id = $1 order by path', [versionId]);
+  return Promise.all(rows.map(async ({ key, ...file }) => ({ ...file, url: await store.presignGet(key, FILE_SECONDS) })));
+}
+
+/** Deletes a draft with all its versions, and what is on its way to it. Of an approved object, the approved versions stay. */
 export async function deleteDraft({ pool }: Uploads, profileId: string, objectId: string): Promise<void> {
   await transaction(pool, async (db) => {
     await lock(db, profileId);
     await ownObject(db, profileId, objectId);
-    await releaseFiles(db, 'o.id', objectId);
-    await db.query('delete from objects where id = $1', [objectId]);
+    if (!(await deleteDrafts(db, 'o.id', objectId))) throw new Refusal(409, 'approved');
   });
 }
 
-/** Before an account goes: its files and zips are deleted by the next cleaning. The caller has locked the profile. */
-export async function releaseAllFiles(db: PoolClient, profileId: string): Promise<void> {
-  await releaseFiles(db, 'o.profile_id', profileId);
+/** Before an account goes: all its drafts, and the zips on their way. True when approved versions stay. The caller has locked the profile. */
+export async function deleteAllDrafts(db: PoolClient, profileId: string): Promise<boolean> {
+  await deleteDrafts(db, 'o.profile_id', profileId);
   await db.query(`update removals r set not_before = u.expires_at + make_interval(secs => ${UPLOAD.lateSeconds}), taken = null from uploads u where u.key = r.key and u.profile_id = $1`, [profileId]);
+  await db.query('delete from uploads where profile_id = $1', [profileId]);
+  return !!(await db.query('select 1 from objects where profile_id = $1 limit 1', [profileId])).rowCount;
 }
-const releaseFiles = (db: PoolClient, column: 'o.id' | 'o.profile_id', id: string): Promise<unknown> =>
-  db.query(`insert into removals (key, not_before) select f.key, now() from files f join versions v on v.id = f.version_id join objects o on o.id = v.object_id where ${column} = $1`, [id]);
+/** Whether something of a person is approved. */
+export const hasApproved = async (db: Pool, profileId: string): Promise<boolean> => !!(await db.query('select 1 from objects where profile_id = $1 and slug is not null limit 1', [profileId])).rowCount;
+
+/** Deletes the versions that are not approved, and the objects without an approved one. Answers how many versions went; the next cleaning deletes their files. */
+async function deleteDrafts(db: PoolClient, column: 'o.id' | 'o.profile_id', id: string): Promise<number> {
+  // a moderator who decides at this moment is waited for
+  await db.query(`select 1 from reviews r join objects o on o.id = r.object_id where ${column} = $1 for update of r`, [id]);
+  const { rows } = await db.query<{ id: string }>(`select v.id from versions v join objects o on o.id = v.object_id where ${column} = $1 and v.id not in ${APPROVED}`, [id]);
+  const versions = rows.map((row) => row.id);
+  await db.query('insert into removals (key, not_before) select key, now() from files where version_id = any($1)', [versions]);
+  await db.query('delete from versions where id = any($1)', [versions]);
+  await db.query(`delete from objects o where ${column} = $1 and not exists (select 1 from versions v where v.object_id = o.id)`, [id]);
+  return versions.length;
+}
 
 export interface Cleaned {
   removed: number;

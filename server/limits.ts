@@ -1,4 +1,4 @@
-/** All numbers of the sign-in, and the counters in the database that keep them. */
+/** All numbers of the sign-in and of the uploads, and the counters in the database that keep them. */
 import type { Pool, PoolClient } from 'pg';
 import { transaction } from './db.ts';
 
@@ -12,6 +12,19 @@ export const BLOCKED_SECONDS = 365 * DAY;
 /** Deleting the account needs a sign-in that is not older. */
 export const FRESH_SECONDS = 10 * MINUTE;
 export const CODE = { length: 6, seconds: 10 * MINUTE, tries: 5 } as const;
+
+/** An upload: how long its address works, how long it can be checked after that, how often, how long one check may take, and how late a file can still arrive. */
+export const UPLOAD = { seconds: 10 * MINUTE, checkSeconds: HOUR, checks: 5, leaseSeconds: 3 * MINUTE, lateSeconds: 5 * MINUTE } as const;
+/** One request to the storage may take `ms`. After that it can still have an effect, but not later than `unclearSeconds`. */
+export const STORAGE = { ms: 20_000, unclearSeconds: HOUR } as const;
+/** The cleaning: how long one file is taken, and after how many refusals of the storage it stops until the next time. */
+export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5 } as const;
+/** The check of one zip, and how many a server does at the same time. */
+export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
+/** Of one person: drafts, and the space of all their versions with the zips on their way. */
+export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
+/** How long the address of a file of a draft works. */
+export const FILE_SECONDS = 10 * MINUTE;
 
 /** `max` times in `seconds`, counted from the first time on. */
 export interface Rule {
@@ -30,6 +43,12 @@ export const RULES = {
   mails: [{ max: 500, seconds: DAY }],
   /** The part of them for addresses without an account. The rest is kept for people who have one. */
   mailsToNew: [{ max: 300, seconds: DAY }],
+  uploadsPerPerson: [
+    { max: 10, seconds: HOUR },
+    { max: 30, seconds: DAY },
+  ],
+  /** All uploads of a day: a stop when somebody misuses it. */
+  uploads: [{ max: 300, seconds: DAY }],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Rules = Readonly<Record<keyof typeof RULES, readonly Rule[]>>;
 
@@ -44,10 +63,6 @@ export interface Count {
  * Requests at the same time wait for each other at the row of the counter, so they cannot pass together.
  */
 export async function count(pool: Pool, counts: readonly Count[]): Promise<number | undefined> {
-  const wanted = counts
-    .flatMap(({ key, rules }) => rules.map((rule) => ({ ...rule, key: `${key}:${rule.seconds}` })))
-    // always the same order: two requests cannot wait for each other
-    .sort((a, b) => (a.key < b.key ? -1 : 1));
   class Full extends Error {
     readonly wait: number;
     constructor(wait: number) {
@@ -57,8 +72,7 @@ export async function count(pool: Pool, counts: readonly Count[]): Promise<numbe
   }
   try {
     await transaction(pool, async (db) => {
-      let wait = 0;
-      for (const { key, max, seconds } of wanted) wait = Math.max(wait, await countOne(db, key, max, seconds));
+      const wait = await countIn(db, counts);
       if (wait) throw new Full(wait);
     });
     return undefined;
@@ -66,6 +80,17 @@ export async function count(pool: Pool, counts: readonly Count[]): Promise<numbe
     if (error instanceof Full) return error.wait;
     throw error;
   }
+}
+
+/** The same inside of a transaction, which the caller must end when the answer is not 0. */
+export async function countIn(db: PoolClient, counts: readonly Count[]): Promise<number> {
+  const wanted = counts
+    .flatMap(({ key, rules }) => rules.map((rule) => ({ ...rule, key: `${key}:${rule.seconds}` })))
+    // always the same order: two requests cannot wait for each other
+    .sort((a, b) => (a.key < b.key ? -1 : 1));
+  let wait = 0;
+  for (const { key, max, seconds } of wanted) wait = Math.max(wait, await countOne(db, key, max, seconds));
+  return wait;
 }
 
 /** Counts one use; how many seconds to wait when it is one too many, else 0. */

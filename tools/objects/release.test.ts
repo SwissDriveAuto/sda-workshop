@@ -44,6 +44,18 @@ test('the same objects give the same bytes, whatever the order and the look of t
   assert.deepEqual(await allFiles(one), await allFiles(two));
 });
 
+test('an object that would make the index too large to read is refused before anything is written', async () => {
+  const folder = newFolder();
+  const { id } = await release(folder);
+  const checked = await readObjects(await objects());
+  const deep = JSON.parse(`${'['.repeat(3000)}${']'.repeat(3000)}`) as unknown;
+  const bad = checked.map((one) => (one.object.id === 'a-bench' ? { ...one, object: { ...one.object, sources: [{ use: 'measure', title: 'x', a: deep, b: deep }] } as unknown as typeof one.object } : one));
+  const before = await allFiles(folder);
+  await assert.rejects(writeRelease(folder, bad), /a-bench: the fields of its object\.json are longer/);
+  assert.deepEqual(await allFiles(folder), before);
+  assert.equal((await listReleases(folderSource(folder))).at(-1)!.id, id);
+});
+
 test('places and credits are files of their own', async () => {
   const folder = newFolder();
   const { id } = await release(folder);

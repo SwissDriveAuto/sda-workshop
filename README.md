@@ -317,7 +317,9 @@ npm run objects -- check               # all folders
 npm run objects -- check park-bench    # one folder; exit code 1 on problems
 ```
 
-`--json` prints the result as JSON and `--result <file>` writes it. The standard is checked by the engine alone (`tools/objects/check.ts` calls it); this repository only adds that everything in `objects/` is a folder with the name of its id.
+`--json` prints the result as JSON and `--result <file>` writes it. The standard is checked by the engine alone (`tools/objects/check.ts` calls it); this repository adds that everything in `objects/` is a folder with the name of its id, and the few rules of `src/own-rules.ts`.
+
+**The rules of the workshop** (`src/own-rules.ts`) are the same in the browser, for an upload, for a zip from an issue and for `objects/`. An object is refused when its `LICENSE.txt` has more than 64 kB, when the fields of its `object.json` take more than 128 kB in the index of a release (lists in lists grow there), or when its name or author has an e-mail address. It gets a note when its model holds hidden texts with an address, a folder of a computer or the name of an author, or an image with the data of a photo, which can name a place: everybody who loads the model can read them. The note does not stop it, so a moderator must look at it.
 
 `npm run build` checks all folders, stops at a problem, and writes `dist/objects/index.json`, and for each object its page, its pictures, its `model.glb`, `object.json` and `LICENSE.txt`, and `<id>.zip` with the whole folder. The index is never written by hand and never committed. It has `format` `ymyr-object-index`, `version` 1 and the objects sorted by id: `id`, `kind`, `name`, `size`, `author`, `licence`, `sources`, `real`, `place` (when there is one), `files` (bytes of each) and `sha256` (of `model.glb`). `npm run dev` makes the same pages and files anew for each request.
 

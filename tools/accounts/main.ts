@@ -4,10 +4,14 @@ import { readEmail } from '../../server/app.ts';
 import { openDatabase } from '../../server/db.ts';
 import { migrate } from '../../server/migrate.ts';
 import { accountOf, deleteAccount, forgetBlockedAddress, isRole, profileOf, ROLES, setBlocked, setRole } from '../../server/profiles.ts';
-import { readSecret } from '../../server/settings.ts';
+import { keyed } from '../../server/keyed.ts';
+import { readSecret, readSettings } from '../../server/settings.ts';
+import { openStorage } from '../../server/storage.ts';
+import { cleanStorage } from '../../server/uploads.ts';
 
 const USAGE = `Usage: npm run accounts -- <command>
   migrate                    bring the database to the newest state
+  clean                      delete the files of uploads and drafts that are over. Run it every day; it needs all settings of the site
   role <address> <role>      give a role: ${ROLES.join(', ')}
   block <address>            block an account and end its sessions
   unblock <address>          let a blocked account in again, also after it was deleted
@@ -26,7 +30,21 @@ async function ask(question: string): Promise<void> {
   if (!/^y(es)?$/i.test(answer.trim())) stop('Nothing changed.');
 }
 
+/** Asks nothing: it deletes only what the site gave up, and a timer can run it. */
+async function clean(): Promise<string> {
+  const settings = readSettings(process.env);
+  if (!settings?.uploads) return stop('The uploads are switched off.');
+  const pool = openDatabase(settings.databaseUrl);
+  try {
+    const { removed, failed } = await cleanStorage({ pool, store: openStorage(settings.uploads, keyed(settings.secret, 'files', 'addresses')) }, 10_000);
+    return `Deleted: ${removed}.${failed ? ` Refused by the storage: ${failed}. They are tried again later.` : ''}`;
+  } finally {
+    await pool.end();
+  }
+}
+
 async function run([command, address, role]: string[]): Promise<string> {
+  if (command === 'clean') return clean();
   const known = command === 'migrate' || command === 'block' || command === 'unblock' || command === 'delete' || (command === 'role' && isRole(role ?? ''));
   if (!known) stop(USAGE);
   const url = process.env.DATABASE_URL || stop('DATABASE_URL is not set');

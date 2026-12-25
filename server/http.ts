@@ -1,0 +1,37 @@
+/** Answers of the server part, and what a route gets. */
+import type { Surroundings } from './app.ts';
+
+/** What a page gets when something is not right: a word that it has a text for. */
+export type Problem =
+  | 'not-found' | 'method' | 'origin' | 'request' | 'server' | 'wait'
+  | 'email' | 'mails' | 'code' | 'signed-out' | 'fresh' | `name-${string}`
+  /** An upload: today there were too many of all; too many drafts; no space left; not there yet; checked at this moment. */
+  | 'uploads' | 'drafts' | 'space' | 'no-file' | 'busy';
+
+export const json = (status: number, body: object, headers?: HeadersInit): Response => {
+  const answer = new Headers(headers);
+  answer.set('content-type', 'application/json; charset=utf-8');
+  answer.set('cache-control', 'private, no-store');
+  answer.set('x-content-type-options', 'nosniff');
+  return new Response(JSON.stringify(body), { status, headers: answer });
+};
+export const refuse = (status: number, problem: Problem, headers?: HeadersInit): Response => json(status, { problem }, headers);
+
+export type Fields = Record<string, unknown>;
+export interface Call {
+  request: Request;
+  around: Surroundings;
+  body: Fields;
+}
+export type Routes = Record<string, Record<string, (call: Call) => Promise<Response>>>;
+
+/** Ends the answer early, from any depth. */
+export class Refusal extends Error {
+  readonly response: Response;
+  constructor(status: number, problem: Problem, headers?: HeadersInit) {
+    super(problem);
+    this.response = refuse(status, problem, headers);
+  }
+}
+/** `seconds` until the next try. */
+export const waitFor = (seconds: number): Refusal => new Refusal(429, 'wait', { 'retry-after': String(seconds) });

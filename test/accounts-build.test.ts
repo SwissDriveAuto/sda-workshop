@@ -10,6 +10,8 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { zipSync } from 'fflate';
+import { inspectZip } from '../server/inspect.ts';
 import { outputConfig, writeOutput } from '../tools/hosting/output.ts';
 
 const root = path.join(import.meta.dirname, '..');
@@ -49,9 +51,16 @@ test('the headers of the hosting are those of vercel.json, and every address und
   for (const address of ['/apis', '/objects/api/', '/account.html']) assert.doesNotMatch(address, new RegExp(api!.src!));
 });
 
+test('the check of a zip runs without the packages beside it', async () => {
+  const bench = path.join(root, 'objects', 'park-bench');
+  const zip = zipSync({ 'object.json': await readFile(path.join(bench, 'object.json')), 'model.glb': await readFile(path.join(bench, 'model.glb')) });
+  const inspected = await inspectZip(zip, undefined, pathToFileURL(path.join(folder, 'output', 'functions', 'api.func', 'object-process.mjs')));
+  assert.equal(inspected?.object?.files.length, 2);
+});
+
 test('the function is one file that runs without the packages beside it', async () => {
   const func = path.join(folder, 'output', 'functions', 'api.func');
-  assert.deepEqual((await readdir(func)).sort(), ['.vc-config.json', 'index.mjs']);
+  assert.deepEqual((await readdir(func)).sort(), ['.vc-config.json', 'index.mjs', 'object-process.mjs']);
   assert.equal((JSON.parse(await readFile(path.join(func, '.vc-config.json'), 'utf8')) as { handler: string }).handler, 'index.mjs');
   // a server that calls the function as the hosting does
   const runner = path.join(folder, 'run.mjs');

@@ -5,6 +5,7 @@ import { transaction } from './db.ts';
 import { keyed } from './keyed.ts';
 import { BLOCKED_SECONDS } from './limits.ts';
 import { checkName, type NameProblem } from './names.ts';
+import { releaseAllFiles } from './uploads.ts';
 
 export const ROLES = ['contributor', 'reviewer', 'maintainer'] as const;
 export type Role = (typeof ROLES)[number];
@@ -79,11 +80,14 @@ export async function forgetBlockedAddress(pool: Pool, secret: string, email: st
 
 /**
  * Deletes an account with everything of it: address, sessions, open code, name and role. Only of a blocked one a hash
- * of the address stays for a year, so that the person cannot come back at once. There are no objects of
- * accounts yet; when there are, a profile with approved ones stays without its user.
+ * of the address stays for a year, so that the person cannot come back at once. The drafts go too, with their files.
+ * There are no approved objects of accounts yet. When there are (#15), only the drafts go: the profile and the approved
+ * versions stay without the user, and the person chooses if the name stays or becomes "Anonymous contributor".
  */
 export async function deleteAccount(pool: Pool, secret: string, userId: string): Promise<void> {
   await transaction(pool, async (db) => {
+    const { rows: own } = await db.query<{ id: string }>('select id from profiles where user_id = $1 for update', [userId]);
+    if (own[0]) await releaseAllFiles(db, own[0].id);
     const { rows: profiles } = await db.query<{ blocked: boolean }>('delete from profiles where user_id = $1 returning blocked', [userId]);
     const { rows } = await db.query<{ email: string }>('delete from users where id = $1 returning email', [userId]);
     if (!rows[0]) return;

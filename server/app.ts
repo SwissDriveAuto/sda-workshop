@@ -5,12 +5,17 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
 import { createAuth, SESSION_COOKIE, type Auth } from './auth.ts';
+import { json, Refusal, refuse, waitFor, type Call, type Fields, type Routes } from './http.ts';
+import type { Inspect } from './inspect.ts';
 import { clientNetwork } from './ip.ts';
 import { keyed } from './keyed.ts';
 import { CODE, count, deleteOld, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
 import { codeMail, type SendMail } from './mail.ts';
 import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
 import type { AccountSettings } from './settings.ts';
+import { FILES, type DraftStore } from './storage.ts';
+import { uploadRoutes } from './upload-routes.ts';
+import { cleanStorage } from './uploads.ts';
 
 export interface Surroundings {
   /** The address of the connection, where the server knows it. */
@@ -22,42 +27,14 @@ export type App = (request: Request, around: Surroundings) => Promise<Response>;
 
 export interface AppOptions {
   /** Undefined: the accounts are switched off. */
-  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail } | undefined;
+  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined } | undefined;
   rules?: Rules;
   /** A refused sign-in takes at least so long, ms: the time does not tell if there was a code. */
   refusalMs?: number;
   log?: (line: string) => void;
 }
 
-/** What a page gets when something is not right: a word that it has a text for. */
-export type Problem = 'not-found' | 'method' | 'origin' | 'request' | 'email' | 'wait' | 'mails' | 'code' | 'signed-out' | 'fresh' | 'server' | `name-${string}`;
-
 const MAX_BODY = 4096;
-
-const json = (status: number, body: object, headers?: HeadersInit): Response => {
-  const answer = new Headers(headers);
-  answer.set('content-type', 'application/json; charset=utf-8');
-  answer.set('cache-control', 'private, no-store');
-  answer.set('x-content-type-options', 'nosniff');
-  return new Response(JSON.stringify(body), { status, headers: answer });
-};
-const refuse = (status: number, problem: Problem, headers?: HeadersInit): Response => json(status, { problem }, headers);
-
-type Fields = Record<string, unknown>;
-interface Call {
-  request: Request;
-  around: Surroundings;
-  body: Fields;
-}
-
-/** Ends the answer early, from any depth. */
-class Refusal extends Error {
-  readonly response: Response;
-  constructor(status: number, problem: Problem, headers?: HeadersInit) {
-    super(problem);
-    this.response = refuse(status, problem, headers);
-  }
-}
 
 /** The address as it is stored, or undefined. The library checks it again. */
 export function readEmail(value: unknown): string | undefined {
@@ -75,6 +52,7 @@ export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (lin
 
   return async (request, around) => {
     const { pathname } = new URL(request.url);
+    if (accounts?.store?.serve && pathname.startsWith(FILES)) return accounts.store.serve(request);
     const methods = Object.hasOwn(routes, pathname) ? routes[pathname] : undefined;
     if (!accounts || !methods) return refuse(404, 'not-found');
     const route = Object.hasOwn(methods, request.method) ? methods[request.method] : undefined;
@@ -111,9 +89,7 @@ async function readChange(request: Request, origin: string): Promise<Fields> {
   throw new Refusal(400, 'request');
 }
 
-type Routes = Record<string, Record<string, (call: Call) => Promise<Response>>>;
-
-function accountRoutes({ settings, pool, sendMail }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
+function accountRoutes({ settings, pool, sendMail, store, inspect }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
   const { secret, origin, ipHeader } = settings;
   const auth = createAuth({ pool, secret, origin, sendCode: (email, code) => sendMail(codeMail(email, code, CODE.seconds / 60)) });
   const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email}`);
@@ -122,7 +98,7 @@ function accountRoutes({ settings, pool, sendMail }: NonNullable<AppOptions['acc
   /** Counts, or ends the answer with the time to wait. */
   async function limit(counts: Parameters<typeof count>[1]): Promise<void> {
     const wait = await count(pool, counts);
-    if (wait) throw new Refusal(429, 'wait', { 'retry-after': String(wait) });
+    if (wait) throw waitFor(wait);
   }
 
   /**
@@ -155,6 +131,7 @@ function accountRoutes({ settings, pool, sendMail }: NonNullable<AppOptions['acc
   }
 
   return {
+    ...(store ? uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await signedInOrRefuse(auth, pool, request)).profile.id, logError) : {}),
     '/api/sign-in/code': {
       POST: async (call) => {
         const email = readEmail(call.body.email);
@@ -190,12 +167,13 @@ function accountRoutes({ settings, pool, sendMail }: NonNullable<AppOptions['acc
         const person = await signedIn(auth, pool, request);
         return json(200, person ? { signedIn: true, email: person.email, name: person.profile.name, role: person.profile.role, fresh: person.fresh } : { signedIn: false });
       },
-      DELETE: async ({ request }) => {
+      DELETE: async ({ request, around }) => {
         const person = await signedInOrRefuse(auth, pool, request);
         if (!person.fresh) return refuse(403, 'fresh');
         const headers = await endSession(auth, request);
         await deleteAccount(pool, secret, person.userId);
         await forgetCounts(pool, addressKey(person.email), rules.codesPerAddress);
+        if (store) around.after(cleanStorage({ pool, store }).then(() => undefined, (error: unknown) => logError('cleaning the storage', error)));
         return json(200, {}, headers);
       },
     },

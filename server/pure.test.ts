@@ -23,6 +23,22 @@ test('the accounts are off unless they are switched on', async () => {
   assert.ok(readSettings(ON));
 });
 
+test('the uploads have a switch of their own, and a folder only on this computer', () => {
+  assert.equal(readSettings(ON)?.uploads, undefined);
+  assert.equal(readSettings({ ...ON, UPLOADS: 'off', UPLOADS_STORAGE: 'folder:x' })?.uploads, undefined);
+  assert.ok('folder' in readSettings({ ...ON, UPLOADS: 'on', UPLOADS_STORAGE: 'folder:x' })!.uploads!);
+  const s3 = { ...ON, UPLOADS: 'on', UPLOADS_STORAGE: 's3', UPLOADS_S3_ENDPOINT: 'https://s3.example.test', UPLOADS_S3_BUCKET: 'drafts', UPLOADS_S3_ACCESS_KEY_ID: 'id', UPLOADS_S3_SECRET_ACCESS_KEY: 'key' };
+  assert.deepEqual(readSettings(s3)?.uploads, { endpoint: 'https://s3.example.test', region: 'us-east-1', bucket: 'drafts', accessKeyId: 'id', secretAccessKey: 'key', forcePathStyle: true });
+  for (const [change, name] of [
+    [{ UPLOADS: 'yes' }, /UPLOADS/],
+    [{ ACCOUNTS: 'off' }, /UPLOADS needs ACCOUNTS/],
+    [{ UPLOADS_STORAGE: '' }, /UPLOADS_STORAGE/],
+    [{ UPLOADS_STORAGE: 'folder:' }, /UPLOADS_STORAGE/],
+    [{ UPLOADS_S3_BUCKET: '' }, /UPLOADS_S3_BUCKET/],
+    [{ UPLOADS_S3_ENDPOINT: 'nowhere' }, /UPLOADS_S3_ENDPOINT/],
+  ] as const) assert.throws(() => readSettings({ ...s3, ...change }), name);
+});
+
 test('a wrong setting is named, without its value', () => {
   const wrong: [Record<string, string>, RegExp][] = [
     [{ ACCOUNTS: 'yes' }, /ACCOUNTS/],

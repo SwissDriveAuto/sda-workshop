@@ -114,7 +114,36 @@ npm run accounts -- delete <address>     # for a person who asks for it
 
 **The hosting:** with the accounts on, `npm run build` also writes `.vercel/output` (`tools/hosting/output.ts`): the site, the headers of `vercel.json`, and the whole server part as one function. With the accounts off, the site stays static, and nothing is written there. A wrong setting stops the build. Set the same settings for the build and for the function.
 
-**Tests** need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
+## Uploads
+
+A signed-in person sends the zip of an object, and it becomes a draft that only they can see. **It is switched off,** with a switch of its own (`UPLOADS=on`) that needs the accounts. So far there is the server part only, without a page.
+
+| Address | What it does |
+|---|---|
+| `POST /api/uploads` | `{ bytes, sha256, confirmation, object? }`. Gives an address for this one file, for 10 minutes. `object`: a new version of this draft. `confirmation`: the number of the wording that the person confirmed (`server/confirmation.ts`) |
+| `POST /api/uploads/check` | `{ id }`. Checks the file that was sent. The answer has the report, and the draft when it is good |
+| `GET /api/drafts` | The own drafts, the space that they use, and the limits |
+| `GET /api/draft?id=…&version=…` | One version (without `version`: the newest) with an address for each file, for 10 minutes |
+| `DELETE /api/draft` | `{ id }`. Deletes the draft with all versions |
+
+**The way of a file.** The browser sends the zip to the storage, never through the server. The server asks for the size before it reads, stops at the size that was announced, and compares the hash. A process of its own then unpacks and checks the zip with the check of the engine, with a limit for time and memory, without the settings of the server and without the right to write (`server/inspect.ts`). A good one is written to `drafts/<object>/<version>/`, and the zip is deleted. A version never changes.
+
+**What cannot happen**
+
+- Nobody sees a draft of somebody else: the answer is the same as for one that does not exist.
+- The server chooses the names in the storage, and stores three types only: JSON, the model, and "some bytes". So no file of a stranger becomes a page. The storage must be at another address than the site.
+- Requests at the same moment cannot pass a limit together, and zips on their way count.
+- No file is forgotten: each one in the storage is in the table `files` or in `removals`, and it is in `removals` before it is written. What the storage does not delete is tried again.
+
+**Limits** (`server/limits.ts`): 10 uploads in an hour and 30 in a day for one person, 20 drafts, 200 MB, and 300 uploads a day for all together.
+
+**Cleaning:** each upload also deletes a few files that are over. Run `npm run accounts -- clean` every day for the rest.
+
+**The storage** is a folder on your own computer, or a private bucket of its own (`UPLOADS_S3_…` in `.env.example`). Do not use the bucket of the releases: that one is public. The bucket needs a CORS rule for `PUT` and `GET` from the address of the site, with the headers `content-type` and `x-amz-checksum-sha256`. Its key needs the right to read, write and delete, in this bucket only.
+
+**A deleted account** takes its drafts and their files with it. When objects can be approved (#15), an approved version stays: the profile stays without its user, and the person chooses if the name stays or becomes "Anonymous contributor".
+
+**Tests** of the accounts and the uploads need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
 
 ```sh
 TEST_DATABASE_URL=postgresql://localhost/workshop_test npm run check

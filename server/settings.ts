@@ -1,5 +1,6 @@
 /** The settings of the server part, from the environment (names in `.env.example`). An error names the variable, never its value. */
 import path from 'node:path';
+import type { UploadStorage } from './storage.ts';
 
 /** A code by mail: where it goes. There is no real sender yet, so both work on this computer only. */
 export type MailTarget = 'console' | { folder: string };
@@ -13,6 +14,8 @@ export interface AccountSettings {
   mail: MailTarget;
   /** The header with the address of the visitor, set by the hosting. Undefined: the address of the connection. */
   ipHeader?: string;
+  /** Where uploads go. Undefined: they are switched off. */
+  uploads?: UploadStorage;
 }
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -22,7 +25,9 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
   const value = (name: string): string => env[name]?.trim() ?? '';
   const needed = (name: string): string => value(name) || fail(`${name} is not set`);
   const accounts = value('ACCOUNTS');
-  if (accounts === '' || accounts === 'off') return undefined;
+  const uploads = value('UPLOADS');
+  if (uploads !== '' && uploads !== 'on' && uploads !== 'off') fail('UPLOADS is neither "on" nor "off"');
+  if (accounts === '' || accounts === 'off') return uploads === 'on' ? fail('UPLOADS needs ACCOUNTS=on') : undefined;
   if (accounts !== 'on') fail('ACCOUNTS is neither "on" nor "off"');
 
   const secret = readSecret(env);
@@ -42,6 +47,22 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
     origin: url.origin,
     mail: mail === 'console' ? 'console' : { folder: path.resolve(mail.slice('folder:'.length)) },
     ...(ipHeader ? { ipHeader } : {}),
+    ...(uploads === 'on' ? { uploads: readStorage(value, needed, local) } : {}),
+  };
+}
+
+/** A folder works for a site on this computer only: the files would come from the address of the site. */
+function readStorage(value: (name: string) => string, needed: (name: string) => string, local: boolean): UploadStorage {
+  const storage = needed('UPLOADS_STORAGE');
+  if (storage.startsWith('folder:') && storage.length > 'folder:'.length) return local ? { folder: path.resolve(storage.slice('folder:'.length)) } : fail('UPLOADS_STORAGE: a folder works on localhost only');
+  if (storage !== 's3') fail('UPLOADS_STORAGE is neither "s3" nor "folder:<path>"');
+  return {
+    endpoint: URL.canParse(needed('UPLOADS_S3_ENDPOINT')) ? value('UPLOADS_S3_ENDPOINT') : fail('UPLOADS_S3_ENDPOINT is not an address'),
+    region: value('UPLOADS_S3_REGION') || 'us-east-1',
+    bucket: needed('UPLOADS_S3_BUCKET'),
+    accessKeyId: needed('UPLOADS_S3_ACCESS_KEY_ID'),
+    secretAccessKey: needed('UPLOADS_S3_SECRET_ACCESS_KEY'),
+    forcePathStyle: value('UPLOADS_S3_FORCE_PATH_STYLE') !== 'false',
   };
 }
 

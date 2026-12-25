@@ -1,103 +1,20 @@
-/** The accounts with a real Postgres: `TEST_DATABASE_URL`, local and with "test" in its name. All people are made up. */
+/** The accounts with a real Postgres (`test-site.ts`). All people are made up. */
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
-import { after, before, beforeEach, describe, test } from 'node:test';
-import type { Pool } from 'pg';
-import { createApp, type AppOptions } from './app.ts';
-import { SESSION_COOKIE } from './auth.ts';
-import { openDatabase } from './db.ts';
+import { createHash } from 'node:crypto';
+import { describe, test } from 'node:test';
 import { RULES, type Rules } from './limits.ts';
-import type { Mail } from './mail.ts';
 import { migrate, readMigrations } from './migrate.ts';
 import { accountOf, deleteAccount, forgetBlockedAddress, profileOf, setBlocked, setRole } from './profiles.ts';
+import { ORIGIN, P1, P2, SECRET, skip, testSite, type Browser } from './test-site.ts';
 
-const address = process.env.TEST_DATABASE_URL;
-if (!address && process.env.CI) throw new Error('TEST_DATABASE_URL is not set');
-if (address) {
-  const { hostname, pathname } = new URL(address);
-  if (!['localhost', '127.0.0.1'].includes(hostname) || !pathname.includes('test')) throw new Error('TEST_DATABASE_URL must be local, with "test" in the name of the database');
-}
-
-const ORIGIN = 'http://localhost:5173';
-const SECRET = 'a secret for the tests only, 32+ characters';
-const P1 = 'person-1@example.test';
-const P2 = 'person-2@example.test';
-
-describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' }, () => {
-  // an own schema for each run, so that nothing of others is touched
-  const schema = `test_${randomBytes(6).toString('hex')}`;
-  let admin: Pool;
-  let pool: Pool;
-  let mails: Mail[] = [];
-  let logs: string[] = [];
-
-  before(async () => {
-    admin = openDatabase(address!);
-    await admin.query(`create schema ${schema}`);
-    const url = new URL(address!);
-    url.searchParams.set('options', `-c search_path=${schema}`);
-    pool = openDatabase(url.href);
-    assert.deepEqual(await migrate(pool), (await readMigrations()).map((m) => m.name));
-  });
-  after(async () => {
-    await pool?.end();
-    await admin?.query(`drop schema if exists ${schema} cascade`);
-    await admin?.end();
-  });
-  beforeEach(async () => {
-    await pool.query('delete from profiles');
-    await pool.query('delete from users');
-    await pool.query('delete from verifications');
-    await pool.query('delete from limits');
-    await pool.query('delete from blocked_addresses');
-    [mails, logs] = [[], []];
-  });
-
-  type Browser = ReturnType<typeof browser>;
-  /** A browser with its cookies. `settled` is done when the work after the answers is. */
-  function browser({ ip = '192.0.2.1', rules, sendMail }: { ip?: string; rules?: Rules; sendMail?: NonNullable<AppOptions['accounts']>['sendMail'] } = {}) {
-    const app = createApp({
-      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console' }, pool, sendMail: sendMail ?? (async (mail) => void mails.push(mail)) },
-      ...(rules ? { rules } : {}),
-      refusalMs: 0,
-      log: (line) => logs.push(line),
-    });
-    const work: Promise<void>[] = [];
-    const self = {
-      cookie: '',
-      async send(method: string, path: string, body?: object, headers: Record<string, string> = {}) {
-        const answer = await app(
-          new Request(`${ORIGIN}${path}`, {
-            method,
-            headers: { ...(method === 'GET' ? {} : { origin: ORIGIN, 'content-type': 'application/json' }), 'user-agent': 'browser of the test', ...(self.cookie ? { cookie: self.cookie } : {}), ...headers },
-            ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
-          }),
-          { connection: ip, after: (promise) => void work.push(promise) },
-        );
-        const set = answer.headers.getSetCookie().find((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
-        if (set) self.cookie = /max-age=0/i.test(set) ? '' : set.split(';')[0]!;
-        return { status: answer.status, headers: answer.headers, body: (await answer.json()) as Record<string, unknown> };
-      },
-      settled: async () => void (await Promise.all(work)),
-      async code(email: string): Promise<string> {
-        assert.equal((await self.send('POST', '/api/sign-in/code', { email })).status, 202);
-        await self.settled();
-        return /\d{6}/.exec(mails.findLast((mail) => mail.to === email)?.text ?? '')?.[0] ?? assert.fail('no mail');
-      },
-      async signIn(email: string) {
-        const answer = await self.send('POST', '/api/sign-in', { email, code: await self.code(email) });
-        assert.equal(answer.status, 200);
-        await pool.query('delete from limits');
-        return answer;
-      },
-    };
-    return self;
-  }
+describe('accounts', { skip }, () => {
+  const site = testSite();
+  const { browser } = site;
   const wrong = (code: string): string => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
-  const number = async (sql: string): Promise<number> => Number((await pool.query<{ n: string }>(`select count(*) as n from ${sql}`)).rows[0]!.n);
+  const number = async (sql: string): Promise<number> => Number((await site.pool.query<{ n: string }>(`select count(*) as n from ${sql}`)).rows[0]!.n);
   const everything = async (): Promise<string> => {
     const tables = ['users', 'sessions', 'accounts', 'verifications', 'profiles', 'role_changes', 'limits', 'blocked_addresses'];
-    return JSON.stringify(await Promise.all(tables.map(async (table) => (await pool.query(`select * from ${table}`)).rows)));
+    return JSON.stringify(await Promise.all(tables.map(async (table) => (await site.pool.query(`select * from ${table}`)).rows)));
   };
 
   test('a person signs in with a code, chooses a name and signs out', async () => {
@@ -122,12 +39,12 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     // the second time, it is the same account
     await browser().signIn(P1);
     assert.equal(await number('users'), 1);
-    assert.equal((await pool.query('select name from profiles')).rows[0].name, 'Person One');
+    assert.equal((await site.pool.query('select name from profiles')).rows[0].name, 'Person One');
   });
 
   test('the library stores codes and addresses of codes only as hashes with the key', async () => {
     const code = await browser().code(P1);
-    const { rows } = await pool.query<{ identifier: string; value: string }>('select identifier, value from verifications');
+    const { rows } = await site.pool.query<{ identifier: string; value: string }>('select identifier, value from verifications');
     assert.equal(rows.length, 1);
     const text = JSON.stringify(rows);
     for (const plain of [code, P1, ...['hex', 'base64', 'base64url'].flatMap((form) => [code, P1, `sign-in-otp-${P1}`].map((t) => createHash('sha256').update(t).digest(form as 'hex')))]) {
@@ -137,7 +54,7 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
 
   test('no session holds an IP address or the name of a browser', async () => {
     await browser({ ip: '192.0.2.77' }).signIn(P1);
-    const { rows } = await pool.query('select ip_address, user_agent from sessions');
+    const { rows } = await site.pool.query('select ip_address, user_agent from sessions');
     assert.deepEqual(rows, [{ ip_address: null, user_agent: null }]);
     const all = await everything();
     assert.ok(!all.includes('192.0.2.77') && !all.includes('browser of the test'));
@@ -154,10 +71,10 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     const code = await person.code(P1);
     assert.deepEqual(await tryCode(wrong(code)), refused);
     assert.deepEqual(await tryCode('12345'), refused);
-    await pool.query("update verifications set expires_at = now() - interval '1 second'");
+    await site.pool.query("update verifications set expires_at = now() - interval '1 second'");
     assert.deepEqual(await tryCode(code), refused, 'too old');
 
-    await pool.query('delete from limits');
+    await site.pool.query('delete from limits');
     const next = await person.code(P1);
     assert.equal((await tryCode(next)).status, 200);
     assert.deepEqual(await tryCode(next), refused, 'used');
@@ -167,7 +84,7 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     const person = browser();
     const first = await person.code(P1);
     assert.equal((await person.send('POST', '/api/sign-in', { email: P2, code: first })).status, 400);
-    await pool.query('delete from limits');
+    await site.pool.query('delete from limits');
     const second = await person.code(P1);
     if (first !== second) assert.equal((await person.send('POST', '/api/sign-in', { email: P1, code: first })).status, 400);
     assert.equal((await person.send('POST', '/api/sign-in', { email: P1, code: second })).status, 200);
@@ -190,7 +107,7 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
 
   test('one code in a minute, five in an hour, ten in a day for one address', async () => {
     const ask = async (i: number): Promise<number> => (await browser({ ip: `192.0.2.${i}` }).send('POST', '/api/sign-in/code', { email: P1 })).status;
-    const over = (seconds: number): Promise<unknown> => pool.query('update limits set ends_at = now() where key like $1', [`%:${seconds}`]);
+    const over = (seconds: number): Promise<unknown> => site.pool.query('update limits set ends_at = now() where key like $1', [`%:${seconds}`]);
     const same = await Promise.all([1, 2, 3, 4].map(ask));
     assert.deepEqual(same.sort(), [202, 429, 429, 429]);
     for (let i = 2; i <= 5; i++) {
@@ -224,7 +141,7 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
 
   test('new addresses cannot use up the mails of people with an account', async () => {
     await browser().signIn(P1);
-    mails = [];
+    site.mails = [];
     const rules: Rules = { ...RULES, mails: [{ max: 4, seconds: 86_400 }], mailsToNew: [{ max: 2, seconds: 86_400 }] };
     const ask = async (i: number, email: string) => {
       const visitor = browser({ ip: `198.51.100.${i}`, rules });
@@ -234,15 +151,15 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     };
     const answers = [];
     for (let i = 0; i < 5; i++) answers.push(await ask(i, `new-${i}@example.test`));
-    assert.equal(mails.length, 2);
+    assert.equal(site.mails.length, 2);
     // the visitor does not learn that no mail went out, which would tell that the address is new
     answers.push(await ask(10, P1));
     for (const answer of answers) assert.deepEqual(answer, { status: 202, body: { minutes: 10 } });
-    assert.equal(mails.at(-1)?.to, P1);
+    assert.equal(site.mails.at(-1)?.to, P1);
 
-    await pool.query('update limits set used = 4 where key = $1', ['mails:86400']);
+    await site.pool.query('update limits set used = 4 where key = $1', ['mails:86400']);
     for (const [i, email] of [P2, 'new-9@example.test', P1].entries()) {
-      await pool.query("update limits set ends_at = now() where key like '%:60'");
+      await site.pool.query("update limits set ends_at = now() where key like '%:60'");
       assert.deepEqual(await ask(20 + i, email), { status: 503, body: { problem: 'mails' } }, 'all are gone: the same for everybody');
     }
   });
@@ -250,8 +167,8 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
   test('the answer is the same for a new, a known and a blocked address, and does not wait for the mail', async () => {
     await browser().signIn(P1);
     await browser().signIn(P2);
-    await setBlocked(pool, (await accountOf(pool, P2))!.userId, true);
-    mails = [];
+    await setBlocked(site.pool, (await accountOf(site.pool, P2))!.userId, true);
+    site.mails = [];
     const answers = [];
     for (const [i, email] of [P1, P2, 'new@example.test'].entries()) {
       let deliver = (): void => undefined;
@@ -260,35 +177,35 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
         ip: `198.51.100.${i}`,
         sendMail: async (mail) => {
           await delivered;
-          mails.push(mail);
+          site.mails.push(mail);
         },
       });
       const { status, body, headers } = await visitor.send('POST', '/api/sign-in/code', { email });
-      assert.equal(mails.some((mail) => mail.to === email), false, 'before the mail');
+      assert.equal(site.mails.some((mail) => mail.to === email), false, 'before the mail');
       answers.push({ status, body, headers: [...headers] });
       deliver();
       await visitor.settled();
     }
     assert.deepEqual(answers[1], answers[0]);
     assert.deepEqual(answers[2], answers[0]);
-    assert.deepEqual(mails.map((mail) => mail.to), [P1, 'new@example.test']);
+    assert.deepEqual(site.mails.map((mail) => mail.to), [P1, 'new@example.test']);
   });
 
   test('a new role and a block work at once', async () => {
     const person = browser();
     await person.signIn(P1);
-    const { userId } = (await accountOf(pool, P1))!;
-    const profile = await profileOf(pool, userId);
-    await setRole(pool, profile.id, 'maintainer', null);
-    await setRole(pool, profile.id, 'maintainer', null);
+    const { userId } = (await accountOf(site.pool, P1))!;
+    const profile = await profileOf(site.pool, userId);
+    await setRole(site.pool, profile.id, 'maintainer', null);
+    await setRole(site.pool, profile.id, 'maintainer', null);
     assert.equal((await person.send('GET', '/api/me')).body.role, 'maintainer');
     assert.equal(await number('role_changes'), 1);
-    await assert.rejects(pool.query("update profiles set role = 'owner'"));
+    await assert.rejects(site.pool.query("update profiles set role = 'owner'"));
 
     const waiting = browser({ ip: '192.0.2.5' });
     const code = await waiting.code(P1);
     // only the mark, as if the sessions were not deleted
-    await pool.query('update profiles set blocked = true');
+    await site.pool.query('update profiles set blocked = true');
     assert.deepEqual((await person.send('GET', '/api/me')).body, { signedIn: false });
     assert.deepEqual((await waiting.send('POST', '/api/sign-in', { email: P1, code })).body, { problem: 'code' });
     assert.equal(waiting.cookie, '');
@@ -313,14 +230,14 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     const other = browser({ ip: '192.0.2.2' });
     await other.signIn(P1);
     await browser({ ip: '192.0.2.3' }).code(P1);
-    const { userId } = (await accountOf(pool, P1))!;
-    await setRole(pool, (await profileOf(pool, userId)).id, 'reviewer', null);
+    const { userId } = (await accountOf(site.pool, P1))!;
+    await setRole(site.pool, (await profileOf(site.pool, userId)).id, 'reviewer', null);
 
-    await pool.query("update sessions set created_at = now() - interval '11 minutes'");
+    await site.pool.query("update sessions set created_at = now() - interval '11 minutes'");
     assert.deepEqual((await person.send('DELETE', '/api/me')).body, { problem: 'fresh' });
     assert.equal(await number('users'), 1);
 
-    await pool.query('update sessions set created_at = now()');
+    await site.pool.query('update sessions set created_at = now()');
     assert.equal((await person.send('DELETE', '/api/me')).status, 200);
     assert.equal(person.cookie, '');
     for (const table of ['users', 'sessions', 'verifications', 'profiles', 'role_changes']) assert.equal(await number(table), 0, table);
@@ -334,41 +251,41 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
 
   test('the address of a blocked account that is deleted cannot come back for a year, and nobody can read it', async () => {
     await browser().signIn(P1);
-    const { userId } = (await accountOf(pool, P1))!;
-    await setBlocked(pool, userId, true);
-    await deleteAccount(pool, SECRET, userId);
+    const { userId } = (await accountOf(site.pool, P1))!;
+    await setBlocked(site.pool, userId, true);
+    await deleteAccount(site.pool, SECRET, userId);
     assert.equal(await number('users'), 0);
     const all = await everything();
     for (const plain of [P1, ...(['hex', 'base64', 'base64url'] as const).map((form) => createHash('sha256').update(P1).digest(form))]) assert.ok(!all.includes(plain));
     assert.equal(await number("blocked_addresses where ends_at between now() + interval '364 days' and now() + interval '366 days'"), 1);
 
     const asked = async (i: number, email: string) => {
-      mails = [];
+      site.mails = [];
       const visitor = browser({ ip: `198.51.100.${i}` });
       const { status, body } = await visitor.send('POST', '/api/sign-in/code', { email });
       await visitor.settled();
-      return { status, body, mails: mails.length };
+      return { status, body, mails: site.mails.length };
     };
     const refused = await asked(1, P1);
     assert.equal(refused.mails, 0);
     assert.deepEqual({ ...(await asked(2, P2)), mails: 0 }, refused, 'the visitor sees no difference');
 
     // after a year, or when the operator says so
-    await pool.query('delete from limits');
-    await pool.query("update blocked_addresses set ends_at = now() - interval '1 second'");
+    await site.pool.query('delete from limits');
+    await site.pool.query("update blocked_addresses set ends_at = now() - interval '1 second'");
     assert.equal((await asked(3, P1)).mails, 1);
     assert.equal(await number('blocked_addresses'), 0, 'the old trace is gone');
-    await pool.query("insert into blocked_addresses select 'other', now() + interval '1 day'");
-    assert.equal(await forgetBlockedAddress(pool, SECRET, P1), false);
+    await site.pool.query("insert into blocked_addresses select 'other', now() + interval '1 day'");
+    assert.equal(await forgetBlockedAddress(site.pool, SECRET, P1), false);
     assert.equal(await number('blocked_addresses'), 1);
   });
 
   test('a session ends after its time, and old rows are deleted with the next code', async () => {
     const person = browser();
     await person.signIn(P1);
-    await pool.query("update sessions set expires_at = now() - interval '1 second'");
+    await site.pool.query("update sessions set expires_at = now() - interval '1 second'");
     assert.deepEqual((await person.send('GET', '/api/me')).body, { signedIn: false });
-    await pool.query("insert into limits values ('old:60', 1, now() - interval '1 second')");
+    await site.pool.query("insert into limits values ('old:60', 1, now() - interval '1 second')");
     await browser({ ip: '192.0.2.2' }).code(P2);
     assert.equal(await number('sessions'), 0);
     assert.equal(await number("limits where key = 'old:60'"), 0);
@@ -391,25 +308,25 @@ describe('accounts', { skip: address ? false : 'TEST_DATABASE_URL is not set' },
     await person.settled();
     assert.ok(!JSON.stringify(body).includes('@'));
 
-    await pool.query('alter table profiles rename to profiles_away');
+    await site.pool.query('alter table profiles rename to profiles_away');
     try {
       const broken = browser({ ip: '192.0.2.2' });
       await broken.send('POST', '/api/sign-in/code', { email: P2 });
       await broken.settled();
     } finally {
-      await pool.query('alter table profiles_away rename to profiles');
+      await site.pool.query('alter table profiles_away rename to profiles');
     }
-    assert.ok(logs.length >= 1);
-    assert.ok(!logs.join().includes('@') && !logs.join().includes('person-'), logs.join());
+    assert.ok(site.logs.length >= 1);
+    assert.ok(!site.logs.join().includes('@') && !site.logs.join().includes('person-'), site.logs.join());
   });
 
   test('a migration that changed or is gone stops', async () => {
     const files = await readMigrations();
-    assert.deepEqual(await migrate(pool), []);
-    await assert.rejects(migrate(pool, [{ ...files[0]!, sql: `${files[0]!.sql} ` }, ...files.slice(1)]), /changed/);
-    await assert.rejects(migrate(pool, files.slice(1)), /gone/);
+    assert.deepEqual(await migrate(site.pool), []);
+    await assert.rejects(migrate(site.pool, [{ ...files[0]!, sql: `${files[0]!.sql} ` }, ...files.slice(1)]), /changed/);
+    await assert.rejects(migrate(site.pool, files.slice(1)), /gone/);
     // all or nothing
-    await assert.rejects(migrate(pool, [...files, { name: '9998_a.sql', sql: 'create table half (id int)' }, { name: '9999_b.sql', sql: 'not sql' }]));
-    await assert.rejects(pool.query('select 1 from half'));
+    await assert.rejects(migrate(site.pool, [...files, { name: '9998_a.sql', sql: 'create table half (id int)' }, { name: '9999_b.sql', sql: 'not sql' }]));
+    await assert.rejects(site.pool.query('select 1 from half'));
   });
 });

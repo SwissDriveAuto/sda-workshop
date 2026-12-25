@@ -7,3 +7,6 @@ dist/
 .worktrees/
 # written by the build into dist/, never by hand
 objects/index.json
+
+# uploads of the site on this computer
+.uploads/

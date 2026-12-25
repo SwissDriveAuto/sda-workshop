@@ -28,13 +28,14 @@ export function folderToChange(dir: string): ReleaseStore {
     head,
     put,
     getBytes,
-    async remove(key) {
-      const parts = checkKey(key).split('/');
-      // first what the store wrote beside the file: when this breaks in between, the file is still found the next time
-      await rm(`${path.resolve(dir, '.meta', ...parts)}.json`, { force: true });
-      await rm(path.resolve(dir, ...parts), { force: true });
-    },
+    remove: (key) => removeFromFolder(dir, key),
   };
+}
+export async function removeFromFolder(dir: string, key: string): Promise<void> {
+  const parts = checkKey(key).split('/');
+  // first what the store wrote beside the file: when this breaks in between, the file is still found the next time
+  await rm(`${path.resolve(dir, '.meta', ...parts)}.json`, { force: true });
+  await rm(path.resolve(dir, ...parts), { force: true });
 }
 
 /** The code of an S3 error, for example AccessDenied. Never its text: that can repeat the key id and the signed request. */
@@ -48,7 +49,7 @@ function plainError(err: unknown): Error {
 }
 
 /** Deletes with the standard request DeleteObjects: the storage code of the engine signs requests to the bucket, but no DELETE of a file. */
-async function removeS3(store: S3Store, key: string): Promise<void> {
+export async function removeFromS3(store: S3Store, key: string): Promise<void> {
   const body = `<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Object><Key>${checkKey(key)}</Key></Object></Delete>`;
   const digest = (algorithm: string) => createHash(algorithm).update(body);
   const response = await store.bucketRequest('POST', 'delete', {
@@ -71,5 +72,5 @@ export function storageToChange(env: NodeJS.ProcessEnv): ReleaseStore {
       call(...args).catch((err: unknown) => {
         throw plainError(err);
       });
-  return { name: 'the object storage', head: plain(store.head), put: plain(store.put), getBytes: plain(store.getBytes), remove: plain((key: string) => removeS3(store, key)) };
+  return { name: 'the object storage', head: plain(store.head), put: plain(store.put), getBytes: plain(store.getBytes), remove: plain((key: string) => removeFromS3(store, key)) };
 }

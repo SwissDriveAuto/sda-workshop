@@ -5,6 +5,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'vite';
+import { PROCESS_FILE } from '../../server/inspect.ts';
 import { readSettings } from '../../server/settings.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -27,21 +28,26 @@ export function outputConfig(rules: readonly HeaderRule[]): object {
   };
 }
 
+/** Everything in one file: the folder has no node_modules. */
+const bundle = (ssr: string, outDir: string, entryFileNames: string): Promise<unknown> =>
+  build({
+    configFile: false,
+    root: ROOT,
+    logLevel: 'warn',
+    ssr: { noExternal: true },
+    build: { ssr, outDir, emptyOutDir: false, target: 'node24', minify: false, copyPublicDir: false, rolldownOptions: { output: { entryFileNames, codeSplitting: false } } },
+  });
+
 export async function writeOutput(site: string, out: string): Promise<void> {
   const { headers } = JSON.parse(await readFile(path.join(ROOT, 'vercel.json'), 'utf8')) as { headers: HeaderRule[] };
   const folder = path.join(out, 'functions', 'api.func');
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
   await cp(site, path.join(out, 'static'), { recursive: true });
-  await build({
-    configFile: false,
-    root: ROOT,
-    logLevel: 'warn',
-    // everything in one file: the folder has no node_modules
-    ssr: { noExternal: true },
-    build: { ssr: 'server/function.ts', outDir: folder, emptyOutDir: true, target: 'node24', minify: false, copyPublicDir: false, rolldownOptions: { output: { entryFileNames: 'index.mjs', codeSplitting: false } } },
-  });
-  await writeFile(path.join(folder, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 15 }));
+  await bundle('server/function.ts', folder, 'index.mjs');
+  // the check of a zip runs in a process of its own
+  await bundle('server/object-process.ts', folder, PROCESS_FILE);
+  await writeFile(path.join(folder, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }));
   await writeFile(path.join(out, 'config.json'), JSON.stringify(outputConfig(headers), null, 2));
 }
 

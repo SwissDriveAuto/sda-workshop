@@ -28,7 +28,7 @@ export interface Notices {
 export async function tellModerators({ pool, secret, rules, origin, sendMail, logError }: Notices, { submitter, until = Infinity }: { submitter?: string; until?: number }): Promise<void> {
   const { rows } = await pool.query<{ id: string; email: string; waiting: number }>(
     `select m.id, u.email, (select count(*) from ${JOINED} where ${WAITING} and (p.id <> m.id or ${MAY_DECIDE_OWN}))::int as waiting from profiles m join users u on u.id = m.user_id
-     where m.role in ('reviewer', 'maintainer') and m.review_mails and not m.blocked and m.id is distinct from $1::uuid`,
+     where m.role in ('reviewer', 'maintainer') and m.wants_review_mails and not m.blocked and m.id is distinct from $1::uuid`,
     [submitter ?? null],
   );
   for (const { id, email, waiting } of rows) {

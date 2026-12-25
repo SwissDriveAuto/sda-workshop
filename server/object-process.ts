@@ -2,6 +2,8 @@
 import { createHash } from 'node:crypto';
 import { checkZip, type Finding } from 'your-map-your-rules/tools/object-check';
 import type { Inspection } from './inspect.ts';
+import { INSPECTION } from './limits.ts';
+import { limited } from './time-limit.ts';
 
 /** Of each list, and of each text: a file can bring thousands. */
 const MOST = 50;
@@ -11,7 +13,8 @@ const clean = (text: string): string => text.slice(0, LONGEST).replace(/[\0\p{Su
 const short = (findings: readonly Finding[]): Finding[] => findings.slice(0, MOST).map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? clean(v) : v])) as unknown as Finding);
 
 process.once('message', (zip: Uint8Array) => {
-  const { problems, notes, object, files } = checkZip(zip);
+  // the server stops this process in time, unless it was stopped itself
+  const { problems, notes, object, files } = limited(() => checkZip(zip), INSPECTION.ms + 1000);
   const report = { problems: short(problems), notes: short(notes) };
   const answer: Inspection =
     object && files

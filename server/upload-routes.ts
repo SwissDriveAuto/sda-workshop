@@ -1,7 +1,7 @@
 /** The addresses of the uploads and drafts. Each needs a person who is signed in, and shows only what is theirs. */
 import { CONFIRMATION } from './confirmation.ts';
 import { json, Refusal, type Call, type Fields, type Routes } from './http.ts';
-import { checkUpload, cleanStorage, deleteDraft, draftOf, draftsOf, MAX_ZIP, startUpload, type Uploads } from './uploads.ts';
+import { checkUpload, deleteDraft, draftOf, draftsOf, MAX_ZIP, startUpload, type Uploads } from './uploads.ts';
 
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 const idIn = (value: unknown): string => {
@@ -15,10 +15,8 @@ function readZip({ bytes, sha256 }: Fields): { bytes: number; sha256: string } {
   return { bytes, sha256 };
 }
 
-/** `personOf`: the profile of who asks, or a refusal. */
-export function uploadRoutes(uploads: Uploads, personOf: (request: Request) => Promise<string>, logError: (where: string, error: unknown) => void): Routes {
-  /** After the answer: nobody waits for the storage. */
-  const cleanAfter = ({ around }: Call): void => around.after(cleanStorage(uploads, 50).then(() => undefined, (error: unknown) => logError('cleaning the storage', error)));
+/** `personOf`: the profile of who asks, or a refusal. `cleanAfter`: a cleaning of the storage after the answer. */
+export function uploadRoutes(uploads: Uploads, personOf: (request: Request) => Promise<string>, cleanAfter: (call: Call) => void): Routes {
   return {
     '/api/uploads': {
       POST: async (call) => {

@@ -13,8 +13,12 @@ export const BLOCKED_SECONDS = 365 * DAY;
 export const FRESH_SECONDS = 10 * MINUTE;
 export const CODE = { length: 6, seconds: 10 * MINUTE, tries: 5 } as const;
 
-/** An upload: how long its address works, how long it can be checked after that, how long one check may take, and how late a file can still arrive. */
-export const UPLOAD = { seconds: 10 * MINUTE, checkSeconds: HOUR, leaseSeconds: 3 * MINUTE, lateSeconds: 5 * MINUTE } as const;
+/** An upload: how long its address works, how long it can be checked after that, how often, how long one check may take, and how late a file can still arrive. */
+export const UPLOAD = { seconds: 10 * MINUTE, checkSeconds: HOUR, checks: 5, leaseSeconds: 3 * MINUTE, lateSeconds: 5 * MINUTE } as const;
+/** One request to the storage may take `ms`. After that it can still have an effect, but not later than `unclearSeconds`. */
+export const STORAGE = { ms: 20_000, unclearSeconds: HOUR } as const;
+/** The cleaning: how long one file is taken, and after how many refusals of the storage it stops until the next time. */
+export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5 } as const;
 /** The check of one zip, and how many a server does at the same time. */
 export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */

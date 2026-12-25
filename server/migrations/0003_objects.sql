@@ -53,6 +53,8 @@ create table uploads (
   -- who checks it now, and until when nobody else may
   lease uuid,
   lease_ends_at timestamptz,
+  -- how often a check began
+  tries integer not null default 0,
   report jsonb,
   version_id uuid references versions on delete set null
 );
@@ -62,6 +64,8 @@ create index uploads_profile on uploads (profile_id);
 create table removals (
   key text primary key,
   not_before timestamptz not null,
+  -- the cleaning that deletes it now, until `not_before`. Who writes a new time here ends that
+  taken uuid,
   tries integer not null default 0
 );
 create index removals_not_before on removals (not_before);

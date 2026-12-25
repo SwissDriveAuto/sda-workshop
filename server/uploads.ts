@@ -2,6 +2,7 @@
  * The way of a zip: a signed address, the check, and a draft with a folder for each version. Rules that hold everywhere:
  * - Whoever changes something of a person first locks the row of the profile, so two requests cannot pass a limit together.
  * - Every file in the storage is either in `files` or in `removals`. It is in `removals` before it is written.
+ * - Nobody waits for the storage inside of a transaction: a slow storage would keep the connections that the sign-in needs.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { setImmediate as breathe } from 'node:timers/promises';
@@ -12,7 +13,7 @@ import { transaction } from './db.ts';
 import { Refusal, waitFor } from './http.ts';
 import { inspectZip, type Inspect, type Inspection, type Report } from './inspect.ts';
 import { keyed } from './keyed.ts';
-import { countIn, DRAFTS, FILE_SECONDS, INSPECTION, UPLOAD, type Rules } from './limits.ts';
+import { CLEANING, countIn, DRAFTS, FILE_SECONDS, INSPECTION, STORAGE, UPLOAD, type Rules } from './limits.ts';
 import type { DraftStore } from './storage.ts';
 
 export interface Uploads {
@@ -36,14 +37,14 @@ interface Used {
   drafts: number;
   bytes: number;
 }
-/** What a person has, with the zips on their way. */
-async function used(db: Pool | PoolClient, profileId: string): Promise<Used> {
+/** What a person has, with the zips on their way, but without the upload `except`. */
+async function used(db: Pool | PoolClient, profileId: string, except: string | null = null): Promise<Used> {
   const { rows } = await db.query<Used>(
     `select
        ((select count(*) from objects where profile_id = $1) + (select count(*) from uploads u where profile_id = $1 and object_id is null and ${STILL_OPEN}))::int as drafts,
        ((select coalesce(sum(v.bytes), 0) from versions v join objects o on o.id = v.object_id where o.profile_id = $1)
-        + (select coalesce(sum(u.bytes), 0) from uploads u where profile_id = $1 and ${STILL_OPEN}))::float8 as bytes`,
-    [profileId],
+        + (select coalesce(sum(u.bytes), 0) from uploads u where profile_id = $1 and u.id is distinct from $2 and ${STILL_OPEN}))::float8 as bytes`,
+    [profileId, except],
   );
   return rows[0]!;
 }
@@ -83,6 +84,8 @@ interface Upload {
   bytes: number;
   sha256: string;
   state: 'open' | 'done' | 'refused';
+  /** With this check. */
+  tries: number;
   report: Report | null;
   versionId: string | null;
 }
@@ -92,27 +95,43 @@ const refusedWith = (problem: string, fix: string): Report => ({ problems: [{ ru
 const OTHER_FILE = refusedWith('the file that arrived is not the one that was announced', 'Send it again.');
 const TOO_HEAVY = refusedWith('the check could not finish it', 'Make the model simpler, and pack the folder again.');
 
+const NO_ROOM = refusedWith('its files do not fit into the space that you have left', 'Delete a draft that you no longer need, and send it again.');
+
+/** The files do not fit. */
+class NoRoom extends Error {}
+/** The check did not begin, so it does not count. */
+const notBegun = (error: unknown): boolean => error instanceof Refusal && (error.message === 'no-file' || error.response.status === 503);
+
 /** Checks a zip that was sent. Good: it becomes a version. The same question later gets the same answer. */
 export async function checkUpload(uploads: Uploads, profileId: string, uploadId: string): Promise<Checked> {
   const { pool, store } = uploads;
   const lease = randomUUID();
   const upload = await claim(pool, profileId, uploadId, lease);
   if (upload.state !== 'open') return answerOf(pool, upload);
+  const refuse = async (report: Report): Promise<Checked> => {
+    await finish(pool, upload.id, lease, 'refused', report);
+    await dropZip(uploads, upload);
+    return { report };
+  };
   try {
+    // it broke each time, or the server ended with it
+    if (upload.tries > UPLOAD.checks) return await refuse(TOO_HEAVY);
     // the storage may not have checked the size or the hash
     const there = await store.head(upload.key);
     if (!there) throw new Refusal(409, 'no-file');
     const inspected = there.size === upload.bytes ? await inspectStored(uploads, upload) : { report: OTHER_FILE };
-    if (!inspected.object) {
-      await finish(pool, upload.id, lease, 'refused', inspected.report);
-      await dropZip(uploads, upload);
-      return { report: inspected.report };
+    if (!inspected.object) return await refuse(inspected.report);
+    let object: string;
+    try {
+      object = await keepVersion(uploads, profileId, upload, lease, inspected.report, inspected.object);
+    } catch (error) {
+      if (error instanceof NoRoom) return await refuse(NO_ROOM);
+      throw error;
     }
-    const object = await keepVersion(uploads, profileId, upload, lease, inspected.report, inspected.object);
     await dropZip(uploads, upload);
     return { report: inspected.report, object };
   } catch (error) {
-    await pool.query('update uploads set lease = null, lease_ends_at = null where id = $1 and lease = $2', [upload.id, lease]).catch(() => undefined);
+    await pool.query('update uploads set lease = null, lease_ends_at = null, tries = tries - $3 where id = $1 and lease = $2', [upload.id, lease, notBegun(error) ? 1 : 0]).catch(() => undefined);
     throw error;
   }
 }
@@ -122,7 +141,7 @@ async function claim(pool: Pool, profileId: string, uploadId: string, lease: str
   return transaction(pool, async (db) => {
     await lock(db, profileId);
     const { rows } = await db.query<Upload & { open: boolean }>(
-      `select u.id, u.object_id as "objectId", u.key, u.bytes::float8 as bytes, u.sha256, u.state, u.report, u.version_id as "versionId", ${STILL_OPEN} as open from uploads u where u.id = $1 and u.profile_id = $2`,
+      `select u.id, u.object_id as "objectId", u.key, u.bytes::float8 as bytes, u.sha256, u.state, u.tries, u.report, u.version_id as "versionId", ${STILL_OPEN} as open from uploads u where u.id = $1 and u.profile_id = $2`,
       [uploadId, profileId],
     );
     const upload = rows[0];
@@ -131,10 +150,10 @@ async function claim(pool: Pool, profileId: string, uploadId: string, lease: str
     if (!upload.open) throw new Refusal(404, 'not-found');
     const { rowCount: checking } = await db.query('select 1 from uploads where profile_id = $1 and lease_ends_at > now()', [profileId]);
     if (checking) throw new Refusal(409, 'busy');
-    const { rowCount: kept } = await db.query('update removals set not_before = greatest(not_before, now() + make_interval(secs => $2)) where key = $1', [upload.key, 2 * UPLOAD.leaseSeconds]);
+    const { rowCount: kept } = await db.query('update removals set not_before = greatest(not_before, now() + make_interval(secs => $2)) where key = $1 and taken is null', [upload.key, 2 * UPLOAD.leaseSeconds]);
     if (!kept) throw new Refusal(404, 'not-found');
-    await db.query('update uploads set lease = $2, lease_ends_at = now() + make_interval(secs => $3) where id = $1', [upload.id, lease, UPLOAD.leaseSeconds]);
-    return upload;
+    const { rows: begun } = await db.query<{ tries: number }>('update uploads set lease = $2, lease_ends_at = now() + make_interval(secs => $3), tries = tries + 1 where id = $1 returning tries', [upload.id, lease, UPLOAD.leaseSeconds]);
+    return { ...upload, tries: begun[0]!.tries };
   });
 }
 
@@ -178,27 +197,50 @@ function storedAs(folder: string, path: string, index: number): { key: string; c
   return { key: `${folder}/files/${index}`, contentType: 'application/octet-stream' };
 }
 
+/** Writes files, a few at the same time. When it throws, no other file is on its way, unless the storage did not say how a write ended. */
+async function writeFiles(store: DraftStore, files: readonly { key: string; bytes: Uint8Array; contentType: string }[]): Promise<void> {
+  const end = performance.now() + UPLOAD.leaseSeconds * 1000;
+  const waiting = [...files];
+  const some = async (): Promise<void> => {
+    try {
+      for (let file = waiting.pop(); file; file = waiting.pop()) {
+        if (performance.now() > end) throw new Error('the storage is too slow');
+        await store.put(file.key, file.bytes, { contentType: file.contentType, cacheControl: 'private, max-age=31536000, immutable' });
+      }
+    } catch (error) {
+      // the others stop, too
+      waiting.length = 0;
+      throw error;
+    }
+  };
+  const failed = (await Promise.allSettled(Array.from({ length: 6 }, some))).find((worker) => worker.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
 /** Writes the files of a version, and at the end its row: a version is complete, or it is not there. */
 async function keepVersion({ pool, store }: Uploads, profileId: string, upload: Upload, lease: string, report: Report, { name, kind, files }: NonNullable<Inspection['object']>): Promise<string> {
   const objectId = upload.objectId ?? randomUUID();
   const versionId = randomUUID();
   const stored = files.map((file, i) => ({ ...file, ...storedAs(`drafts/${objectId}/${versionId}`, file.path, i) }));
   const keys = stored.map(({ key }) => key);
+  const bytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
+  const checkRoom = async (db: Pool | PoolClient): Promise<void> => {
+    if ((await used(db, profileId, upload.id)).bytes + bytes > DRAFTS.bytes) throw new NoRoom();
+  };
+  // before anything is written, and once more at the end, when no other request can come in between
+  await checkRoom(pool);
   // longer than the check may take: until the version is complete, its files count as rubbish
   await pool.query('insert into removals (key, not_before) select key, now() + make_interval(secs => $2) from unnest($1::text[]) as key', [keys, 2 * UPLOAD.leaseSeconds]);
+  /** From when on the files can go: a write without a clear end can still come. */
+  let rubbishAfter: number = STORAGE.unclearSeconds;
   try {
-    const waiting = [...stored];
-    const some = async (): Promise<void> => {
-      for (let file = waiting.pop(); file; file = waiting.pop()) await store.put(file.key, file.bytes, { contentType: file.contentType, cacheControl: 'private, max-age=31536000, immutable' });
-    };
-    await Promise.all(Array.from({ length: 6 }, some));
-    const bytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
+    await writeFiles(store, stored);
+    rubbishAfter = 0;
     await transaction(pool, async (db) => {
       await lock(db, profileId);
       if (upload.objectId) await ownObject(db, profileId, upload.objectId);
-      // the zip on its way counts already
-      if ((await used(db, profileId)).bytes - upload.bytes + bytes > DRAFTS.bytes) throw new Refusal(409, 'space');
-      const { rowCount } = await db.query('delete from removals where key = any($1)', [keys]);
+      await checkRoom(db);
+      const { rowCount } = await db.query('delete from removals where key = any($1) and taken is null', [keys]);
       if (rowCount !== keys.length) throw new Refusal(409, 'busy');
       if (!upload.objectId) await db.query('insert into objects (id, profile_id) values ($1, $2)', [objectId, profileId]);
       const { rowCount: added } = await db.query(
@@ -212,14 +254,14 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
     });
     return objectId;
   } catch (error) {
-    await pool.query('update removals set not_before = now() where key = any($1)', [keys]).catch(() => undefined);
+    await pool.query('update removals set not_before = now() + make_interval(secs => $2), taken = null where key = any($1)', [keys, rubbishAfter]).catch(() => undefined);
     throw error;
   }
 }
 
 /** Deletes the zip now, and once more when its address no longer works: until then it could be sent again. */
 async function dropZip({ pool, store }: Uploads, { id, key }: Upload): Promise<void> {
-  await pool.query(`update removals set not_before = (select u.expires_at from uploads u where u.id = $2) + make_interval(secs => ${UPLOAD.lateSeconds}) where key = $1`, [key, id]);
+  await pool.query(`update removals set not_before = (select u.expires_at from uploads u where u.id = $2) + make_interval(secs => ${UPLOAD.lateSeconds}), taken = null where key = $1`, [key, id]);
   await store.remove(key).catch(() => undefined);
 }
 
@@ -273,38 +315,51 @@ export async function deleteDraft({ pool }: Uploads, profileId: string, objectId
 /** Before an account goes: its files and zips are deleted by the next cleaning. The caller has locked the profile. */
 export async function releaseAllFiles(db: PoolClient, profileId: string): Promise<void> {
   await releaseFiles(db, 'o.profile_id', profileId);
-  await db.query(`update removals r set not_before = u.expires_at + make_interval(secs => ${UPLOAD.lateSeconds}) from uploads u where u.key = r.key and u.profile_id = $1`, [profileId]);
+  await db.query(`update removals r set not_before = u.expires_at + make_interval(secs => ${UPLOAD.lateSeconds}), taken = null from uploads u where u.key = r.key and u.profile_id = $1`, [profileId]);
 }
 const releaseFiles = (db: PoolClient, column: 'o.id' | 'o.profile_id', id: string): Promise<unknown> =>
   db.query(`insert into removals (key, not_before) select f.key, now() from files f join versions v on v.id = f.version_id join objects o on o.id = v.object_id where ${column} = $1`, [id]);
 
+export interface Cleaned {
+  removed: number;
+  failed: number;
+}
+
 /**
- * Deletes from the storage what may go, and old uploads. Each file is locked while it goes away, so a check that
- * begins at this moment waits, and then sees that it is gone. What the storage refuses is tried again later.
+ * Deletes from the storage what may go, and old uploads. It takes each file for a few minutes and holds no connection
+ * while it waits for the storage; a check that begins at this moment sees that its zip is taken. What the storage
+ * refuses is tried again later.
  */
-export async function cleanStorage({ pool, store }: Pick<Uploads, 'pool' | 'store'>, most = 500): Promise<{ removed: number; failed: number }> {
+export async function cleanStorage({ pool, store }: Pick<Uploads, 'pool' | 'store'>, most = 500): Promise<Cleaned> {
   const done = { removed: 0, failed: 0 };
-  while (done.removed + done.failed < most) {
-    const found = await transaction(pool, async (db) => {
-      const { rows } = await db.query<{ key: string }>('select key from removals where not_before <= now() order by not_before limit 1 for update skip locked');
-      const key = rows[0]?.key;
-      if (!key) return false;
-      try {
-        await store.remove(key);
-      } catch {
-        done.failed++;
-        await db.query('update removals set tries = tries + 1, not_before = now() + make_interval(hours => least(tries + 1, 24)) where key = $1', [key]);
-        return true;
-      }
+  while (done.removed + done.failed < most && done.failed < CLEANING.failures) {
+    const taken = randomUUID();
+    const { rows } = await pool.query<{ key: string }>(
+      `update removals set taken = $1, not_before = now() + make_interval(secs => $2)
+       where key = (select key from removals where not_before <= now() order by not_before limit 1 for update skip locked) returning key`,
+      [taken, CLEANING.leaseSeconds],
+    );
+    const key = rows[0]?.key;
+    if (!key) break;
+    try {
+      await store.remove(key);
       done.removed++;
-      await db.query('delete from removals where key = $1', [key]);
-      return true;
-    });
-    if (!found) break;
+      // not when somebody wrote a new time meanwhile: then the file can come once more
+      await pool.query('delete from removals where key = $1 and taken = $2', [key, taken]);
+    } catch {
+      done.failed++;
+      await pool.query('update removals set taken = null, tries = tries + 1, not_before = now() + make_interval(hours => least(tries + 1, 24)) where key = $1 and taken = $2', [key, taken]);
+    }
     await breathe();
   }
   await pool.query("delete from uploads where expires_at < now() - interval '1 day' and (lease_ends_at is null or lease_ends_at < now())");
   return done;
+}
+
+/** For a server: one cleaning at a time. Who asks during one gets the same. */
+export function cleaner(uploads: Pick<Uploads, 'pool' | 'store'>): () => Promise<Cleaned> {
+  let running: Promise<Cleaned> | undefined;
+  return () => (running ??= cleanStorage(uploads).finally(() => (running = undefined)));
 }
 
 /** The largest zip that gets an address. */

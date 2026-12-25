@@ -22,8 +22,7 @@ const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** The settings of the accounts, or undefined while they are switched off, which is the default. */
 export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefined {
-  const value = (name: string): string => env[name]?.trim() ?? '';
-  const needed = (name: string): string => value(name) || fail(`${name} is not set`);
+  const { value, needed } = reader(env);
   const accounts = value('ACCOUNTS');
   const uploads = value('UPLOADS');
   if (uploads !== '' && uploads !== 'on' && uploads !== 'off') fail('UPLOADS is neither "on" nor "off"');
@@ -31,10 +30,7 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
   if (accounts !== 'on') fail('ACCOUNTS is neither "on" nor "off"');
 
   const secret = readSecret(env);
-  const site = needed('SITE_ORIGIN');
-  const url = URL.canParse(site) ? new URL(site) : fail('SITE_ORIGIN is not an address');
-  const local = LOCAL.has(url.hostname);
-  if (url.origin !== site || (url.protocol !== 'https:' && !local)) fail('SITE_ORIGIN is not an origin with https, as https://example.test');
+  const { url, local } = readSite(needed);
 
   const mail = needed('MAIL');
   if (mail !== 'console' && !mail.startsWith('folder:')) fail('MAIL is neither "console" nor "folder:<path>"');
@@ -47,12 +43,35 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
     origin: url.origin,
     mail: mail === 'console' ? 'console' : { folder: path.resolve(mail.slice('folder:'.length)) },
     ...(ipHeader ? { ipHeader } : {}),
-    ...(uploads === 'on' ? { uploads: readStorage(value, needed, local) } : {}),
+    ...(uploads === 'on' ? { uploads: readStorage(env) } : {}),
   };
 }
 
-/** A folder works for a site on this computer only: the files would come from the address of the site. */
-function readStorage(value: (name: string) => string, needed: (name: string) => string, local: boolean): UploadStorage {
+interface Reader {
+  /** Empty when it is not set. */
+  value(name: string): string;
+  needed(name: string): string;
+}
+function reader(env: NodeJS.ProcessEnv): Reader {
+  const value = (name: string): string => env[name]?.trim() ?? '';
+  return { value, needed: (name) => value(name) || fail(`${name} is not set`) };
+}
+
+function readSite(needed: Reader['needed']): { url: URL; local: boolean } {
+  const site = needed('SITE_ORIGIN');
+  const url = URL.canParse(site) ? new URL(site) : fail('SITE_ORIGIN is not an address');
+  const local = LOCAL.has(url.hostname);
+  if (url.origin !== site || (url.protocol !== 'https:' && !local)) fail('SITE_ORIGIN is not an origin with https, as https://example.test');
+  return { url, local };
+}
+
+/**
+ * Where uploads go, also while they are switched off: the files that are there must still be deleted.
+ * A folder works for a site on this computer only: the files would come from the address of the site.
+ */
+export function readStorage(env: NodeJS.ProcessEnv): UploadStorage {
+  const { value, needed } = reader(env);
+  const { local } = readSite(needed);
   const storage = needed('UPLOADS_STORAGE');
   if (storage.startsWith('folder:') && storage.length > 'folder:'.length) return local ? { folder: path.resolve(storage.slice('folder:'.length)) } : fail('UPLOADS_STORAGE: a folder works on localhost only');
   if (storage !== 's3') fail('UPLOADS_STORAGE is neither "s3" nor "folder:<path>"');

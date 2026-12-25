@@ -1,4 +1,5 @@
 /** The page "My objects": the own drafts, one of them with its 3D view, and the upload of a zip. */
+import type { ObjectPlace } from 'your-map-your-rules/tools/object-check';
 import { problemText, type Answer } from './account-text.ts';
 import { bytesText } from './bytes.ts';
 import type { CheckResult } from './check.ts';
@@ -71,6 +72,8 @@ let open: Draft | undefined;
 let chosen: File | undefined;
 /** Counts up with each place that is asked for: a late answer for another one is dropped. */
 let place = 0;
+/** Counts up with each file that is chosen or forgotten: the same for a late check. */
+let checks = 0;
 
 function say(target: HTMLElement, words: string, state: 'good' | 'bad' | '' = ''): void {
   target.textContent = words;
@@ -103,6 +106,7 @@ function refused(answer: Answer, where = message): void {
 
 /** Forgets the chosen file and what the check said about it. */
 function clearFile(): void {
+  checks++;
   stopCheck();
   chosen = undefined;
   form.hidden = true;
@@ -135,7 +139,7 @@ async function showList(mine: number): Promise<void> {
   const kept = await keptZip();
   if (!kept || mine !== place) return;
   void forgetZip();
-  useZip([kept]);
+  void useZip([kept]);
   byId('sending-title', HTMLElement).scrollIntoView();
 }
 
@@ -223,19 +227,27 @@ async function go(note = '', state: 'good' | 'bad' = 'good', wanted?: number): P
   await (id && id !== 'content' ? showDraft(mine, id, wanted) : showList(mine));
 }
 
-function useZip(files: readonly File[]): void {
+/** The place of the newest version, also while an older one is shown. */
+async function lastPlace(id: string): Promise<ObjectPlace | undefined> {
+  const answer = await send('GET', `/api/draft?id=${encodeURIComponent(id)}`);
+  return answer.ok ? (await readObject((answer.body as unknown as Draft).files))?.place : undefined;
+}
+async function useZip(files: readonly File[]): Promise<void> {
   clearFile();
+  const mine = checks;
   say(checkStatus, t('checking'));
+  const before = open && (await lastPlace(open.id));
+  if (mine !== checks) return;
   checkZipFile(files, (result) => {
     if (typeof result === 'string') return say(checkStatus, result, 'bad');
     details.replaceChildren(...resultParts(result));
     if (result.problems.length) return say(checkStatus, t('uploadBad', { count: result.problems.length }), 'bad');
-    chosen = files[0];
+    chosen = result.placed ? new File([result.placed], 'object.zip') : files[0];
     form.hidden = false;
-    say(checkStatus, t('checkGood'), 'good');
-  });
+    say(checkStatus, result.placed ? `${t('checkGood')} ${t('placeKept')}` : t('checkGood'), 'good');
+  }, before);
 }
-onZip(useZip);
+onZip((files) => void useZip(files));
 
 /** The game says where the front looks; the map does not, so then the page asks. */
 function askFront(): void {
@@ -265,7 +277,7 @@ placeForm.addEventListener('submit', (event) => {
     if (open !== draft) return;
     if (!files) return say(placeStatus, t('placeNoFiles'), 'bad');
     say(placeStatus, t('placeNext'), 'good');
-    useZip([new File([zipWithPlace(files, position)], 'object.zip')]);
+    void useZip([new File([zipWithPlace(files, position)], 'object.zip')]);
     byId('sending-title', HTMLElement).scrollIntoView();
   });
 });

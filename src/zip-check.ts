@@ -1,5 +1,5 @@
 /** The check of a chosen zip in the browser, and its result as a part of a page. */
-import type { Finding } from 'your-map-your-rules/tools/object-check';
+import type { Finding, ObjectPlace } from 'your-map-your-rules/tools/object-check';
 import { bytesText } from './bytes.ts';
 import type { CheckAnswer, CheckResult } from './check.ts';
 import { element } from './dom.ts';
@@ -15,8 +15,8 @@ let stopLast = (): void => {};
 /** Ends a check that still runs: its answer never comes. */
 export const stopCheck = (): void => stopLast();
 
-/** Checks one file beside the page; a text when it cannot be checked. A new check ends the one before. */
-export function checkZipFile(files: readonly File[], answer: (result: CheckResult | string) => void): void {
+/** Checks one file beside the page; a text when it cannot be checked. A new check ends the one before. `place`: for an object that has none. */
+export function checkZipFile(files: readonly File[], answer: (result: CheckResult | string) => void, place?: ObjectPlace): void {
   stopLast();
   const file = files[0];
   if (!file || files.length !== 1) return answer(t('checkOneFile'));
@@ -37,7 +37,7 @@ export function checkZipFile(files: readonly File[], answer: (result: CheckResul
     else end(data);
   });
   worker.addEventListener('error', () => end(t('checkFailed')));
-  worker.postMessage(file);
+  worker.postMessage([file, place]);
 }
 
 const list = (facts: readonly (readonly [string, string])[]): HTMLElement => element('dl', '', ...facts.flatMap(([name, value]) => [element('dt', name), element('dd', value)]));

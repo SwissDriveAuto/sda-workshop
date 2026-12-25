@@ -1,0 +1,49 @@
+/**
+ * The approved objects of the accounts, for everybody: what the next release takes (`tools/objects/approved.ts`), so
+ * the newest approved version of each object that is not hidden. Drafts and older versions cannot be reached here.
+ */
+import type { Pool } from 'pg';
+import { LICENCE_TXT, MODEL_GLB, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { ANONYMOUS } from '../src/object-list.ts';
+import { Refusal } from './http.ts';
+import { FILE_SECONDS, GALLERY_LIST } from './limits.ts';
+import { signedFiles, type SignedFile, type Uploads } from './uploads.ts';
+
+interface Row {
+  object: string;
+  anonymous: boolean;
+  versionId: string;
+  hidden: boolean;
+}
+const NEWEST = `select distinct on (o.id) r.object, p.anonymous, v.id as "versionId", o.slug, r.decided_at,
+    exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null) as hidden
+  from reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id
+  where r.state = 'approved'`;
+const ORDER = 'order by o.id, v.number desc';
+
+/** As the release writes it. */
+const publicObject = ({ object, anonymous }: Row): ObjectFile => ({ ...(JSON.parse(object) as ObjectFile), ...(anonymous ? { author: ANONYMOUS } : {}) });
+
+/** What a card of the gallery needs. */
+export type GalleryObject = Pick<ObjectFile, 'id' | 'kind' | 'name' | 'author' | 'licence' | 'real' | 'place'>;
+/** The newest first, when there are more than the list holds. */
+export async function galleryObjects(pool: Pool): Promise<GalleryObject[]> {
+  const { rows } = await pool.query<Row>(`select * from (${NEWEST} ${ORDER}) n where object is not null and not hidden order by decided_at desc limit $1`, [GALLERY_LIST]);
+  return rows.map(publicObject).map(({ id, kind, name, author, licence, real, place }) => ({ id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}) }));
+}
+
+export interface ShownObject {
+  object: ObjectFile;
+  hidden: boolean;
+  /** The model and the text of its licence, as in a release. */
+  files: SignedFile[];
+  seconds: number;
+}
+/** One object by its id. `maintainer`: who may also see a hidden one. */
+export async function galleryObject({ pool, store }: Uploads, slug: string, maintainer: boolean): Promise<ShownObject> {
+  const { rows } = await pool.query<Row>(`${NEWEST} and o.slug = $1 ${ORDER}`, [slug]);
+  const [row] = rows;
+  // the same for a hidden one, a draft and none
+  if (!row?.object || (row.hidden && !maintainer)) throw new Refusal(404, 'not-found');
+  return { object: publicObject(row), hidden: row.hidden, seconds: FILE_SECONDS, files: await signedFiles(pool, store, row.versionId, [MODEL_GLB, LICENCE_TXT]) };
+}

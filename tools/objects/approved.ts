@@ -3,10 +3,9 @@ import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { checkFiles, OBJECT_JSON } from 'your-map-your-rules/tools/object-check';
 import { versionHash } from '../../server/reviews.ts';
+import { ANONYMOUS } from '../../src/object-list.ts';
 import type { DraftStore } from '../../server/storage.ts';
 import type { CheckedObject } from './index.ts';
-
-export const ANONYMOUS = 'Anonymous contributor';
 
 interface Row {
   slug: string;

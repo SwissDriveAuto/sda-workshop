@@ -323,8 +323,8 @@ export interface SignedFile {
   url: string;
 }
 /** The files of a version, each with an address for a few minutes. The caller knows that the person may see them. */
-export async function signedFiles(pool: Pool, store: DraftStore, versionId: string): Promise<SignedFile[]> {
-  const { rows } = await pool.query<{ path: string; key: string; bytes: number; sha256: string }>('select path, key, bytes::float8 as bytes, sha256 from files where version_id = $1 order by path', [versionId]);
+export async function signedFiles(pool: Pool, store: DraftStore, versionId: string, only?: readonly string[]): Promise<SignedFile[]> {
+  const { rows } = await pool.query<{ path: string; key: string; bytes: number; sha256: string }>('select path, key, bytes::float8 as bytes, sha256 from files where version_id = $1 and ($2::text[] is null or path = any($2)) order by path', [versionId, only ?? null]);
   return Promise.all(rows.map(async ({ key, ...file }) => ({ ...file, url: await store.presignGet(key, FILE_SECONDS) })));
 }
 

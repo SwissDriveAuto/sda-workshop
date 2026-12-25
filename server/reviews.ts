@@ -48,7 +48,7 @@ export async function submit({ pool, store, secret, rules }: Uploads, profileId:
   const version = await newestOf(pool, objectId);
   if (version?.number !== number) throw new Refusal(409, 'newer');
   const { rows: files } = await pool.query<{ path: string; key: string; sha256: string }>('select path, key, sha256 from files where version_id = $1', [version.id]);
-  const { id: slug } = await recordOf(store, files.find((file) => file.path === OBJECT_JSON));
+  const object = await recordOf(store, files.find((file) => file.path === OBJECT_JSON));
   await transaction(pool, async (db) => {
     await lock(db, profileId);
     await ownObject(db, profileId, objectId);
@@ -56,13 +56,14 @@ export async function submit({ pool, store, secret, rules }: Uploads, profileId:
     const { rows: before } = await db.query<{ versionId: string; state: ReviewState }>('select version_id as "versionId", state from reviews where object_id = $1', [objectId]);
     if (before.some((review) => review.versionId === version.id)) throw new Refusal(409, 'reviewed');
     if (before.some((review) => review.state === 'in-review')) throw new Refusal(409, 'in-review');
+    const slug = object.id;
     const { rows: named } = await db.query<{ id: string; slug: string }>('select id, slug from objects where id = $1 or slug = $2', [objectId, slug]);
     // the games know an approved object by this name
     if (named.some((object) => object.id === objectId && object.slug !== null && object.slug !== slug)) throw new Refusal(409, 'object-id');
     if (named.some((object) => object.id !== objectId)) throw new Refusal(409, 'object-id-taken');
     const wait = await countIn(db, [{ key: keyed(secret, 'limit', `reviews ${profileId}`), rules: rules.reviewsPerPerson }]);
     if (wait) throw waitFor(wait);
-    await db.query('insert into reviews (version_id, object_id, slug, hash) values ($1, $2, $3, $4)', [version.id, objectId, slug, versionHash(files)]);
+    await db.query('insert into reviews (version_id, object_id, slug, hash, object) values ($1, $2, $3, $4, $5)', [version.id, objectId, slug, versionHash(files), JSON.stringify(object)]);
   });
 }
 

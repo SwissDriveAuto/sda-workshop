@@ -6,6 +6,7 @@ import { byId, element, onZip } from './dom.ts';
 import { hideGameLink, showGameLink } from './game-link.ts';
 import { foreign, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
+import { forgetZip, keptZip } from './kept-zip.ts';
 import { isKindName, KIND_NAME } from './kinds.ts';
 import { placeHtml } from './object-facts.ts';
 import { readPosition, zipWithPlace } from './position.ts';
@@ -113,7 +114,7 @@ async function showList(mine: number): Promise<void> {
   if (!answer.ok) {
     if (answer.body.problem !== 'signed-out') return refused(answer);
     show('signed-out');
-    return say(message, t('uploadsSignedOut'));
+    return say(message, t((await keptZip()) ? 'uploadsKept' : 'uploadsSignedOut'));
   }
   const { drafts, used, limits } = answer.body as unknown as Drafts;
   byId('none', HTMLElement).hidden = drafts.length > 0;
@@ -127,6 +128,12 @@ async function showList(mine: number): Promise<void> {
   );
   byId('space', HTMLElement).textContent = t('draftsSpace', { drafts: used.drafts, most: limits.objects, used: bytesText(used.bytes), space: bytesText(limits.bytes) });
   show('list');
+  // from "Make an object": chosen already, and sent only when the person confirms
+  const kept = await keptZip();
+  if (!kept || mine !== place) return;
+  void forgetZip();
+  useZip([kept]);
+  byId('sending-title', HTMLElement).scrollIntoView();
 }
 
 /** `wanted`: a version; undefined for the newest. */

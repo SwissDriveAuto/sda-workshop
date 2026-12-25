@@ -46,6 +46,7 @@ ${copyBox('agent-prompt', 'agentPromptLabel', [['copy-agent-prompt', 'copyAgentP
 <section aria-labelledby="check-title"><h2 id="check-title">${text('checkTitle')}</h2>
 <div id="drop" class="drop"><p>${text('checkIntro')}</p><div class="field"><label for="zip">${text('checkLabel')}</label><input id="zip" type="file" accept=".zip,application/zip" /></div></div>
 <p id="check-status" class="status" role="status"></p>
+${uploads ? `<p id="go-on" class="buttons" hidden><button type="button" id="send-on">${text('makeSend')}</button></p>` : ''}
 <div id="check-details"></div>
 <div id="report-box" hidden>${copyBox('report', 'reportLabel', [['copy-report', 'copyReport']])}</div>
 </section>

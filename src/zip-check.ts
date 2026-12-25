@@ -42,13 +42,14 @@ export function checkZipFile(files: readonly File[], answer: (result: CheckResul
 
 const list = (facts: readonly (readonly [string, string])[]): HTMLElement => element('dl', '', ...facts.flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
 
-export function objectFacts({ name, kind, author, licence, size: { width, length, height } }: NonNullable<CheckResult['object']>): [string, string][] {
+export function objectFacts({ name, kind, author, licence, real, size: { width, length, height } }: NonNullable<CheckResult['object']>): [string, string][] {
   return [
     [t('factName'), foreign(name)],
     [t('factKind'), t(KIND_TEXT[kind])],
     [t('factAuthor'), foreign(author)],
     [t('factLicence'), licence],
     [t('factSize'), t('factSizeValue', { width, length, height })],
+    [t('factReal'), t(real ? 'realYes' : 'realNo')],
   ];
 }
 

@@ -1,21 +1,24 @@
 /** objects — checks the folders in objects/, takes an object from an issue, and makes object releases. See the README, "Objects" and "Object releases". */
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import type { Pool } from 'pg';
+import type { DraftStore } from '../../server/storage.ts';
 import { bytesText } from '../../src/bytes.ts';
 import { ALL, checkChoice, LIST_LIMITS, parseList, type Choice } from '../../src/object-list.ts';
 import { changedEntries, checkEntries, entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './check.ts';
 import { fromIssue } from './from-issue.ts';
 import { readObjects, type CheckedObject } from './index.ts';
-import { isReason, modelKey, WITHDRAWN_KEY, WITHDRAWN_REASONS, type Changes } from './release-format.ts';
+import { HIDDEN_KEY, isReason, modelKey, WITHDRAWN_KEY, WITHDRAWN_REASONS, type Changes } from './release-format.ts';
 import { openSource } from './release-source.ts';
-import { folderToChange, storageToChange } from './release-store.ts';
-import { compareReleases, downloadRelease, writeRelease, type Saved } from './release.ts';
+import { folderToChange, storageToChange, type ReleaseStore } from './release-store.ts';
+import { compareReleases, downloadRelease, joined, writeRelease, type Saved } from './release.ts';
 import { oneLine, passed, type CheckResult } from './result.ts';
 import { planWithdrawal, withdraw, type Withdrawal } from './withdraw.ts';
 
 const USAGE = `Usage: npm run objects -- check [ids…]
        npm run objects -- from-issue <number> [--open]
        npm run objects -- release <folder> [--accounts]
+       npm run objects -- publish [--test | --production] [--yes]
        npm run objects -- compare <folder or address> [<older> [<newer>]]
        npm run objects -- download <folder or address> <folder>
        npm run objects -- withdraw <folder> <object id>
@@ -35,6 +38,15 @@ release: writes a release of all objects into the folder, after the releases tha
   --accounts         Also the approved objects of the accounts, and without the objects that are hidden on the site, from the
                      database and the storage of .env. It changes nothing there.
   --without <id>     Leave out this object of an account. Can be given more than once.
+
+publish: brings the releases in the object storage up to date with objects/, the approved objects of the accounts, and what
+is hidden and withdrawn. Without --yes it only shows what it would do. Safe to repeat, and made for a timer.
+  --test             The settings of .env.test. Without it, those of .env.
+  --production       Necessary with --yes when it is not --test and the storage is not a folder on this computer.
+  --yes              Do it.
+  --quiet            Print nothing when nothing changed.
+  --root, --without  As for release.
+Exit code: 0 done, 1 it stopped, 2 the settings are wrong.
 
 compare: shows what is new, changed and removed. Without ids: the newest release and the one before it.
 
@@ -125,26 +137,28 @@ async function choiceOf({ list, object, country, kind }: { list?: string | undef
   return parseList(await readFile(list));
 }
 
-/** Two objects with one id cannot be in a release. */
-export function joined(own: readonly CheckedObject[], others: readonly CheckedObject[]): CheckedObject[] {
-  const ids = new Set(own.map(({ object }) => object.id));
-  const twice = others.filter(({ object }) => ids.has(object.id)).map(({ object }) => object.id);
-  if (twice.length) throw new Error(`in objects/ and in an account: ${twice.join(', ')}. Nothing was written. Leave out the one of the account with --without <id>.`);
-  return [...own, ...others];
-}
-
-/** Only this command needs the database, so its code loads here. */
-async function approvedObjects(without: string[] = [], log: (line: string) => void): Promise<{ objects: CheckedObject[]; hidden: string[] }> {
-  try {
-    process.loadEnvFile('.env');
-  } catch {
-    // no such file: only the environment counts
-  }
-  const [{ readApproved }, { hiddenObjects }, { openDatabase }, { readSecret, readStorage }, { openStorage }] = await Promise.all([import('./approved.ts'), import('../../server/reports.ts'), import('../../server/db.ts'), import('../../server/settings.ts'), import('../../server/storage.ts')]);
+/** The database and the private storage of the accounts. Only two commands need them, so their code loads here. */
+async function openAccounts(): Promise<{ pool: Pool; drafts: DraftStore }> {
+  const [{ openDatabase }, { readSecret, readStorage }, { openStorage }] = await Promise.all([import('../../server/db.ts'), import('../../server/settings.ts'), import('../../server/storage.ts')]);
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
-  const store = openStorage(readStorage(process.env), readSecret(process.env));
-  const pool = openDatabase(url);
+  const drafts = openStorage(readStorage(process.env), readSecret(process.env));
+  return { pool: openDatabase(url), drafts };
+}
+function loadEnv(file: string): boolean {
+  try {
+    process.loadEnvFile(file);
+    return true;
+  } catch {
+    // no such file: only the environment counts
+    return false;
+  }
+}
+
+async function approvedObjects(without: string[] = [], log: (line: string) => void): Promise<{ objects: CheckedObject[]; hidden: string[] }> {
+  loadEnv('.env');
+  const [{ readApproved }, { hiddenObjects }] = await Promise.all([import('./approved.ts'), import('../../server/reports.ts')]);
+  const { pool, drafts: store } = await openAccounts();
   try {
     const hidden = await hiddenObjects(pool);
     const { objects, notes } = await readApproved(pool, store, without, hidden);
@@ -156,12 +170,47 @@ async function approvedObjects(without: string[] = [], log: (line: string) => vo
   }
 }
 
+const PUBLISH_OPTIONS: readonly string[] = ['root', 'without', 'test', 'production', 'yes', 'quiet'];
+
+/** 0: done, also when nothing changed. 1: it stopped. 2: the settings are wrong. */
+async function runPublish(values: { root?: string | undefined; without?: string[] | undefined; test?: boolean | undefined; production?: boolean | undefined; yes?: boolean | undefined; quiet?: boolean | undefined }, log: (line: string) => void): Promise<number> {
+  const wrong = (why: string): number => (log(`Error: ${why}`), 2);
+  const other = Object.keys(values).find((name) => !PUBLISH_OPTIONS.includes(name));
+  if (other) return wrong(`publish has no option --${other}`);
+  if (values.test && values.production) return wrong('choose --test or --production, not both');
+  if (!loadEnv(values.test ? '.env.test' : '.env') && values.test) return wrong('there is no file .env.test here');
+  const { S3_ENDPOINT, S3_BUCKET, UPLOADS_S3_ENDPOINT, UPLOADS_S3_BUCKET, STORAGE } = process.env;
+  const local = STORAGE === 'local';
+  if (values.yes && !values.test && !values.production && !local) return wrong('this would change the releases that games read. Add --test for the test environment (.env.test), or --production');
+  // everybody can read the one, and nobody the other
+  if (!local && S3_BUCKET && S3_BUCKET === UPLOADS_S3_BUCKET && S3_ENDPOINT === UPLOADS_S3_ENDPOINT) return wrong('S3_BUCKET is the private storage of the uploads (UPLOADS_S3_BUCKET). The releases need one of their own');
+  let target: ReleaseStore;
+  let accounts: Awaited<ReturnType<typeof openAccounts>>;
+  try {
+    target = storageToChange(process.env);
+    accounts = await openAccounts();
+  } catch (err) {
+    return wrong(oneLine((err as Error).message));
+  }
+  const { publish } = await import('./publish.ts');
+  const yes = values.yes === true;
+  const { changed, changes, saved, lists, hidden, notes } = await (async () => publish({ ...accounts, target, own: await readObjects(values.root ?? OBJECTS_FOLDER), without: values.without, yes }))().finally(() => accounts.pool.end());
+  if (!changed && values.quiet) return 0;
+  if (!yes) log('Dry run: nothing is written. Add --yes to do it.');
+  if (!changed) log('Nothing changed.');
+  for (const key of lists) log(`${yes ? 'Written' : 'Would write'}: ${key}${key === HIDDEN_KEY ? ` (hidden now: ${hidden.join(', ') || 'none'})` : ''}`);
+  if (saved) for (const line of savedLines(saved)) log(line);
+  else if (changes) for (const line of ['Would make a new release:', ...changeLines(changes)]) log(line);
+  for (const note of notes) log(`Note: ${note}`);
+  return 0;
+}
+
 export async function run(argv: string[], log: (line: string) => void = console.log): Promise<number> {
   try {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, open: { type: 'boolean' }, release: { type: 'string' }, list: { type: 'string' }, object: { type: 'string', multiple: true }, country: { type: 'string', multiple: true }, kind: { type: 'string', multiple: true }, file: { type: 'string' }, reason: { type: 'string' }, storage: { type: 'boolean' }, yes: { type: 'boolean' }, accounts: { type: 'boolean' }, without: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' } },
+      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, open: { type: 'boolean' }, release: { type: 'string' }, list: { type: 'string' }, object: { type: 'string', multiple: true }, country: { type: 'string', multiple: true }, kind: { type: 'string', multiple: true }, file: { type: 'string' }, reason: { type: 'string' }, storage: { type: 'boolean' }, yes: { type: 'boolean' }, accounts: { type: 'boolean' }, without: { type: 'string', multiple: true }, test: { type: 'boolean' }, production: { type: 'boolean' }, quiet: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     });
     const [command, ...ids] = positionals;
     if (!values.help && command === 'from-issue' && ids.length === 1) return await fromIssue(ids[0]!, values.open === true, log);
@@ -171,10 +220,14 @@ export async function run(argv: string[], log: (line: string) => void = console.
       const own = await readObjects(root);
       const { objects: others, hidden } = values.accounts ? await approvedObjects(values.without, log) : { objects: [], hidden: [] };
       if (hidden.length) log(`Hidden on the site, so left out: ${hidden.join(', ')}`);
-      for (const line of savedLines(await writeRelease(ids[0]!, joined(own.filter(({ object }) => !hidden.includes(object.id)), others)))) log(line);
+      const store = folderToChange(ids[0]!);
+      // (first: it counts also when the release fails)
+      if (values.accounts) await (await import('./publish.ts')).putHidden(store, hidden);
+      for (const line of savedLines(await writeRelease(store, joined(own.filter(({ object }) => !hidden.includes(object.id)), others)))) log(line);
       if (!values.accounts) log('Note: without --accounts, nobody looks which objects are hidden on the site.');
       return 0;
     }
+    if (!values.help && command === 'publish' && !ids.length) return await runPublish(values, log);
     if (!values.help && command === 'compare' && ids.length >= 1 && ids.length <= 3) {
       const { before, after, changes } = await compareReleases(openSource(ids[0]!), ids[1], ids[2]);
       for (const line of [`Before: ${before ?? 'nothing, this is the first release'}`, `After:  ${after}`, ...changeLines(changes)]) log(line);

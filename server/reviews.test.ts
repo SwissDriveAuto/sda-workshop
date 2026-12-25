@@ -6,9 +6,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, describe, test } from 'node:test';
 import { zipSync } from 'fflate';
-import { joined } from '../tools/objects/main.ts';
 import { REVIEW_LENGTH } from '../src/name-length.ts';
-import { compareReleases, writeRelease } from '../tools/objects/release.ts';
+import { run as objectsCommand } from '../tools/objects/main.ts';
+import { publish } from '../tools/objects/publish.ts';
+import { folderToChange, type ReleaseStore } from '../tools/objects/release-store.ts';
+import { compareReleases, downloadRelease, joined, listReleases, writeRelease } from '../tools/objects/release.ts';
+import { planWithdrawal, withdraw } from '../tools/objects/withdraw.ts';
 import { readApproved } from '../tools/objects/approved.ts';
 import { openSource } from '../tools/objects/release-source.ts';
 import { CONFIRMATION } from './confirmation.ts';
@@ -475,7 +478,7 @@ describe('reviews', { skip }, () => {
     // the same objects give the same release
     assert.equal((await writeRelease(target, (await readApproved(site.pool, store)).objects)).added, false);
 
-    assert.throws(() => joined(objects.slice(0, 1), objects), /in objects\/ and in an account: made-up-bench\. Nothing was written/);
+    assert.throws(() => joined(objects.slice(0, 1), objects), /in objects\/ and in an account: made-up-bench\. No release was written/);
     assert.equal(joined(objects.slice(0, 1), objects.slice(1)).length, 2);
     assert.deepEqual((await readApproved(site.pool, store, ['second-bench'])).objects.map((o) => o.object.id), ['made-up-bench']);
     const { rows } = await site.pool.query<{ key: string }>("select f.key from files f join reviews r on r.version_id = f.version_id where f.path = 'model.glb' and r.slug = 'second-bench'");
@@ -484,5 +487,149 @@ describe('reviews', { skip }, () => {
     await site.pool.query("update files set sha256 = $1 where key = $2", [sha256(new Uint8Array(model.length)), rows[0]!.key]);
     await assert.rejects(readApproved(site.pool, store), /second-bench: .*not the version that was approved/);
     await deleteAccount(site.pool, SECRET, (await accountOf(site.pool, P1))!.userId);
+  });
+
+  describe('publish: one run brings the releases up to date', () => {
+    let target: ReleaseStore;
+    let author: Browser;
+    let moderator: Browser;
+    /** What was read from the private storage. */
+    let read: string[] = [];
+    beforeEach(async () => {
+      target = folderToChange(mkdtempSync(path.join(root, 'releases-')));
+      [author, moderator] = [await person(P1), await person(M1, 'maintainer')];
+      read = [];
+    });
+    const go = (options: Partial<Parameters<typeof publish>[0]> = {}) => publish({ pool: site.pool, drafts: { getBytes: async (key, most) => (read.push(key), store.getBytes(key, most)) }, target, own: [], yes: true, ...options });
+    const source = () => openSource(target.name);
+    const count = async () => (await listReleases(source())).length;
+    const list = (key: string) => JSON.parse(readFileSync(path.join(target.name, key), 'utf8')) as { objects: string[]; files: unknown[] };
+    const act = (action: string, object = 'made-up-bench') => moderator.send('POST', '/api/reports', { object, action, newest: 0 });
+
+    test('approved: a release. Again: nothing is read from the private storage, and nothing written', async () => {
+      const id = await approved(author, moderator);
+      const dry = await go({ yes: false });
+      assert.deepEqual([dry.changed, dry.changes?.new, dry.saved, readdirSync(target.name)], [true, ['made-up-bench'], undefined, []]);
+      const first = await go();
+      assert.deepEqual([first.changes?.new, first.lists], [['made-up-bench'], ['hidden.json', 'withdrawn.json']]);
+      // empty lists, because a storage can answer 403 for a file that is not there
+      assert.deepEqual([list('hidden.json').objects, list('withdrawn.json').files], [[], []]);
+      read = [];
+      const again = await go();
+      assert.deepEqual([again.changed, again.saved, read, await count()], [false, undefined, [], 1]);
+      await approved(author, moderator, benchZip({ name: 'A better bench' }), id, 2);
+      assert.deepEqual((await go()).changes, { new: [], changed: ['made-up-bench'], removed: [] });
+      const own = path.join(target.name, 'copy');
+      assert.equal((await downloadRelease(source(), own)).objects, 1);
+    });
+
+    test('hidden: out of the release and on the list; shown again: back', async () => {
+      await approved(author, moderator);
+      await approved(author, moderator, benchZip({ id: 'second-bench' }));
+      await go();
+      await act('hide');
+      assert.deepEqual([(await go()).changes?.removed, list('hidden.json').objects], [['made-up-bench'], ['made-up-bench']]);
+      assert.equal((await go()).changed, false);
+      await act('show');
+      assert.deepEqual([(await go()).changes?.new, list('hidden.json').objects], [['made-up-bench'], []]);
+      // the list also when no release is possible any more
+      await act('hide');
+      await act('hide', 'second-bench');
+      await assert.rejects(go(), /no object for a release/);
+      assert.deepEqual(list('hidden.json').objects, ['made-up-bench', 'second-bench']);
+    });
+
+    test('a blocked author: left out, and not on the list of the hidden ones', async () => {
+      await approved(author, moderator);
+      const other = await person(P2);
+      await approved(other, moderator, benchZip({ id: 'second-bench' }));
+      await go();
+      await setBlocked(site.pool, (await accountOf(site.pool, P1))!.userId, true);
+      const after = await go();
+      assert.deepEqual([after.changes?.removed, list('hidden.json').objects], [['made-up-bench'], []]);
+      assert.match(after.notes.join(), /account of the author is blocked: made-up-bench/);
+    });
+
+    test('a withdrawn object is left out by itself, and the next releases go on', async () => {
+      await approved(author, moderator);
+      // (with a model of its own: a withdrawal counts for every object with the same model)
+      const other = Buffer.from(model.toString('latin1').replace('"name": "w', '"name": "x'), 'latin1');
+      await approved(author, moderator, zipSync({ 'object.json': Buffer.from(JSON.stringify({ ...record, id: 'second-bench' })), 'model.glb': other }));
+      await go();
+      await withdraw(target, await planWithdrawal(target, 'made-up-bench'), 'faulty file');
+      const after = await go();
+      assert.deepEqual([after.changes?.removed, (await listReleases(source())).length], [['made-up-bench'], 2]);
+      assert.match(after.notes.join(), /model is withdrawn: made-up-bench/);
+      assert.equal((await go()).changed, false);
+    });
+
+    test('a withdrawal in the middle of a run: no release, and the model does not come back', async () => {
+      await approved(author, moderator);
+      await go();
+      const id = await approved(author, moderator, benchZip({ id: 'second-bench' }));
+      const during: ReleaseStore = {
+        ...target,
+        async put(key, body, options) {
+          // the index is the last file before the list of the releases
+          if (key.startsWith('releases/')) await withdraw(target, await planWithdrawal(target, 'made-up-bench'), 'faulty file');
+          return target.put(key, body, options);
+        },
+      };
+      await assert.rejects(go({ target: during }), /was withdrawn during this run/);
+      assert.equal(await count(), 1);
+      assert.ok(id);
+    });
+
+    test('two runs at once: one works, the other one changes nothing', async () => {
+      await approved(author, moderator);
+      const runs = await Promise.allSettled([go(), go(), go()]);
+      const good = runs.filter((r) => r.status === 'fulfilled').length;
+      assert.ok(good >= 1);
+      for (const r of runs) if (r.status === 'rejected') assert.match(String(r.reason), /another run is at work/);
+      assert.equal(await count(), 1);
+      assert.equal((await go()).changed, false, 'the lock is gone');
+    });
+
+    test('a run that broke before the list of the releases: the next one finishes', async () => {
+      await approved(author, moderator);
+      const breaks: ReleaseStore = { ...target, put: async (key, body, options) => (key === 'releases.json' ? Promise.reject(new Error('gone')) : target.put(key, body, options)) };
+      await assert.rejects(go({ target: breaks }), /gone/);
+      assert.deepEqual([await count(), (await go()).saved?.added, await count()], [0, true, 1]);
+    });
+
+    test('approved before the database kept the object.json: the files are read, and the release is the same', async () => {
+      await approved(author, moderator);
+      await go();
+      await site.pool.query('update reviews set object = null');
+      read = [];
+      assert.equal((await go()).changed, false);
+      assert.ok(read.length > 0);
+    });
+  });
+
+  test('the command publish: which settings, and no change without a clear word', async (t) => {
+    const saved = { ...process.env };
+    const cwd = process.cwd();
+    const empty = mkdtempSync(path.join(root, 'cwd-'));
+    t.after(() => (process.chdir(cwd), void (process.env = saved)));
+    process.chdir(empty);
+    const command = async (env: NodeJS.ProcessEnv, ...args: string[]) => {
+      process.env = { PATH: saved.PATH, ...env };
+      const lines: string[] = [];
+      return [await objectsCommand(['publish', '--root', path.dirname(BENCH), ...args], (line) => lines.push(line)), lines.join('\n')] as const;
+    };
+    const bucket = { S3_ENDPOINT: 'https://storage.example.test', S3_BUCKET: 'releases', S3_PUBLISH_ACCESS_KEY_ID: 'id', S3_PUBLISH_SECRET_ACCESS_KEY: 'made-up' };
+    for (const [env, args, why] of [
+      [{}, ['--test'], /no file \.env\.test/],
+      [{}, ['--test', '--production'], /not both/],
+      [{}, ['--storage'], /no option --storage/],
+      [bucket, ['--yes'], /Add --test .* or --production/],
+      [{ ...bucket, UPLOADS_S3_ENDPOINT: bucket.S3_ENDPOINT, UPLOADS_S3_BUCKET: 'releases' }, [], /private storage of the uploads/],
+      [{}, [], /S3_ENDPOINT is not set/],
+      [bucket, [], /DATABASE_URL is not set/],
+    ] as const) {
+      const [code, text] = await command(env, ...args);
+      assert.deepEqual([code, why.test(text)], [2, true], text);
+    }
   });
 });

@@ -1,6 +1,6 @@
 /** Writes, compares and downloads object releases. See the README, "Object releases". */
 import { createHash } from 'node:crypto';
-import { checkFiles, LICENCE_TXT, LICENCES, OBJECT_FORMAT, OBJECT_JSON, OBJECT_VERSION, type ObjectSource } from 'your-map-your-rules/tools/object-check';
+import { checkFiles, LICENCE_TXT, LICENCES, OBJECT_FORMAT, OBJECT_JSON, OBJECT_VERSION, type ObjectFile, type ObjectSource } from 'your-map-your-rules/tools/object-check';
 import { fileKey } from 'your-map-your-rules/tools/publish-format';
 import { countryOf } from '../../src/country.ts';
 import { foreign } from '../../src/html.ts';
@@ -8,14 +8,14 @@ import { ALL, chooser, type Choice } from '../../src/object-list.ts';
 import type { CheckedObject } from './index.ts';
 import { creditsKey, INDEX_FIELDS, INDEX_FORMAT, isSha256, jsonBytes, OBJECT_FILES, parseIndex, parsePlaces, parseReleases, PLACES_CREDIT, PLACES_FORMAT, PLACES_LICENCE, placesKey, releaseKey, RELEASE_LIMITS, RELEASES_FORMAT, RELEASES_KEY, type Changes, type PlaceRecord, type PlacesFile, type ReleasedObject, type ReleaseFile, type ReleaseIndex, type ReleaseList, WITHDRAWN_KEY } from './release-format.ts';
 import { folderSource, type Source } from './release-source.ts';
-import { folderToChange, putFile } from './release-store.ts';
+import { folderToChange, putFile, type ReleaseStore } from './release-store.ts';
 import { applyWithdrawn, isWithdrawn, listWithdrawn } from './withdrawn.ts';
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const fileOf = (bytes: Uint8Array): ReleaseFile => ({ sha256: sha256(bytes), size: bytes.byteLength });
 
 /** What a release says, without its files. */
-interface Contents {
+export interface Contents {
   objects: readonly ReleasedObject[];
   places: readonly PlaceRecord[];
 }
@@ -155,12 +155,11 @@ export interface Saved {
 }
 
 /**
- * Puts a release into a folder. Each object is checked again by the engine, as the files and fields that a game gets.
+ * Puts a release into a folder or a storage. Each object is checked again by the engine, as the files and fields that a game gets.
  * `whole`: the release itself, when it exists already. The list of releases is written last: when something is wrong before, the folder still ends with its old release.
  */
-async function save(folder: string, contents: Contents, whole: Release | undefined, fileOfObject: (key: string, file: ReleaseFile, what: string) => Promise<Uint8Array>): Promise<Saved> {
-  const store = folderToChange(folder);
-  const target = folderSource(folder, store);
+async function save(store: ReleaseStore, contents: Contents, whole: Release | undefined, fileOfObject: (key: string, file: ReleaseFile, what: string) => Promise<Uint8Array>): Promise<Saved> {
+  const target = folderSource(store.name, store);
   const gone = isWithdrawn(await listWithdrawn(target));
   const refused = contents.objects.filter(gone).map(({ id }) => id);
   if (refused.length) throw new Error(`the model of ${refused.join(', ')} is withdrawn (${WITHDRAWN_KEY} in the folder), so it cannot be in a release. Nothing was written. Take the object out of objects/, or give it another model.`);
@@ -206,36 +205,64 @@ async function save(folder: string, contents: Contents, whole: Release | undefin
   if (release.placesFile) await putNew(placesKey(sha256(release.placesFile)), release.placesFile);
   await putNew(releaseKey(release.id), release.index);
 
+  // a withdrawal can come in between, and this run may have brought its model back
+  const late = isWithdrawn(await listWithdrawn(target));
+  if (contents.objects.some(late)) {
+    await applyWithdrawn(store, []);
+    throw new Error('an object was withdrawn during this run. No release was made: run it again.');
+  }
   const added = last?.id !== release.id;
   const changes = changesBetween(before, release);
   if (added) await putFile(store, RELEASES_KEY, jsonBytes({ format: RELEASES_FORMAT, version: 1, releases: [...releases, { id: release.id, changes }] } satisfies ReleaseList));
   return { id: release.id, objects: release.objects.length, added, changes, files, bytes };
 }
 
-/** Writes a release of these objects into a folder, after the releases that are there. */
-export async function writeRelease(folder: string, checked: readonly CheckedObject[]): Promise<Saved> {
-  if (!checked.length) throw new Error('there is no object for a release');
-  if (checked.length > RELEASE_LIMITS.objects) throw new Error(`a release has at most ${RELEASE_LIMITS.objects} objects`);
-  const bodies = new Map<string, Uint8Array>();
+/** An approved object without the bytes of its files. */
+export interface ObjectFacts {
+  object: ObjectFile;
+  /** As in a release. Others can be in it too. */
+  files: ReleasedObject['files'];
+}
+export const factsOf = ({ object, files }: CheckedObject): ObjectFacts => ({ object, files: Object.fromEntries(OBJECT_FILES.flatMap((name) => (files.has(name) ? [[name, fileOf(files.get(name)!)]] : []))) as unknown as ReleasedObject['files'] });
+
+/** What a release of these objects says. */
+export function contentsOf(facts: readonly ObjectFacts[]): Contents {
+  if (!facts.length) throw new Error('there is no object for a release');
+  if (facts.length > RELEASE_LIMITS.objects) throw new Error(`a release has at most ${RELEASE_LIMITS.objects} objects`);
   const places: PlaceRecord[] = [];
-  const objects = checked
+  const objects = facts
     .toSorted((a, b) => (a.object.id < b.object.id ? -1 : 1))
     .map(({ object, files }) => {
       const country = countryOf(object);
       if (object.place) places.push({ id: object.id, ...(country ? { country } : {}), place: object.place });
-      const text = files.get(LICENCE_TXT);
-      if (text && text.byteLength > RELEASE_LIMITS.licenceText) throw new Error(`${object.id}: ${LICENCE_TXT} is larger than ${RELEASE_LIMITS.licenceText / 1024} kB`);
-      const own = OBJECT_FILES.flatMap((name) => {
-        const body = files.get(name);
-        if (!body) return [];
-        const file = fileOf(body);
-        bodies.set(fileKey(file.sha256, name), body);
-        return [[name, file] as const];
-      });
+      if ((files[LICENCE_TXT]?.size ?? 0) > RELEASE_LIMITS.licenceText) throw new Error(`${object.id}: ${LICENCE_TXT} is larger than ${RELEASE_LIMITS.licenceText / 1024} kB`);
+      const own = OBJECT_FILES.flatMap((name) => (files[name] ? [[name, { sha256: files[name].sha256, size: files[name].size }] as const] : []));
       const fields = INDEX_FIELDS.map((field) => [field, object[field as keyof typeof object]] as const);
       return Object.fromEntries([...fields, ['files', Object.fromEntries(own)]]) as unknown as ReleasedObject;
     });
-  return save(folder, { objects, places }, undefined, async (key) => bodies.get(key)!);
+  return { objects, places };
+}
+
+/** Two objects with one id cannot be in a release. */
+export function joined<T extends { object: ObjectFile }>(own: readonly T[], others: readonly T[]): T[] {
+  const ids = new Set(own.map(({ object }) => object.id));
+  const twice = others.filter(({ object }) => ids.has(object.id)).map(({ object }) => object.id);
+  if (twice.length) throw new Error(`in objects/ and in an account: ${twice.join(', ')}. No release was written. Leave out the one of the account with --without <id>.`);
+  return [...own, ...others];
+}
+
+/** What would change with these contents: nothing (undefined) when the newest release says the same. It writes nothing. */
+export async function pendingChanges(source: Source, contents: Contents): Promise<Changes | undefined> {
+  const last = (await listReleases(source)).at(-1);
+  if (last?.id === pack(contents).id) return undefined;
+  return changesBetween(last ? await openRelease(source, last.id) : { objects: [], places: [] }, contents);
+}
+
+/** Writes a release of these objects into a folder or a storage, after the releases that are there. */
+export async function writeRelease(to: string | ReleaseStore, checked: readonly CheckedObject[]): Promise<Saved> {
+  const contents = contentsOf(checked.map(factsOf));
+  const bodies = new Map(checked.flatMap(({ files }) => OBJECT_FILES.flatMap((name) => (files.has(name) ? [[fileKey(sha256(files.get(name)!), name), files.get(name)!] as const] : []))));
+  return save(typeof to === 'string' ? folderToChange(to) : to, contents, undefined, async (key) => bodies.get(key)!);
 }
 
 export interface Downloaded extends Saved {
@@ -275,6 +302,6 @@ export async function downloadRelease(source: Source, folder: string, { choice =
       ? { ...contents, id: release.id, index: release.bytes, credits: await verified(source, creditsKey(release.index.credits.sha256), release.index.credits, 'the file of the credits'), ...(release.placesFile ? { placesFile: release.placesFile } : {}) }
       : undefined;
   const has = new Set(release.objects.map(({ id }) => id));
-  const saved = await save(folder, contents, whole, (key, file, what) => verified(source, key, file, what));
+  const saved = await save(folderToChange(folder), contents, whole, (key, file, what) => verified(source, key, file, what));
   return { ...saved, withdrawn, unknown: choice.objects === 'all' ? [] : [...new Set(choice.objects)].filter((id) => !has.has(id)) };
 }

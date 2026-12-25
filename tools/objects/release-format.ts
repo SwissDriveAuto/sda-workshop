@@ -5,6 +5,7 @@
  *
  *   releases.json                      the releases, oldest first; it changes
  *   withdrawn.json                     the models that were taken out of all releases; it changes, and only gets longer
+ *   hidden.json                        the objects that are hidden on the site at the moment; it changes in both directions
  *   releases/<sha256>.json             the index of a release, named by its own hash
  *   files/<aa>/<sha256>.<ext>          models, licence texts, places and credits, by their hash (layout of the engine)
  */
@@ -16,7 +17,7 @@ const MB = 1024 * 1024;
 export const RELEASE_LIMITS = {
   objects: 10_000,
   releases: 1000,
-  /** Of releases.json, of withdrawn.json, of an index, of the places and of the credits. */
+  /** Of releases.json, of withdrawn.json, of hidden.json, of an index, of the places and of the credits. */
   bytes: 32 * MB,
   licenceText: 64 * 1024,
   /** Entries of withdrawn.json. */
@@ -97,6 +98,19 @@ export interface WithdrawnList {
   version: 1;
   /** Sorted by hash, each once. */
   files: WithdrawnFile[];
+}
+
+/**
+ * The ids of the objects that a maintainer has hidden and not shown again: a game does not show them while they are in it.
+ * The release alone cannot say this: an object can also be missing for another reason, and then a game may keep it.
+ */
+export const HIDDEN_FORMAT = 'ymyr-object-hidden';
+export const HIDDEN_KEY = 'hidden.json';
+export interface HiddenList {
+  format: typeof HIDDEN_FORMAT;
+  version: 1;
+  /** Sorted. */
+  objects: string[];
 }
 
 export const releaseKey = (id: string): string => `releases/${id}.json`;
@@ -236,6 +250,12 @@ export function withdrawnBytes(files: WithdrawnFile[]): Uint8Array {
   if (bytes.byteLength > RELEASE_LIMITS.bytes) throw new Error(`${WITHDRAWN_KEY} would be too large`);
   parseWithdrawn(bytes);
   return bytes;
+}
+
+/** The bytes of the list of the hidden objects. */
+export function hiddenBytes(ids: readonly string[]): Uint8Array {
+  if (ids.length > RELEASE_LIMITS.objects) throw new Error(`${HIDDEN_KEY} would have more than ${RELEASE_LIMITS.objects} objects`);
+  return jsonBytes({ format: HIDDEN_FORMAT, version: 1, objects: [...ids].sort() } satisfies HiddenList);
 }
 
 /** The fields that an index takes over from an object.json, always in this order. */

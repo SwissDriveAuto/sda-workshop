@@ -16,6 +16,16 @@ export function isWithdrawn(list: readonly WithdrawnFile[]): (object: Pick<Relea
 }
 
 /**
+ * Writes an empty list when the store has none. Many storages answer 403 and not 404 for a file that does not exist, and a
+ * game that cannot read the list takes nothing. True: it was written.
+ */
+export async function startWithdrawn(store: ReleaseStore): Promise<boolean> {
+  if (await store.head(WITHDRAWN_KEY)) return false;
+  await putFile(store, WITHDRAWN_KEY, withdrawnBytes([]));
+  return true;
+}
+
+/**
  * Adds files to the list of the store, then deletes every file of the list that is still there. The list comes first and
  * is read back: when it breaks later, nobody takes the files any more, and the next run finishes. Returns the whole list.
  */

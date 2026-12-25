@@ -76,6 +76,30 @@ test('the address of a game: optional, with https, and without a part of its own
   assert.throws(() => readSettings({ ...online, GAME_URL: 'http://game.example.test/' }), /GAME_URL/);
 });
 
+test('the games that people may connect: none by default, and a wrong entry is named without its values', () => {
+  const on = { ...ON, UPLOADS: 'on', UPLOADS_STORAGE: 'folder:x' };
+  const game = { id: 'test-game', name: 'Test Game', redirect: 'https://game.example.test/back', secretHash: 'a'.repeat(64), enabled: true };
+  const read = (...games: unknown[]) => readSettings({ ...on, CONNECT_GAMES: JSON.stringify(games) })?.games;
+  assert.equal(readSettings(on)?.games, undefined);
+  assert.equal(read(), undefined);
+  assert.equal(readSettings({ ...ON, CONNECT_GAMES: JSON.stringify([game]) })?.games, undefined, 'not without the uploads');
+  assert.deepEqual(read(game), [game]);
+  assert.ok(read({ ...game, redirect: 'http://localhost:5180/back' }) && read({ ...game, enabled: false }));
+  const wrong: [string, unknown][] = [
+    ['id', 'Test Game'], ['name', ''], ['name', 'two\nlines'], ['redirect', 'http://game.example.test/back'], ['redirect', 'https://game.example.test/#back'], ['redirect', 'https://a:b@game.example.test/'], ['redirect', 'javascript:alert(1)'],
+    ['secretHash', 'the-secret-itself'], ['enabled', 'false'], ['enabled', undefined],
+  ];
+  for (const [field, value] of wrong) {
+    assert.throws(() => read({ ...game, [field]: value }), (error: Error) => {
+      assert.match(error.message, new RegExp(`CONNECT_GAMES: "${field}" of game 1`));
+      return !error.message.includes('the-secret-itself');
+    }, `${field}: ${String(value)}`);
+  }
+  assert.throws(() => read(game, game), /twice/);
+  assert.throws(() => read(...Array.from({ length: 21 }, (_, i) => ({ ...game, id: `game-${i}` }))), /at most 20/);
+  for (const text of ['{', '{}', 'test-game']) assert.throws(() => readSettings({ ...on, CONNECT_GAMES: text }), /CONNECT_GAMES/);
+});
+
 test('the daily cleaning needs a secret and a storage, not the uploads', () => {
   const cleaning = { ...ON, CRON_SECRET: 'c'.repeat(16), UPLOADS_STORAGE: 'folder:x' };
   assert.ok(readSettings(cleaning)?.cleaning);

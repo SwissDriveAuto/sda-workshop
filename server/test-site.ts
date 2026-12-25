@@ -9,6 +9,7 @@ import { openDatabase } from './db.ts';
 import type { Rules } from './limits.ts';
 import type { Mail } from './mail.ts';
 import { migrate, readMigrations } from './migrate.ts';
+import type { Game } from './settings.ts';
 
 const address = process.env.TEST_DATABASE_URL;
 if (!address && process.env.CI) throw new Error('TEST_DATABASE_URL is not set');
@@ -32,6 +33,8 @@ export interface BrowserOptions {
   inspect?: Accounts['inspect'];
   cleaning?: Accounts['cleaning'];
   gameUrl?: string;
+  /** The games that people may connect. */
+  games?: readonly Game[];
   /** Without it, no picture is drawn. */
   draw?: Accounts['draw'];
 }
@@ -61,9 +64,9 @@ export function testSite() {
   });
 
   /** A browser with its cookies. `settled` is done when the work after the answers is. */
-  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning, gameUrl, draw = async () => undefined }: BrowserOptions = {}) {
+  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning, gameUrl, games, draw = async () => undefined }: BrowserOptions = {}) {
     const app = createApp({
-      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console', ...(gameUrl ? { gameUrl } : {}) }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning, draw },
+      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console', ...(gameUrl ? { gameUrl } : {}), ...(games ? { games } : {}) }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning, draw },
       ...(rules ? { rules } : {}),
       refusalMs: 0,
       log: (line) => site.logs.push(line),

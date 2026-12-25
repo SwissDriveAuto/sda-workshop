@@ -20,7 +20,7 @@ import { t } from '../src/i18n.ts';
 import { outputConfig, writeOutput } from '../tools/hosting/output.ts';
 
 const root = path.join(import.meta.dirname, '..');
-const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost:1/never', UPLOADS: 'on', UPLOADS_STORAGE: 'folder:.uploads' };
+const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost:1/never', UPLOADS: 'on', UPLOADS_STORAGE: 'folder:.uploads', CONNECT_GAMES: JSON.stringify([{ id: 'test-game', name: 'Test Game', redirect: 'https://game.example.test/back', secretHash: 'a'.repeat(64), enabled: true }]) };
 let folder = '';
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"/>';
 const pictures = createServer((request, response) => response.writeHead(request.url === '/logo.svg' ? 200 : 404, { 'content-type': 'image/svg+xml' }).end(LOGO));
@@ -75,6 +75,14 @@ test('the page of the uploads is there, linked, and shows the wording that the s
   assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|%title%/i);
 });
 
+test('the page that connects a game is there, names no game itself, and the account lists the connected ones', async () => {
+  const site = path.join(folder, 'output', 'static');
+  const [connect, account] = await Promise.all(['connect.html', 'account.html'].map((name) => readFile(path.join(site, name), 'utf8')));
+  assert.ok(connect!.includes(text('connectNever')) && !connect!.includes('Test Game'));
+  assert.doesNotMatch(connect!, /\s(on[a-z]+|style)\s*=\s*"|<style\b|<form|%title%/i);
+  assert.match(account!, /<ul id="games-list"/);
+});
+
 test('the pages and llms.txt say that one sends an object on the site, and GitHub is the second way', async () => {
   const site = path.join(folder, 'output', 'static');
   const [start, make, llms] = await Promise.all(['index.html', 'make-an-object.html', 'llms.txt'].map((name) => readFile(path.join(site, name), 'utf8')));
@@ -114,11 +122,15 @@ test('the daily cleaning is in the output only when it is set', () => {
 test('the headers of the hosting are those of vercel.json, and every address under /api goes to the function', async () => {
   const vercel = JSON.parse(await readFile(path.join(root, 'vercel.json'), 'utf8')) as { headers: Parameters<typeof outputConfig>[0] };
   const { routes } = JSON.parse(await readFile(path.join(folder, 'output', 'config.json'), 'utf8')) as { routes: { src?: string; dest?: string; headers?: Record<string, string>; continue?: boolean }[] };
-  const [headers, api] = routes;
+  const [headers, api, connect] = routes;
   assert.deepEqual(headers!.headers, Object.fromEntries(vercel.headers[0]!.headers.map(({ key, value }) => [key, value])));
   assert.ok(headers!.continue);
-  for (const address of ['/', '/account.html', '/api/me']) assert.match(address, new RegExp(headers!.src!));
+  for (const address of ['/', '/account.html', '/connect', '/api/me']) assert.match(address, new RegExp(headers!.src!));
   assert.equal(api!.dest, '/api');
+  // the page of the yes: at this address, and never in a frame of another site
+  assert.deepEqual(connect, { src: '^/connect$', dest: '/connect.html' });
+  assert.match(headers!.headers!['Content-Security-Policy']!, /frame-ancestors 'none'/);
+  assert.equal(headers!.headers!['X-Frame-Options'], 'DENY');
   for (const address of ['/api', '/api/me', '/api/sign-in/code']) assert.match(address, new RegExp(api!.src!));
   for (const address of ['/apis', '/objects/api/', '/account.html']) assert.doesNotMatch(address, new RegExp(api!.src!));
 });

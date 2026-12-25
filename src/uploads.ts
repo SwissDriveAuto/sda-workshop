@@ -4,6 +4,7 @@ import { problemText, type Answer } from './account-text.ts';
 import { bytesText } from './bytes.ts';
 import type { CheckResult } from './check.ts';
 import { SHARED_PAGE } from './addresses.ts';
+import { copyText } from './copy.ts';
 import { byId, element, onZip } from './dom.ts';
 import { hideGameLink, showGameLink } from './game-link.ts';
 import { foreign, text } from './html.ts';
@@ -66,6 +67,8 @@ const placeNow = byId('place-now', HTMLElement);
 const submitButton = byId('submit', HTMLButtonElement);
 const backButton = byId('take-back', HTMLButtonElement);
 const title = byId('draft-title', HTMLElement);
+const copyReason = byId('copy-reason', HTMLElement);
+const copyStatus = byId('copy-reason-status', HTMLElement);
 
 /** The draft that is open; undefined in the list. */
 let open: Draft | undefined;
@@ -197,10 +200,16 @@ function showReview({ state, reason, number, versions }: Draft): void {
   const words = byId('reason', HTMLElement);
   words.textContent = reason ?? '';
   words.hidden = !reason;
+  copyReason.hidden = state !== 'needs-changes';
+  copyStatus.textContent = '';
   const newest = versions[0]?.number === number;
   submitButton.hidden = state !== null || !newest || versions.some((v) => v.state === 'in-review');
   backButton.hidden = state !== 'in-review';
 }
+byId('copy-reason-button', HTMLButtonElement).addEventListener('click', () => {
+  const words = byId('reason', HTMLElement);
+  void copyText(words.textContent ?? '', words, copyStatus);
+});
 function onReview(button: HTMLButtonElement, method: 'POST' | 'DELETE', done: MessageKey): void {
   button.addEventListener('click', () => {
     const draft = open;

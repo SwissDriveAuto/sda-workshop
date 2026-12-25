@@ -29,6 +29,7 @@ ${viewHtml()}
 <div class="field"><label for="version">${text('versionLabel')}</label><select id="version" autocomplete="off"></select></div>
 <div id="facts"></div>
 <div class="state"><p id="review-state"></p><blockquote id="reason" class="words" dir="auto" hidden></blockquote>
+<div id="copy-reason" hidden><p class="buttons"><button type="button" id="copy-reason-button">${text('copyReport')}</button></p><p id="copy-reason-status" class="status" role="status"></p></div>
 <p id="in-gallery" hidden><a>${text('seeInGallery')}</a></p>
 <p class="buttons"><button type="button" id="submit" class="main" hidden>${text('reviewSend')}</button><button type="button" id="take-back" hidden>${text('reviewTakeBack')}</button></p></div>
 <form id="place" hidden><h3>${text('placeTitle')}</h3><p id="place-now"></p>

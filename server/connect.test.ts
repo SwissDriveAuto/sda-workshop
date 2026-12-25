@@ -433,7 +433,7 @@ describe('the connection with a game', { skip }, () => {
     const { key } = await connect(author);
     // every 10 seconds for an hour, in two windows
     assert.ok(RULES.readsPerConnection.every(({ max, seconds }) => max > (2 * seconds) / 10));
-    const rules: Rules = { ...RULES, readsPerConnection: [{ max: 2, seconds: 60 }], wrongSecretsPerNetwork: [{ max: 2, seconds: 3600 }], gamesPerNetwork: [{ max: 5, seconds: 3600 }], connectsPerPerson: [{ max: 1, seconds: 3600 }] };
+    const rules: Rules = { ...RULES, readsPerConnection: [{ max: 2, seconds: 60 }], wrongSecretsPerNetwork: [{ max: 2, seconds: 3600 }], gamesPerNetwork: [{ max: 5, seconds: 3600 }], connectsPerPerson: [{ max: 2, seconds: 3600 }] };
     const strict = gameAt({ rules });
     for (const status of [200, 200]) assert.equal((await read(key, undefined, strict)).status, status);
     const wait = await strict.objects(key);

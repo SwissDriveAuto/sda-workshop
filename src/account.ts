@@ -64,6 +64,29 @@ function showAccount(me: Me, focus = false): void {
   show('account', focus ? (me.name ? message : name) : undefined);
 }
 
+/** The switch for the mails to a moderator, where the site has reviews. */
+async function showMails({ role }: Me): Promise<void> {
+  const line = document.getElementById('mails');
+  if (!line) return;
+  line.hidden = true;
+  if (role === 'contributor') return;
+  const answer = await send('GET', '/api/reviews/mails');
+  if (!answer.ok) return refused(answer);
+  const box = byId('review-mails', HTMLInputElement);
+  let saved = answer.body.on === true;
+  box.checked = saved;
+  box.onchange = () => {
+    const on = box.checked;
+    void once(async () => {
+      const changed = await send('PUT', '/api/reviews/mails', { on });
+      if (!changed.ok) return refused(changed);
+      saved = on;
+      say(t(on ? 'mailsOn' : 'mailsOff'), 'good');
+    }).then(() => void (box.checked = saved));
+  };
+  line.hidden = false;
+}
+
 interface Connection {
   id: string;
   game: string;
@@ -110,6 +133,7 @@ async function load(afterSignIn = false): Promise<void> {
   if (afterSignIn && new URLSearchParams(location.search).has('client_id')) return location.replace(`${CONNECT}${location.search}`);
   say(me.name ? (afterSignIn ? t('signedInAs', { name: me.name }) : '') : t('nameMissing'), me.name ? 'good' : undefined);
   showAccount(me, afterSignIn);
+  await showMails(me);
   await showGames();
 }
 

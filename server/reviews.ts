@@ -95,15 +95,12 @@ export function moderatorOrRefuse<T extends Moderator>(person: T): T {
   if (!atLeast(person.role, 'reviewer')) throw new Refusal(404, 'not-found');
   return person;
 }
-/** Nobody decides about an own object, except a maintainer while there is no other one who could. */
-async function mayDecideOwn(db: Pool | PoolClient, { id, role }: Moderator): Promise<boolean> {
-  if (role !== 'maintainer') return false;
-  const { rowCount } = await db.query("select 1 from profiles where role = 'maintainer' and id <> $1 and user_id is not null and not blocked limit 1", [id]);
-  return !rowCount;
-}
+/** Of a profile `m`. Nobody decides about an own object, except a maintainer while there is no other one who could. */
+export const MAY_DECIDE_OWN = "(m.role = 'maintainer' and not exists (select 1 from profiles x where x.role = 'maintainer' and x.id <> m.id and x.user_id is not null and not x.blocked))";
+const mayDecideOwn = async (db: Pool | PoolClient, { id }: Moderator): Promise<boolean> => !!(await db.query(`select 1 from profiles m where m.id = $1 and ${MAY_DECIDE_OWN}`, [id])).rowCount;
 
-const WAITING = "r.state = 'in-review' and not p.blocked";
-const JOINED = 'reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id';
+export const WAITING = "r.state = 'in-review' and not p.blocked";
+export const JOINED = 'reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id';
 
 export interface Waiting {
   id: string;
@@ -126,6 +123,10 @@ export async function waitingReviews(pool: Pool, moderator: Moderator): Promise<
   );
   return rows;
 }
+
+/** Whether a moderator gets a mail when an object waits (`notices.ts`). */
+export const wantsReviewMails = async (pool: Pool, { id }: Moderator): Promise<boolean> => (await pool.query<{ on: boolean }>('select review_mails as "on" from profiles where id = $1', [id])).rows[0]?.on === true;
+export const setReviewMails = (pool: Pool, { id }: Moderator, on: boolean): Promise<unknown> => pool.query('update profiles set review_mails = $2 where id = $1', [id, on]);
 
 /** One version that waits, with everything that a decision needs. `block`: the account of the author, for a maintainer who may block it. */
 export async function reviewOf({ pool, store }: Uploads, moderator: Moderator, reviewId: string): Promise<object> {
@@ -175,7 +176,7 @@ export async function decide({ pool }: Uploads, moderatorId: string, reviewId: s
       const { slug, author, email, ...object } = rows[0];
       if (author === moderator.id && !(await mayDecideOwn(db, moderator))) throw new Refusal(403, 'own');
       if (decision === 'approved') await db.query('update objects set slug = $2 where id = $1', [object.object, slug]);
-      await db.query('update reviews set state = $2, reason = $3, decided_at = now(), decided_by = $4 where id = $1', [reviewId, decision, decision === 'approved' ? '' : reason, moderator.id]);
+      await db.query('update reviews set state = $2, reason = $3, decided_at = now(), decided_by = $4, release_told_at = null where id = $1', [reviewId, decision, decision === 'approved' ? '' : reason, moderator.id]);
       return { review: reviewId, ...object, email: email ?? undefined };
     });
   } catch (error) {

@@ -91,6 +91,33 @@ See it here: ${link}
 `,
 });
 
+/** When a version is in a release. It names no time that nobody can promise. */
+export const releasedMail = (to: string, { name, number }: { name: string; number: number }, link: string): Mail => ({
+  to,
+  subject: 'Your object is ready for the games',
+  text: `Your object: ${foreign(name)} (version ${number})
+
+It is in the objects for the games now. Each game takes new objects at its own rhythm, usually within about a day.
+An object that stops a car, or that stands in the place of a building, first needs a yes in the game.
+
+See it here: ${link}
+`,
+});
+
+/** To a moderator. It says nothing about the objects or their authors. */
+export const waitingMail = (to: string, waiting: number, link: string, account: string): Mail => {
+  const what = waiting === 1 ? '1 object waits for a review' : `${waiting} objects wait for a review`;
+  return {
+    to,
+    subject: `${what} in the SDA Workshop`,
+    text: `${what}: ${link}
+
+You get this mail about once a day at most, while something waits, because you are a moderator of the workshop.
+To stop it, sign in and take the tick away on the page "Your account": ${account}
+`,
+  };
+};
+
 export const codeMail = (to: string, code: string, minutes: number): Mail => ({
   to,
   subject: 'Your code for the SDA Workshop',

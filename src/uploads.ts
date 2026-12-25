@@ -15,7 +15,7 @@ import { placeHtml } from './object-facts.ts';
 import { readCoordinates, readPosition, zipWithPlace, type Position } from './position.ts';
 import { once, send } from './request.ts';
 import { sendZip, type Sent } from './upload.ts';
-import { REVIEW_TEXT, STATE_TEXT, type ReviewState } from './review-text.ts';
+import { ownVersionText, STATE_TEXT, type OwnVersion, type ReviewState } from './review-text.ts';
 import { closeView } from './view.ts';
 import { readFiles, readObject, showModel, type VersionFile } from './version-view.ts';
 import { checkZipFile, resultParts, stopCheck } from './zip-check.ts';
@@ -42,10 +42,11 @@ interface Draft {
   kind: string;
   number: number;
   report: Pick<CheckResult, 'problems' | 'notes'>;
-  versions: { number: number; createdAt: string; state: ReviewState | null }[];
+  versions: (OwnVersion & { createdAt: string })[];
   files: VersionFile[];
   state: ReviewState | null;
   reason: string | null;
+  releasedAt: string | null;
 }
 
 const message = byId('message', HTMLElement);
@@ -195,8 +196,9 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   if (draft.state !== 'refused' && !draft.hidden) void showGameLink({ object: draft.id, version: draft.number }, object);
 }
 /** Where the review of the shown version is, and what the author can do. */
-function showReview({ state, reason, number, versions }: Draft): void {
-  byId('review-state', HTMLElement).textContent = t(REVIEW_TEXT[state ?? 'draft']);
+function showReview(draft: Draft): void {
+  const { state, reason, number, versions } = draft;
+  byId('review-state', HTMLElement).textContent = ownVersionText(draft);
   const words = byId('reason', HTMLElement);
   words.textContent = reason ?? '';
   words.hidden = !reason;

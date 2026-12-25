@@ -10,8 +10,9 @@ import { gameRefusal, json, Refusal, refuse, waitFor, type Call, type Fields, ty
 import type { Inspect } from './inspect.ts';
 import { clientNetworks } from './ip.ts';
 import { keyed, sameText } from './keyed.ts';
-import { CLEANING, CODE, count, countNetworks, deleteOld, DRAWING, forgetCounts, FRESH_SECONDS, isFull, RULES, type Count, type Rule, type Rules } from './limits.ts';
+import { CLEANING, CODE, count, countNetworks, deleteOld, DRAWING, forgetCounts, FRESH_SECONDS, isFull, noticeCounts, RULES, type Count, type Rule, type Rules } from './limits.ts';
 import { codeMail, decisionMail, type SendMail } from './mail.ts';
+import { tellModerators, tellReleased, type Notices } from './notices.ts';
 import type { Decided, Decision } from './reviews.ts';
 import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
 import type { AccountSettings } from './settings.ts';
@@ -156,11 +157,14 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   function tellAuthor({ around }: Call, { email, object, name, number }: Decided, decision: Decision, reason: string): void {
     if (!email) return;
     const send = async (): Promise<void> => {
-      if (await count(pool, [{ key: 'mails', rules: rules.mails }, { key: 'mails-to-new', rules: rules.mailsToNew }])) return;
+      if (await count(pool, noticeCounts(rules))) return;
       await sendMail(decisionMail(email, { name, number }, decision, reason, `${origin}${UPLOADS_PAGE}#${object}`));
     };
     around.after(send().catch((error: unknown) => logError('sending a mail', error)));
   }
+
+  const notices: Notices = { pool, secret, rules, origin, sendMail, logError };
+  const tellAfter = ({ around }: Call, options: Parameters<typeof tellModerators>[1]): void => around.after(tellModerators(notices, options).catch((error: unknown) => logError('telling the moderators', error)));
 
   /** After a decision, and after its answer: the mail, and the picture of an approved object. */
   function afterDecision(call: Call, decided: Decided, decision: Decision, reason: string): void {
@@ -192,16 +196,18 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision, (call, submitter) => tellAfter(call, { submitter })), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
     ...(store && settings.games ? connectRoutes({ pool, store, secret, rules }, { origin, games: settings.games, personOf: (request) => signedIn(auth, pool, request), networks: countVisitor }) : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time
           '/api/clean': {
-            GET: async ({ request }: Call) => {
-              if (!sameText(request.headers.get('authorization') ?? '', `Bearer ${cleaning.secret}`)) return refuse(404, 'not-found');
+            GET: async (call: Call) => {
+              if (!sameText(call.request.headers.get('authorization') ?? '', `Bearer ${cleaning.secret}`)) return refuse(404, 'not-found');
               const until = performance.now() + CLEANING.routeMs;
-              return json(200, { tables: await cleanStorage({ pool, store: cleaning.store }, { until }), waiting: await cleanWaiting(cleaning.store, { until }), ...(store ? { pictures: await drawMissing({ pool, store, draw }, { most: DRAWING.again, until }) } : {}) });
+              // beside the cleaning, so that neither waits for the other
+              if (store) tellAfter(call, { until });
+              return json(200, { ...(store ? { mails: await tellReleased(notices, until) } : {}), tables: await cleanStorage({ pool, store: cleaning.store }, { until }), waiting: await cleanWaiting(cleaning.store, { until }), ...(store ? { pictures: await drawMissing({ pool, store, draw }, { most: DRAWING.again, until }) } : {}) });
             },
           },
         }

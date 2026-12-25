@@ -5,7 +5,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { hiddenObjects } from '../../server/reports.ts';
 import type { DraftStore } from '../../server/storage.ts';
-import { factsOfApproved, listApproved, readFilesOf, sortOut, type Bad } from './approved.ts';
+import { factsOfApproved, listApproved, markReleased, readFilesOf, sortOut, type Bad, type Row } from './approved.ts';
 import type { CheckedObject } from './index.ts';
 import { HIDDEN_KEY, hiddenBytes, RELEASE_LIMITS, WITHDRAWN_KEY, type Changes } from './release-format.ts';
 import { folderSource } from './release-source.ts';
@@ -38,6 +38,10 @@ export interface Published {
   /** Objects of accounts that are not in the release, although they should be: somebody must look at them. */
   bad: Bad[];
   notes: string[];
+  /** Objects of accounts whose version was, or would be, noted in the database as part of a release for the first time. */
+  marked: string[];
+  /** Why that did not work. The release is not touched by this, and the next run tries it again. */
+  markProblem?: string | undefined;
 }
 
 /** Writes the list of the hidden objects when it is another one than before. True: it was, or would be, written. */
@@ -93,24 +97,37 @@ async function run({ pool, drafts, target, own, without, yes }: PublishOptions):
   const sorted = sortOut(rows, new Set(ofGit.map(({ object }) => object.id)));
   const bad = [...sorted.bad];
   const known = sorted.rows.map((row) => ({ row, facts: factsOfApproved(row) })).filter(({ facts }) => !facts || stays(facts));
-  const result = (changes?: Changes, saved?: Saved): Published => {
+  /** `released`: the versions that are in the newest release, or would be. Without a new one among them it asks nothing. */
+  const result = async (released: readonly Row[], changes?: Changes, saved?: Saved): Promise<Published> => {
     if (withdrawn.size) notes.push(`left out, because the model is withdrawn: ${[...withdrawn].join(', ')}`);
-    return { changed: lists.length > 0 || !!changes, changes, saved, lists, hidden, bad, notes };
+    const news = released.filter((row) => !row.released);
+    let marked = news.map(({ slug }) => slug);
+    let markProblem: string | undefined;
+    if (yes && news.length) {
+      try {
+        marked = await markReleased(pool, news, saved?.id ?? (await listReleases(source)).at(-1)!.id);
+      } catch (error) {
+        [marked, markProblem] = [[], (error as Error).message];
+      }
+    }
+    return { changed: lists.length > 0 || !!changes, changes, saved, lists, hidden, bad, notes, marked, markProblem };
   };
 
   const ofGitFacts = ofGit.map(factsOf);
   const facts = known.flatMap((one) => one.facts ?? []);
   // the files are read only when something is new, or when the database does not know enough
-  if (facts.length === known.length && !(await pendingChanges(source, contentsOf(joined(ofGitFacts, facts))))) return result();
+  if (facts.length === known.length && !(await pendingChanges(source, contentsOf(joined(ofGitFacts, facts))))) return result(known.map(({ row }) => row));
   const read = await readFilesOf(drafts, known.map(({ row }) => row));
   bad.push(...read.bad);
   const others = read.objects.filter((checked) => stays(factsOf(checked)));
   if (bad.length && !ofGit.length && !others.length) throw new Error(`no object is left for a release, so the last one stays. ${bad.map(({ id, why }) => `${id}: ${why}`).join('. ')}`);
+  const ids = new Set(others.map(({ object }) => object.id));
+  const released = known.map(({ row }) => row).filter(({ slug }) => ids.has(slug));
   const changes = await pendingChanges(source, contentsOf(joined(ofGitFacts, others.map(factsOf))));
-  if (!changes) return result();
+  if (!changes) return result(released);
   const releases = (await listReleases(source)).length;
   if (releases >= RELEASE_LIMITS.releases * 0.9) notes.push(`the storage has ${releases} releases, and ${RELEASE_LIMITS.releases} is the end`);
-  if (!yes) return result(changes);
+  if (!yes) return result(released, changes);
   const saved = await writeRelease(target, joined(ofGit, others));
-  return result(saved.changes, saved);
+  return result(released, saved.changes, saved);
 }

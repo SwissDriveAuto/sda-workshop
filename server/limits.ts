@@ -83,13 +83,15 @@ export const RULES = {
   triesPerNetwork: [{ max: 30, seconds: HOUR }],
   /** All mails of a day: a stop when somebody misuses the form. */
   mails: [{ max: 500, seconds: DAY }],
-  /** The part of them for addresses without an account and for the mails after a review. The rest is kept for the sign-in of people who have one. */
+  /** The part of them for addresses without an account and for the mails about reviews and releases. The rest is kept for the sign-in of people who have one. */
   mailsToNew: [{ max: 300, seconds: DAY }],
   uploadsPerPerson: [
     { max: 10, seconds: HOUR },
     { max: 30, seconds: DAY },
   ],
   reviewsPerPerson: [{ max: 10, seconds: DAY }],
+  /** Mails to one moderator that objects wait. Shorter than a day: the daily timer can come some minutes earlier than the day before, and must not miss its turn. */
+  reviewMailsPerPerson: [{ max: 1, seconds: 20 * HOUR }],
   reportsPerNetwork: [
     { max: 5, seconds: HOUR },
     { max: 10, seconds: DAY },
@@ -139,6 +141,12 @@ export interface Count {
   key: string;
   rules: readonly Rule[];
 }
+
+/** What a mail counts that no person waits for. */
+export const noticeCounts = (rules: Rules): Count[] => [
+  { key: 'mails', rules: rules.mails },
+  { key: 'mails-to-new', rules: rules.mailsToNew },
+];
 
 /**
  * Counts one use in every counter, or in none when one of them is full: then it answers how many seconds to wait.

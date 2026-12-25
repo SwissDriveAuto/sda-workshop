@@ -345,8 +345,8 @@ export async function draftsOf({ pool }: Uploads, profileId: string): Promise<{ 
 /** One version of a draft with an address for each file, good for a few minutes. `number`: undefined for the newest. */
 export async function draftOf({ pool, store }: Uploads, profileId: string, objectId: string, number: number | undefined): Promise<object> {
   await ownObject(pool, profileId, objectId);
-  const { rows: versions } = await pool.query<{ id: string; number: number; name: string; kind: string; createdAt: Date; report: Report; state: ReviewState | null; reason: string | null }>(
-    'select v.id, v.number, v.name, v.kind, v.created_at as "createdAt", v.report, r.state, r.reason from versions v left join reviews r on r.version_id = v.id where v.object_id = $1 order by v.number desc',
+  const { rows: versions } = await pool.query<{ id: string; number: number; name: string; kind: string; createdAt: Date; report: Report; state: ReviewState | null; reason: string | null; releasedAt: Date | null }>(
+    'select v.id, v.number, v.name, v.kind, v.created_at as "createdAt", v.report, r.state, r.reason, r.released_at as "releasedAt" from versions v left join reviews r on r.version_id = v.id where v.object_id = $1 order by v.number desc',
     [objectId],
   );
   const version = number === undefined ? versions[0] : versions.find((v) => v.number === number);
@@ -357,7 +357,7 @@ export async function draftOf({ pool, store }: Uploads, profileId: string, objec
     id: objectId,
     ...shown,
     hidden: objects[0]?.hidden === true,
-    versions: versions.map((v) => ({ number: v.number, createdAt: v.createdAt, state: v.state })),
+    versions: versions.map((v) => ({ number: v.number, createdAt: v.createdAt, state: v.state, releasedAt: v.releasedAt })),
     seconds: FILE_SECONDS,
     files: await signedFiles(pool, store, version.id),
   };

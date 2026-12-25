@@ -188,13 +188,14 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 - The author gets a mail in plain text, as long as the mails of the day last (`mailsToNew` in `server/limits.ts`, so that enough stay for the sign-in). The page "My objects" shows the same.
 - Approved versions take no space of the author, and the author cannot delete them. To take one out, see [Withdraw an object](#withdraw-an-object).
 - One person can send 10 versions a day.
+- **Block the author:** a maintainer can do it on the page of a review, after a second question. It does the same as `npm run accounts -- block`: the person is signed out and cannot sign in, and everything of the person leaves the list of what waits. No decision is written: the state of the versions stays, so they wait again when the account is let in. Under the list of what waits, a maintainer sees the blocked accounts and can let one in again. An account is shown by its public name and the names of objects that were sent for review, never by its address. Contributors and reviewers can be blocked, not a maintainer and not the own account: only the command does that. See also [Reports](#reports).
 
 | Address | What it does |
 |---|---|
 | `POST /api/draft/review` | `{ id, version }`. Sends the newest version of an own draft |
 | `DELETE /api/draft/review` | `{ id }`. Takes it back, as long as nobody has decided |
-| `GET /api/reviews` | For moderators: what waits, the oldest first. For all others the next ones answer 404, too |
-| `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions |
+| `GET /api/reviews` | For moderators: what waits, the oldest first. For a maintainer also the blocked accounts (at most 200). For all others the next ones answer 404, too |
+| `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions. For a maintainer also `block`: the account of the author, for `POST /api/block` |
 | `POST /api/review` | `{ id, hash, decision, reason }`. `decision`: `approved`, `needs-changes` or `refused` |
 
 **Not there yet:** a second reviewer, comments and the report of an agent.

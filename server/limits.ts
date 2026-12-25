@@ -47,6 +47,8 @@ export const GALLERY_LIST = 1000;
 /** How many objects the list of the reports shows, and how many reports of each. */
 export const REPORT_LIST = 500;
 export const REPORTS_SHOWN = 20;
+/** How many blocked accounts the page of the review shows. */
+export const BLOCKED_LIST = 200;
 /** How long the address of a file of a draft works. */
 export const FILE_SECONDS = 10 * MINUTE;
 /** How long the link to a game works: enough for a review with a weekend in it. */

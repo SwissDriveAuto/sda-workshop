@@ -30,7 +30,7 @@ In the first stage there are no accounts. A GitHub issue or pull request takes t
 
 - **Contributor:** everybody with a confirmed e-mail address. Uploads, comments, suggests a new version of any object.
 - **Reviewer:** named by a maintainer after about five approved objects. Approves objects of others, never their own.
-- **Maintainer:** can overrule, hide, block an account and name reviewers.
+- **Maintainer:** can overrule, hide, block an account and name reviewers. Blocking a contributor or a reviewer is possible on the page of a review and on the page of the reports, and can be undone. What a blocked person sent does not wait any more.
 
 ## Checks
 

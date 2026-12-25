@@ -19,7 +19,8 @@ export function renderReviewPage(): string {
 <p id="signed-out" hidden><a href="${ACCOUNT_PAGE}">${text('uploadsSignIn')}</a></p>
 <section id="list" aria-labelledby="list-title" hidden><h2 id="list-title">${text('reviewList')}</h2>
 <p id="none">${text('reviewNone')}</p>
-<ul id="waiting" class="ways drafts"></ul></section>
+<ul id="waiting" class="ways drafts"></ul>
+<div id="blocked" hidden><h2>${text('blockedTitle')}</h2><p>${text('blockedIntro')}</p><ul id="blocked-accounts" class="ways drafts"></ul></div></section>
 <section id="one" aria-labelledby="one-title" hidden><p><a href="#">${text('reviewAll')}</a></p>
 <h2 id="one-title" tabindex="-1"></h2>
 <p id="one-from"></p>
@@ -38,6 +39,9 @@ ${gameLinkHtml()}
 <form id="decide" class="card"><h3>${text('decideTitle')}</h3>
 <fieldset><legend>${text('decideQuestion')}</legend>${choices}</fieldset>
 <div class="field"><label for="reason">${text('decideReason')}</label><textarea id="reason" rows="5" maxlength="${REVIEW_LENGTH}" autocomplete="off" aria-describedby="reason-hint"></textarea><p class="hint" id="reason-hint">${text('decideReasonHint', { max: REVIEW_LENGTH })}</p></div>
-<p class="buttons"><button type="submit">${text('decideSave')}</button></p></form></section>
+<p class="buttons"><button type="submit">${text('decideSave')}</button></p></form>
+<div id="block" hidden><h3>${text('blockTitle')}</h3>
+<p class="buttons"><button type="button" id="block-start" aria-expanded="false" aria-controls="block-confirm">${text('reportsBlock')}</button></p>
+<div id="block-confirm" class="card" hidden><p id="block-question"></p><p>${text('blockText')}</p><p class="buttons"><button type="button" id="block-yes">${text('blockYes')}</button><button type="button" id="block-no">${text('blockNo')}</button></p></div></div></section>
 </main>`;
 }

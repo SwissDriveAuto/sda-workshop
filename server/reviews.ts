@@ -13,7 +13,7 @@ import { Refusal, waitFor } from './http.ts';
 import type { Report } from './inspect.ts';
 import { keyed } from './keyed.ts';
 import { countIn, FILE_SECONDS, REVIEW_LIST } from './limits.ts';
-import { atLeast, type Role } from './profiles.ts';
+import { atLeast, MAY_BLOCK, type Role } from './profiles.ts';
 import { lock, ownObject, signedFiles, type Uploads } from './uploads.ts';
 
 export const DECISIONS = ['approved', 'needs-changes', 'refused'] as const;
@@ -128,17 +128,17 @@ export async function waitingReviews(pool: Pool, moderator: Moderator): Promise<
   return rows;
 }
 
-/** One version that waits, with everything that a decision needs. */
+/** One version that waits, with everything that a decision needs. `block`: the account of the author, for a maintainer who may block it. */
 export async function reviewOf({ pool, store }: Uploads, moderator: Moderator, reviewId: string): Promise<object> {
-  const { rows } = await pool.query<Waiting & { versionId: string; objectId: string; slug: string; hash: string; report: Report }>(
-    `select r.id, r.slug, r.hash, v.id as "versionId", o.id as "objectId", v.name, v.kind, v.number, v.report, r.submitted_at as "submittedAt", p.name as person, p.id = $1 as own, o.slug is not null as update
+  const { rows } = await pool.query<Waiting & { versionId: string; objectId: string; author: string; mayBlock: boolean; slug: string; hash: string; report: Report }>(
+    `select p.id as author, ${MAY_BLOCK} as "mayBlock", r.id, r.slug, r.hash, v.id as "versionId", o.id as "objectId", v.name, v.kind, v.number, v.report, r.submitted_at as "submittedAt", p.name as person, p.id = $1 as own, o.slug is not null as update
      from ${JOINED} where r.id = $2 and ${WAITING}`,
     [moderator.id, reviewId],
   );
   if (!rows[0]) throw new Refusal(404, 'not-found');
-  const { versionId, objectId, ...review } = rows[0];
+  const { versionId, objectId, author, mayBlock, ...review } = rows[0];
   const { rows: before } = await pool.query<{ number: number; state: Decision; reason: string }>("select v.number, r.state, r.reason from reviews r join versions v on v.id = r.version_id where r.object_id = $1 and r.state <> 'in-review' order by v.number desc", [objectId]);
-  return { ...review, before, mayDecide: !review.own || (await mayDecideOwn(pool, moderator)), seconds: FILE_SECONDS, files: await signedFiles(pool, store, versionId) };
+  return { ...review, ...(mayBlock && atLeast(moderator.role, 'maintainer') ? { block: author } : {}), before, mayDecide: !review.own || (await mayDecideOwn(pool, moderator)), seconds: FILE_SECONDS, files: await signedFiles(pool, store, versionId) };
 }
 
 /** The version that waits in this review. */

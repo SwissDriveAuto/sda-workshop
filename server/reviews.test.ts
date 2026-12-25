@@ -201,6 +201,52 @@ describe('reviews', { skip }, () => {
     assert.equal((await stateOf(author, id))!.state, 'in-review');
   });
 
+  test('block on the page of a review: for a maintainer, with the effect of the command, and back', async () => {
+    const [author, reviewer, maintainer] = [await person(P1), await person(M2, 'reviewer'), await person(M1, 'maintainer')];
+    await draft(author, benchZip({ id: 'secret-draft', name: 'Nobody sees this name' }));
+    const id = await draft(author);
+    await submit(author, id);
+    const review = (await waiting(maintainer))[0]!.id;
+    const see = async (who: Browser) => (await who.send('GET', `/api/review?id=${review}`)).body as { block?: string };
+    const blocked = async (who: Browser) => (await who.send('GET', '/api/reviews')).body.blocked as { id: string; name: string | null; objects: string[]; waiting: number }[] | undefined;
+    const account = (await profile(P1)).id;
+    assert.deepEqual([(await see(maintainer)).block, (await see(reviewer)).block], [account, undefined]);
+    assert.deepEqual([await blocked(maintainer), await blocked(reviewer)], [[], undefined]);
+    assert.deepEqual(answer(await reviewer.send('POST', '/api/block', { account, blocked: true })), [404, 'not-found']);
+
+    assert.equal((await maintainer.send('POST', '/api/block', { account, blocked: true })).status, 200);
+    assert.deepEqual(await waiting(maintainer), [], 'out of the queue');
+    assert.equal((await maintainer.send('GET', `/api/review?id=${review}`)).status, 404);
+    assert.equal((await author.send('GET', '/api/drafts')).status, 401);
+    const [one, ...more] = (await blocked(maintainer))!;
+    assert.deepEqual([one!.id, one!.name, one!.waiting, more.length], [account, null, 1, 0]);
+    assert.equal(one!.objects.length, 1);
+    const said = JSON.stringify((await maintainer.send('GET', '/api/reviews')).body);
+    assert.ok(!said.includes('@') && !said.includes('Nobody sees'), 'no address, and no draft');
+
+    assert.equal((await maintainer.send('POST', '/api/block', { account, blocked: false })).status, 200);
+    assert.deepEqual([(await waiting(maintainer)).map((r) => r.id), await blocked(maintainer)], [[review], []]);
+    const { rows } = await site.pool.query('select blocked, changed_by from block_changes order by id');
+    const by = (await profile(M1)).id;
+    assert.deepEqual(rows, [{ blocked: true, changed_by: by }, { blocked: false, changed_by: by }]);
+  });
+
+  test('block: a reviewer too, but never a maintainer and never the own account', async () => {
+    const [first, second, reviewer] = [await person(M1, 'maintainer'), await person(M2, 'maintainer'), await person(P1, 'reviewer')];
+    const see = async (who: Browser) => {
+      const id = await draft(who, benchZip({ id: `bench-${randomBytes(3).toString('hex')}` }));
+      await submit(who, id);
+      const { rows } = await site.pool.query<{ id: string }>('select id from reviews where object_id = $1', [id]);
+      return (await first.send('GET', `/api/review?id=${rows[0]!.id}`)).body.block;
+    };
+    assert.deepEqual([await see(first), await see(second)], [undefined, undefined]);
+    for (const email of [M1, M2]) assert.deepEqual(answer(await first.send('POST', '/api/block', { account: (await profile(email)).id, blocked: true })), [403, 'maintainer']);
+    const account = await see(reviewer);
+    assert.equal(account, (await profile(P1)).id);
+    assert.equal((await first.send('POST', '/api/block', { account, blocked: true })).status, 200);
+    assert.equal((await reviewer.send('GET', '/api/reviews')).status, 401);
+  });
+
   test('switched off with the uploads', async () => {
     const off = site.browser();
     for (const [method, address] of [['GET', '/api/reviews'], ['GET', '/api/review'], ['POST', '/api/review'], ['POST', '/api/draft/review'], ['DELETE', '/api/draft/review']] as const) assert.equal((await off.send(method, address)).status, 404);

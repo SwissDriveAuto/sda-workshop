@@ -39,7 +39,10 @@ export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, 
       GET: async () => json(200, { objects: await hiddenObjects(pool) }),
     },
     '/api/reports': {
-      GET: async ({ request }) => json(200, { objects: await reportedObjects(pool, maintainerOrRefuse(await personOf(request))) }),
+      GET: async ({ request }) => {
+        maintainerOrRefuse(await personOf(request));
+        return json(200, { objects: await reportedObjects(pool) });
+      },
       POST: async ({ request, body }) => {
         const { id } = maintainerOrRefuse(await personOf(request));
         const { action, newest } = body;

@@ -20,6 +20,8 @@ export interface Profile {
   role: Role;
   blocked: boolean;
 }
+/** Of a profile `p`: a maintainer may block it on a page, so also nobody the own one. Those of maintainers are for the operator. */
+export const MAY_BLOCK = "(p.user_id is not null and p.role <> 'maintainer')";
 const FIELDS = 'p.id, p.name, p.role, p.blocked';
 
 /** The profile of an account, made at the first call. Read anew for each request, so a new role or a block works at once. */

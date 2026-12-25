@@ -1,6 +1,7 @@
 /** The addresses of the review: sending a draft to it, and deciding. */
 import { json, Refusal, type Call, type Routes } from './http.ts';
-import type { Profile } from './profiles.ts';
+import { atLeast, type Profile } from './profiles.ts';
+import { blockedAccounts } from './reports.ts';
 import { decide, isDecision, moderatorOrRefuse, readReason, reviewOf, submit, takeBack, waitingReviews, type Decided, type Decision } from './reviews.ts';
 import { idIn, isVersion } from './upload-routes.ts';
 import type { Uploads } from './uploads.ts';
@@ -21,7 +22,10 @@ export function reviewRoutes(uploads: Uploads, personOf: (request: Request) => P
       },
     },
     '/api/reviews': {
-      GET: async ({ request }) => json(200, { waiting: await waitingReviews(uploads.pool, moderatorOrRefuse(await personOf(request))) }),
+      GET: async ({ request }) => {
+        const moderator = moderatorOrRefuse(await personOf(request));
+        return json(200, { waiting: await waitingReviews(uploads.pool, moderator), ...(atLeast(moderator.role, 'maintainer') ? { blocked: await blockedAccounts(uploads.pool) } : {}) });
+      },
     },
     '/api/review': {
       GET: async ({ request }) => json(200, await reviewOf(uploads, moderatorOrRefuse(await personOf(request)), idIn(new URL(request.url).searchParams.get('id')))),

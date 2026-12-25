@@ -106,7 +106,8 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   // the library waits for the mail, but says nothing about its error
   const mailCode = (email: string, code: string): Promise<void> => sendMail(codeMail(email, code, CODE.seconds / 60)).catch((error: unknown) => logError('sending a mail', error));
   const auth = createAuth({ pool, secret, origin, sendCode: mailCode });
-  const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email}`);
+  // many mail services bring a+1@ and a+2@ to the inbox of a@: they count as one
+  const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email.replace(/\+[^@]*@/, '@')}`);
   const networkKey = (what: 'codes' | 'tries' | 'previews' | 'reports', { request, around }: Call): string => keyed(secret, 'limit', `${what} ${clientNetwork(request, around.connection, ipHeader)}`);
 
   /** Counts, or ends the answer with the time to wait. */

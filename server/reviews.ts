@@ -125,8 +125,8 @@ export async function waitingReviews(pool: Pool, moderator: Moderator): Promise<
 }
 
 /** Whether a moderator gets a mail when an object waits (`notices.ts`). */
-export const wantsReviewMails = async (pool: Pool, { id }: Moderator): Promise<boolean> => (await pool.query<{ on: boolean }>('select review_mails as "on" from profiles where id = $1', [id])).rows[0]?.on === true;
-export const setReviewMails = (pool: Pool, { id }: Moderator, on: boolean): Promise<unknown> => pool.query('update profiles set review_mails = $2 where id = $1', [id, on]);
+export const wantsReviewMails = async (pool: Pool, { id }: Moderator): Promise<boolean> => (await pool.query<{ on: boolean }>('select wants_review_mails as "on" from profiles where id = $1', [id])).rows[0]?.on === true;
+export const setReviewMails = (pool: Pool, { id }: Moderator, on: boolean): Promise<unknown> => pool.query('update profiles set wants_review_mails = $2 where id = $1', [id, on]);
 
 /** One version that waits, with everything that a decision needs. `block`: the account of the author, for a maintainer who may block it. */
 export async function reviewOf({ pool, store }: Uploads, moderator: Moderator, reviewId: string): Promise<object> {

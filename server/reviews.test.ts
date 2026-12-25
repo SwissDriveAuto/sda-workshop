@@ -82,8 +82,8 @@ describe('reviews', { skip }, () => {
   const waiting = async (who: Browser) => (await who.send('GET', '/api/reviews')).body.waiting as { id: string; own: boolean; update: boolean; number: number; name: string }[];
   const look = async (who: Browser, id: string) => (await who.send('GET', `/api/review?id=${id}`)).body as { hash: string; mayDecide: boolean; before: object[]; files: { path: string; url: string }[] };
   const decideAs = async (who: Browser, id: string, decision: string, reason?: string, hash?: string) => who.send('POST', '/api/review', { id, decision, reason, hash: hash ?? (await look(who, id)).hash });
-  /** Only the mails to authors count in this test. */
-  const noReviewMails = () => site.pool.query('update profiles set review_mails = false');
+  /** They are off until a moderator switches them on. */
+  const reviewMailsOn = () => site.pool.query('update profiles set wants_review_mails = true');
   const answer = ({ status, body }: { status: number; body: Record<string, unknown> }) => [status, body.problem];
   const stateOf = async (who: Browser, id: string) => ((await who.send('GET', '/api/drafts')).body.drafts as { id: string; state: string | null; approved: number | null }[]).find((d) => d.id === id);
   /** Sent and approved. */
@@ -98,7 +98,6 @@ describe('reviews', { skip }, () => {
 
   test('from the draft to the release: the author, a moderator, and what each sees', async () => {
     const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
-    await noReviewMails();
     const id = await draft(author);
     assert.deepEqual([(await stateOf(author, id))!.state, (await stateOf(author, id))!.approved], [null, null]);
     assert.deepEqual(await waiting(moderator), [], 'nobody sees a draft');
@@ -130,7 +129,6 @@ describe('reviews', { skip }, () => {
 
   test('needs changes and refused have a text for the author, and the next version has a review of its own', async () => {
     const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
-    await noReviewMails();
     const id = await draft(author);
     await submit(author, id);
     const first = (await waiting(moderator))[0]!.id;
@@ -283,7 +281,6 @@ describe('reviews', { skip }, () => {
 
   test('two moderators at the same time: the first decision counts, and the second one hears it', async () => {
     const [author, one, two] = [await person(P1), await person(M1, 'reviewer'), await person(M2, 'maintainer')];
-    await noReviewMails();
     const id = await draft(author);
     await submit(author, id);
     const review = (await waiting(one))[0]!.id;
@@ -517,7 +514,6 @@ describe('reviews', { skip }, () => {
   test('the mails after a review leave those that are kept for the sign-in, and a gone account gets none', async () => {
     const rules = { ...RULES, mails: [{ max: 4, seconds: 86_400 }], mailsToNew: [{ max: 1, seconds: 86_400 }] };
     const [author, moderator] = [await person(P1), await person(M1, 'reviewer', { rules })];
-    await noReviewMails();
     await approved(author, moderator, benchZip({ id: 'bench-1' }));
     await approved(author, moderator, benchZip({ id: 'bench-2' }));
     assert.equal(site.mails.length, 1);
@@ -937,6 +933,7 @@ describe('reviews', { skip }, () => {
 
     test('one a day to each, also for two at the same moment, without a name or an address of others', async () => {
       const [author, first, second] = [await person(P1), await person(M1, 'reviewer'), await person(M2, 'maintainer')];
+      await reviewMailsOn();
       await author.send('PUT', '/api/me/name', { name: 'Made Up Author' });
       const ids = [await draft(author, benchZip({ id: 'bench-1', name: 'Secret bench' })), await draft(author, benchZip({ id: 'bench-2' }))];
       site.mails = [];
@@ -959,10 +956,11 @@ describe('reviews', { skip }, () => {
       assert.ok(first && second);
     });
 
-    test('not to the one who sent it, a blocked one, a contributor, or one who switched it off', async () => {
+    test('only to one who switched it on; not to the one who sent it, a blocked one or a contributor', async () => {
       const [author, off, blocked] = [await person(P1, 'reviewer'), await person(M1, 'reviewer'), await person(M2, 'reviewer')];
       const other = await person(P2);
-      assert.deepEqual((await off.send('GET', '/api/reviews/mails')).body, { on: true });
+      assert.deepEqual((await off.send('GET', '/api/reviews/mails')).body, { on: false }, 'off at first');
+      await reviewMailsOn();
       assert.deepEqual(answer(await off.send('PUT', '/api/reviews/mails', { on: 'no' })), [400, 'request']);
       assert.deepEqual((await off.send('PUT', '/api/reviews/mails', { on: false })).body, { on: false });
       assert.deepEqual((await off.send('GET', '/api/reviews/mails')).body, { on: false });
@@ -982,6 +980,7 @@ describe('reviews', { skip }, () => {
       const sendMail = (mail: { to: string }) => (mail.to === M1 ? Promise.reject(new Error(M1)) : Promise.resolve(void site.mails.push(mail as (typeof site.mails)[0])));
       const author = await person(P1);
       for (const email of [M1, M2]) await person(email, 'reviewer');
+      await reviewMailsOn();
       const id = await draft(author);
       const breaks = site.browser({ store, sendMail });
       breaks.cookie = author.cookie;
@@ -1011,10 +1010,9 @@ describe('reviews', { skip }, () => {
 
     test('the reminder of the timer: what waits and the person may decide, and it never fails the cleaning', async () => {
       const [author, off, only] = [await person(P1, 'reviewer'), await person(M1, 'reviewer'), await person(M2, 'maintainer')];
-      await noReviewMails();
       await submit(author, await draft(author));
       await author.settled();
-      await site.pool.query('update profiles set review_mails = true');
+      await reviewMailsOn();
       await off.send('PUT', '/api/reviews/mails', { on: false });
       assert.equal(await remind({ rules: { ...RULES, mailsToNew: [{ max: 0, seconds: 86_400 }] } }), 200);
       assert.equal(site.mails.length, 0, 'no mails are left for today');
@@ -1043,6 +1041,7 @@ describe('reviews', { skip }, () => {
     test('an object that comes just after the mail of the day: the timer of the next day tells it, also some minutes early', async () => {
       const author = await person(P1);
       await person(M1, 'reviewer');
+      await reviewMailsOn();
       await submit(author, await draft(author));
       await submit(author, await draft(author, benchZip({ id: 'second-bench' })));
       await author.settled();
@@ -1065,6 +1064,7 @@ describe('reviews', { skip }, () => {
       let send = (): void => undefined;
       const author = await person(P1);
       await person(M1, 'reviewer');
+      await reviewMailsOn();
       const id = await draft(author);
       const slow = site.browser({ store, sendMail: () => new Promise((resolve) => (send = resolve)) });
       slow.cookie = author.cookie;

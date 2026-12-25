@@ -112,7 +112,7 @@ export const waitingMail = (to: string, waiting: number, link: string, account: 
     subject: `${what} in the SDA Workshop`,
     text: `${what}: ${link}
 
-You get this mail about once a day at most, while something waits, because you are a moderator of the workshop.
+You get this mail about once a day at most, while something waits, because you switched it on in the workshop.
 To stop it, sign in and take the tick away on the page "Your account": ${account}
 `,
   };

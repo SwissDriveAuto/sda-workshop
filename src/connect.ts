@@ -20,6 +20,7 @@ let asked: Asked | undefined;
 function refused(answer: Answer): void {
   message.textContent = problemText(answer);
   message.dataset.state = 'bad';
+  message.hidden = false;
 }
 
 async function load(): Promise<void> {
@@ -28,14 +29,13 @@ async function load(): Promise<void> {
   if (!answer.ok) return refused(answer);
   asked = answer.body as unknown as Asked;
   const { game, person } = asked;
-  message.textContent = '';
+  message.hidden = true;
   byId('wants', HTMLElement).textContent = t('connectWants', { game });
   byId('who', HTMLElement).textContent = person ? t('connectAs', { name: person.name }) : t('connectSignedOut');
-  const account = byId('account', HTMLAnchorElement);
-  account.textContent = t(person ? 'connectOther' : 'signInTitle');
   // the page of the account comes back here with the same request
-  account.href = `${ACCOUNT_PAGE}${location.search}`;
-  yes.hidden = !person;
+  for (const link of request.querySelectorAll('a')) link.href = `${ACCOUNT_PAGE}${location.search}`;
+  byId('other', HTMLElement).hidden = yes.hidden = !person;
+  byId('sign-in', HTMLElement).hidden = !!person;
 }
 
 yes.addEventListener('click', () => {

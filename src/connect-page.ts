@@ -10,10 +10,11 @@ export function renderConnectPage(): string {
 <noscript><p>${text('accountNoScript')}</p></noscript>
 <section id="request" aria-labelledby="wants" hidden>
 <h2 id="wants"></h2>
-<p><span id="who"></span> <a id="account" href="${ACCOUNT_PAGE}"></a></p>
+<p id="who"></p>
+<p id="other"><a href="${ACCOUNT_PAGE}">${text('connectOther')}</a></p>
 <h3>${text('connectReadsTitle')}</h3>
 <ul><li>${text('connectReads')}</li><li>${text('connectNever')}</li><li>${text('connectEnds', { page: t('accountTitle') })}</li></ul>
-<p class="buttons"><button type="button" id="yes" class="main">${text('connectYes')}</button><button type="button" id="cancel">${text('connectCancel')}</button></p>
+<p class="buttons"><button type="button" id="yes" class="main">${text('connectYes')}</button><a id="sign-in" class="button" href="${ACCOUNT_PAGE}">${text('signInTitle')}</a><button type="button" id="cancel">${text('connectCancel')}</button></p>
 </section>
 </main>`;
 }

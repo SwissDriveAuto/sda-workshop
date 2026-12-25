@@ -23,6 +23,7 @@ export const PROBLEMS: Readonly<Record<string, MessageKey>> = {
   uploads: 'problemUploads',
   drafts: 'problemDrafts',
   space: 'problemSpace',
+  full: 'problemFull',
   'no-file': 'problemStorage',
   busy: 'problemBusy',
   newer: 'problemNewer',

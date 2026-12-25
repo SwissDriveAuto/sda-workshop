@@ -34,6 +34,12 @@ export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 export const DRAWING = { ms: 10_000, megabytes: 256, bytes: 1024 * 1024, again: 3 } as const;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
+/**
+ * The space of all drafts together, counted in the same way, and from which part of it on the log says so. Approved
+ * versions do not count: a moderator has looked at each, and their authors cannot delete them, so a workshop with many
+ * good objects would stop itself.
+ */
+export const ALL_DRAFTS = { bytes: 20 * 1024 ** 3, note: 0.8 } as const;
 /** How many reviews the list shows. */
 export const REVIEW_LIST = 200;
 /** How many objects of accounts the gallery shows. */
@@ -76,6 +82,8 @@ export const RULES = {
   reports: [{ max: 500, seconds: DAY }],
   /** All uploads of a day: a stop when somebody misuses it. */
   uploads: [{ max: 300, seconds: DAY }],
+  /** The line in the log about the space of all drafts. */
+  spaceNotes: [{ max: 1, seconds: DAY }],
   /** Games that ask for the object behind a link: each time that one opens it, also with a wrong key. */
   previewsPerNetwork: [{ max: 60, seconds: HOUR }],
   /** Of all together, with a good key. */

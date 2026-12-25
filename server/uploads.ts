@@ -13,7 +13,7 @@ import { transaction } from './db.ts';
 import { Refusal, waitFor } from './http.ts';
 import { inspectZip, type Inspect, type Inspection, type Report } from './inspect.ts';
 import { keyed } from './keyed.ts';
-import { CLEANING, countIn, DRAFTS, FILE_SECONDS, INSPECTION, STORAGE, UPLOAD, type Rules } from './limits.ts';
+import { ALL_DRAFTS, CLEANING, count, countIn, DRAFTS, FILE_SECONDS, INSPECTION, STORAGE, UPLOAD, type Rules } from './limits.ts';
 import type { ReviewState } from './reviews.ts';
 import type { DraftStore } from './storage.ts';
 
@@ -25,6 +25,8 @@ export interface Uploads {
   inspect?: Inspect | undefined;
   /** For the tests: another way to draw a picture. */
   draw?: ((glb: Uint8Array) => Promise<unknown>) | undefined;
+  /** A line for the person who runs the site. */
+  log?: ((line: string) => void) | undefined;
 }
 
 /** How long an upload counts and can be checked: a while longer than its address. */
@@ -55,6 +57,26 @@ async function used(db: Pool | PoolClient, profileId: string, except: string | n
   return rows[0]!;
 }
 
+/** The space of all people together, counted as in `used`: also of blocked accounts, whose files are there too. */
+async function usedByAll(db: Pool | PoolClient, except: string | null = null): Promise<number> {
+  const { rows } = await db.query<{ bytes: number }>(
+    `select ((select coalesce(sum(v.bytes), 0) from versions v where v.id not in ${APPROVED})
+       + (select coalesce(sum(u.bytes), 0) from uploads u where u.id is distinct from $1 and ${STILL_OPEN}))::float8 as bytes`,
+    [except],
+  );
+  return rows[0]!.bytes;
+}
+/** One after the other, until the end of the transaction: people who add something at the same moment cannot pass the limit of all together. Always after `lock`. */
+const lockSpace = (db: PoolClient): Promise<unknown> => db.query("select pg_advisory_xact_lock(hashtext('space of all drafts ' || current_schema()))");
+
+/** Tells the log that the space of all drafts gets short (once a day), or that it is full (once a day too). */
+async function noteSpace({ pool, rules, log }: Uploads, full: boolean): Promise<void> {
+  const bytes = await usedByAll(pool);
+  if (!full && bytes < ALL_DRAFTS.bytes * ALL_DRAFTS.note) return;
+  if (await count(pool, [{ key: full ? 'space-full' : 'space-short', rules: rules.spaceNotes }])) return;
+  log?.(`[uploads] all drafts together use ${Math.floor((bytes / ALL_DRAFTS.bytes) * 100)} % of ${ALL_DRAFTS.bytes / 1024 ** 3} GB${full ? '. An upload was refused, because it did not fit' : ''}`);
+}
+
 export async function ownObject(db: Pool | PoolClient, profileId: string, objectId: string): Promise<void> {
   const { rowCount } = await db.query('select 1 from objects where id = $1 and profile_id = $2', [objectId, profileId]);
   // the same for an object of somebody else and for none
@@ -62,7 +84,8 @@ export async function ownObject(db: Pool | PoolClient, profileId: string, object
 }
 
 /** An address for one zip. `objectId`: a new version of this draft. */
-export async function startUpload({ pool, store, secret, rules }: Uploads, profileId: string, zip: { bytes: number; sha256: string }, objectId: string | undefined): Promise<{ id: string; url: string; headers: Record<string, string>; seconds: number }> {
+export async function startUpload(uploads: Uploads, profileId: string, zip: { bytes: number; sha256: string }, objectId: string | undefined): Promise<{ id: string; url: string; headers: Record<string, string>; seconds: number }> {
+  const { pool, store, secret, rules } = uploads;
   const id = randomUUID();
   const key = `${WAITING}${randomUUID()}.zip`;
   await transaction(pool, async (db) => {
@@ -71,6 +94,8 @@ export async function startUpload({ pool, store, secret, rules }: Uploads, profi
     const now = await used(db, profileId);
     if (!objectId && now.drafts >= DRAFTS.objects) throw new Refusal(409, 'drafts');
     if (now.bytes + zip.bytes > DRAFTS.bytes) throw new Refusal(409, 'space');
+    await lockSpace(db);
+    if ((await usedByAll(db)) + zip.bytes > ALL_DRAFTS.bytes) throw new Refusal(503, 'full');
     const wait = await countIn(db, [{ key: keyed(secret, 'limit', `uploads ${profileId}`), rules: rules.uploadsPerPerson }]);
     if (wait) throw waitFor(wait);
     if (await countIn(db, [{ key: 'uploads', rules: rules.uploads }])) throw new Refusal(503, 'uploads');
@@ -78,7 +103,11 @@ export async function startUpload({ pool, store, secret, rules }: Uploads, profi
     await db.query('insert into uploads (id, profile_id, object_id, key, bytes, sha256, confirmation, expires_at) values ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8))', [
       id, profileId, objectId ?? null, key, zip.bytes, zip.sha256, CONFIRMATION, UPLOAD.seconds,
     ]);
+  }).catch(async (error: unknown) => {
+    if (error instanceof Refusal && error.message === 'full') await noteSpace(uploads, true);
+    throw error;
   });
+  await noteSpace(uploads, false);
   const { url, headers } = await store.presignPut(key, { size: zip.bytes, sha256: zip.sha256, contentType: 'application/zip' }, UPLOAD.seconds);
   return { id, url, headers, seconds: UPLOAD.seconds };
 }
@@ -102,9 +131,16 @@ const OTHER_FILE = refusedWith('the file that arrived is not the one that was an
 const TOO_HEAVY = refusedWith('the check could not finish it', 'Make the model simpler, and pack the folder again.');
 
 const NO_ROOM = refusedWith('its files do not fit into the space that you have left', 'Delete a draft that you no longer need, and send it again.');
+const ALL_FULL = refusedWith('the workshop has no space left for new drafts at the moment', 'Your object is not the reason. Send it again another day.');
 
-/** The files do not fit. */
-class NoRoom extends Error {}
+/** The files do not fit: into the space of the person, or into that of all together. */
+class NoRoom extends Error {
+  readonly report: Report;
+  constructor(report: Report) {
+    super('no room');
+    this.report = report;
+  }
+}
 /** The check did not begin, so it does not count. */
 const notBegun = (error: unknown): boolean => error instanceof Refusal && (error.message === 'no-file' || error.response.status === 503);
 
@@ -131,7 +167,10 @@ export async function checkUpload(uploads: Uploads, profileId: string, uploadId:
     try {
       object = await keepVersion(uploads, profileId, upload, lease, inspected.report, inspected.object);
     } catch (error) {
-      if (error instanceof NoRoom) return await refuse(NO_ROOM);
+      if (error instanceof NoRoom) {
+        if (error.report === ALL_FULL) await noteSpace(uploads, true);
+        return await refuse(error.report);
+      }
       throw error;
     }
     await dropZip(uploads, upload);
@@ -231,7 +270,8 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
   const keys = stored.map(({ key }) => key);
   const bytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   const checkRoom = async (db: Pool | PoolClient): Promise<void> => {
-    if ((await used(db, profileId, upload.id)).bytes + bytes > DRAFTS.bytes) throw new NoRoom();
+    if ((await used(db, profileId, upload.id)).bytes + bytes > DRAFTS.bytes) throw new NoRoom(NO_ROOM);
+    if ((await usedByAll(db, upload.id)) + bytes > ALL_DRAFTS.bytes) throw new NoRoom(ALL_FULL);
   };
   // before anything is written, and once more at the end, when no other request can come in between
   await checkRoom(pool);
@@ -245,6 +285,7 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
     await transaction(pool, async (db) => {
       await lock(db, profileId);
       if (upload.objectId) await ownObject(db, profileId, upload.objectId);
+      await lockSpace(db);
       await checkRoom(db);
       const { rowCount } = await db.query('delete from removals where key = any($1) and taken is null', [keys]);
       if (rowCount !== keys.length) throw new Refusal(409, 'busy');

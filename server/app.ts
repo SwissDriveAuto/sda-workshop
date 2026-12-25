@@ -54,7 +54,7 @@ export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (lin
     const code = (error as { code?: unknown } | null)?.code;
     log(`[accounts] ${where}: ${error instanceof Error ? error.constructor.name : typeof error}${typeof code === 'string' ? ` ${code.slice(0, 40)}` : ''}`);
   };
-  const routes = accounts ? accountRoutes(accounts, rules, refusalMs, logError) : {};
+  const routes = accounts ? accountRoutes(accounts, rules, refusalMs, logError, log) : {};
 
   return async (request, around) => {
     const { pathname } = new URL(request.url);
@@ -96,7 +96,7 @@ async function readChange(request: Request, origin: string): Promise<Fields> {
   throw new Refusal(400, 'request');
 }
 
-function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, draw }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
+function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, draw }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void, log: (line: string) => void): Routes {
   const clean = store && cleaner({ pool, store });
   /** After the answer: nobody waits for the storage. */
   const cleanAfter = ({ around }: Pick<Call, 'around'>): void => {
@@ -170,7 +170,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit([{ key: networkKey('previews', call), rules: rules.previewsPerNetwork }])) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit([{ key: networkKey('previews', call), rules: rules.previewsPerNetwork }])) } : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time

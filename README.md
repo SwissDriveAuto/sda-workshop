@@ -144,6 +144,8 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **Limits** (`server/limits.ts`): 10 uploads in an hour and 30 in a day for one person, 20 drafts, 200 MB, and 300 uploads a day for all together. An upload can be checked 5 times. When the unpacked files do not fit into the 200 MB, the upload is refused before anything is written.
 
+**All drafts together** have 20 GB (`ALL_DRAFTS`). It counts like the 200 MB of one person: every version that is not approved, also of a blocked account, and each zip that was announced, until it is checked or its time is over. So many people at the same moment cannot pass it together. Then nobody can send an object, and the page says that the workshop is full. Approved versions do not count: a moderator has looked at each, and their authors cannot delete them, so a workshop with many good objects would stop itself. **From 80 % on, the log has a line** (`[uploads] all drafts together use 83 % of 20 GB`), at most once a day, and one more on a day on which an upload was refused. Nothing is deleted by itself: look for accounts that misuse the site, or make the number larger when the storage has the room.
+
 **Known limits**
 
 - Who deletes the account and signs up again starts the count of uploads at 0. The limit for all together still holds. To close this, something of a deleted person would have to stay.

@@ -22,6 +22,8 @@ All ways end in the same place, with the same check.
 
 **What the site can do so far** (switched off by default): one moderator, a reviewer or a maintainer, decides. Only the author and the moderators see an object in review, and who has its [private link](../README.md#see-a-draft-in-a-game) for a game. See [Review](../README.md#review). Everybody can report an object, and only a maintainer hides one: reports alone do not hide it, however many they are. See [Reports](../README.md#reports).
 
+A draft stays until its author deletes it. The space for drafts has a limit, for one person and for all together; approved objects do not count. See [Uploads](../README.md#uploads).
+
 In the first stage there are no accounts. A GitHub issue or pull request takes the place of "In review", and a maintainer approves. An object comes in as a pull request with its folder, or with an issue form and its zip, which a maintainer turns into a pull request (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ## Roles

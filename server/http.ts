@@ -5,8 +5,8 @@ import type { Surroundings } from './app.ts';
 export type Problem =
   | 'not-found' | 'method' | 'origin' | 'request' | 'server' | 'wait'
   | 'email' | 'mails' | 'code' | 'signed-out' | 'fresh' | `name-${string}`
-  /** An upload: today there were too many of all; too many drafts; no space left; not there yet; checked at this moment. */
-  | 'uploads' | 'drafts' | 'space' | 'no-file' | 'busy'
+  /** An upload: today there were too many of all; too many drafts; no space left, for the person or for all together; not there yet; checked at this moment. */
+  | 'uploads' | 'drafts' | 'space' | 'full' | 'no-file' | 'busy'
   /**
    * A review: not the newest version; this one was there already; another one waits; an approved object keeps its id;
    * another object has it; somebody decided already; an own object; no text for the author, or a long one. And an

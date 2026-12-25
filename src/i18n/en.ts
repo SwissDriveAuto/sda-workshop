@@ -285,6 +285,7 @@ export const en = {
   problemUploads: 'The site takes no more objects today. Please try again tomorrow.',
   problemDrafts: 'You have as many drafts as the site allows. Delete one that you do not need.',
   problemSpace: 'There is not enough space for this object. Delete a draft that you do not need.',
+  problemFull: 'The workshop has no space left for new drafts at the moment. Your object is not the reason. Please try again another day.',
   problemStorage: 'The file did not arrive. Please send it again.',
   problemBusy: 'The site is still busy with another object. Please send it again in a few minutes.',
 

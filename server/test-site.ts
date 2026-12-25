@@ -54,7 +54,7 @@ export function testSite() {
     await admin?.end();
   });
   beforeEach(async () => {
-    for (const table of ['profiles', 'users', 'verifications', 'limits', 'blocked_addresses', 'removals']) await site.pool.query(`delete from ${table}`);
+    for (const table of ['profiles', 'reports', 'hidings', 'users', 'verifications', 'limits', 'blocked_addresses', 'removals']) await site.pool.query(`delete from ${table}`);
     [site.mails, site.logs] = [[], []];
   });
 

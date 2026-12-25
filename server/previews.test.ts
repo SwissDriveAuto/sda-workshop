@@ -206,6 +206,14 @@ describe('the link to a game', { skip }, () => {
     const keys = [keyOf(await switchOn(author, { object: kept, version: 1 })), keyOf(await switchOn(author, { object: gone, version: 1 }))];
     await decide(moderator, await submitted(author, moderator, kept), 'approved');
     assert.equal(((await open(keys[0]))[1] as Opened).state, 'approved');
+    await site.pool.query("insert into hidings (slug) values ('made-up-bench')");
+    await dead(keys[0]!, 'hidden');
+    await link(author, 'DELETE', { object: kept, version: 1 });
+    assert.equal((await link(author, 'POST', { object: kept, version: 1 })).status, 404, 'no link that opens nothing');
+    assert.equal(await rows(), 1);
+    await site.pool.query('update hidings set shown_at = now()');
+    keys[0] = keyOf(await switchOn(author, { object: kept, version: 1 }));
+    assert.equal((await open(keys[0]))[0], 200);
     await deleteAccount(site.pool, SECRET, await userId(P1));
     for (const each of keys) await dead(each, 'the account is deleted');
   });

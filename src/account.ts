@@ -56,6 +56,8 @@ function showAccount(me: Me, focus = false): void {
   name.value = me.name ?? '';
   const moderate = document.getElementById('moderate');
   if (moderate) moderate.hidden = me.role === 'contributor';
+  const maintain = document.getElementById('maintain');
+  if (maintain) maintain.hidden = me.role !== 'maintainer';
   byId('keep', HTMLElement).hidden = !me.approved;
   keepName.checked = false;
   show('account', focus ? (me.name ? message : name) : undefined);

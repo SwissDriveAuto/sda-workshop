@@ -59,6 +59,8 @@ export async function startPreview({ pool, store, secret }: Uploads, subject: Su
     const key = makeKey(secret, seed);
     await db.query('delete from previews where version_id = $1', [versionId]);
     const { rows: made } = await db.query<{ endsAt: Date }>('insert into previews (version_id, seed, key_hash, ends_at) values ($1, $2, $3, now() + make_interval(secs => $4)) returning ends_at as "endsAt"', [versionId, seed, hashOf(secret, key), PREVIEW_SECONDS]);
+    // hidden or blocked: a link would open nothing
+    if (!(await current(db, secret, versionId))) throw new Refusal(404, 'not-found');
     return { key, endsAt: made[0]!.endsAt };
   });
 }

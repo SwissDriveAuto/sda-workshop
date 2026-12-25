@@ -77,8 +77,8 @@ test('the page "Needs work" lists the issues of the file, and words of a strange
 });
 
 test('the accounts are off: no page, no link and no word of them', async () => {
-  for (const name of ['account.html', 'my-objects.html', 'review.html']) assert.ok(!files.includes(name), name);
-  for (const [address, html] of pages) assert.doesNotMatch(html, /account\.html|my-objects|review\.html/, address);
+  for (const name of ['account.html', 'my-objects.html', 'review.html', 'reports.html']) assert.ok(!files.includes(name), name);
+  for (const [address, html] of pages) assert.doesNotMatch(html, /account\.html|my-objects|review\.html|reports\.html|report-form|data-reports/, address);
 });
 
 test('the start page has no script', () => {

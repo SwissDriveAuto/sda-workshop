@@ -20,7 +20,7 @@ All ways end in the same place, with the same check.
 | Needs changes | As before, with the comments | A reviewer asked for a change |
 | Hidden | The author and maintainers | Three reports, or a maintainer |
 
-**What the site can do so far** (switched off): one moderator, a reviewer or a maintainer, decides. Only the author and the moderators see an object in review, and who has its [private link](../README.md#see-a-draft-in-a-game) for a game. See [Review](../README.md#review).
+**What the site can do so far** (switched off): one moderator, a reviewer or a maintainer, decides. Only the author and the moderators see an object in review, and who has its [private link](../README.md#see-a-draft-in-a-game) for a game. See [Review](../README.md#review). Everybody can report an object, and only a maintainer hides one: three reports do not do it by themselves yet. See [Reports](../README.md#reports).
 
 In the first stage there are no accounts. A GitHub issue or pull request takes the place of "In review", and a maintainer approves. An object comes in as a pull request with its folder, or with an issue form and its zip, which a maintainer turns into a pull request (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 

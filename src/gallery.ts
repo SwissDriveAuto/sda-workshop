@@ -1,13 +1,14 @@
 /** The gallery and the page "Needs work": search and filter. The list itself is in the page; this script only hides what does not fit. */
 import { fits, type Entry } from './filter.ts';
+import { hiddenObjects } from './hidden.ts';
 
 const search = document.querySelector<HTMLInputElement>('#search');
 const count = document.querySelector<HTMLElement>('#count');
 // a filter with nothing to choose is not in the page; the id of a filter is the name of its field in an entry
 const selects = [...document.querySelectorAll<HTMLSelectElement>('.filters select')];
-const cards = [...document.querySelectorAll<HTMLElement>('#objects > li')].map((card) => {
-  const { name = '', author = '', kind = '', country = '', place, level, need } = card.dataset;
-  return { card, entry: { name, author, kind, country, place, level, need } satisfies Entry };
+let cards = [...document.querySelectorAll<HTMLElement>('#objects > li')].map((card) => {
+  const { id = '', name = '', author = '', kind = '', country = '', place, level, need } = card.dataset;
+  return { id, card, entry: { name, author, kind, country, place, level, need } satisfies Entry };
 });
 
 function show(): void {
@@ -26,3 +27,9 @@ for (const input of [search, ...selects]) input?.addEventListener('input', show)
 // a browser that comes back to the page can fill the fields in again
 addEventListener('pageshow', show);
 show();
+if (document.querySelector('#objects[data-reports]'))
+  void hiddenObjects().then((hidden) => {
+    for (const { id, card } of cards) if (hidden.has(id)) card.remove();
+    cards = cards.filter(({ id }) => !hidden.has(id));
+    show();
+  });

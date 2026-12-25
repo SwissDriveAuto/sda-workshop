@@ -1,8 +1,9 @@
 import { renderAccountPage } from './account-page.ts';
-import { ACCOUNT_PAGE, GALLERY, MAKE_PAGE, NEEDS_PAGE, REVIEW_PAGE, SEND, UPLOADS_PAGE, WORKSHOP } from './addresses.ts';
+import { ACCOUNT_PAGE, GALLERY, MAKE_PAGE, NEEDS_PAGE, REPORTS_PAGE, REVIEW_PAGE, SEND, UPLOADS_PAGE, WORKSHOP } from './addresses.ts';
 import { escapeHtml, text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { renderMakePage } from './make-page.ts';
+import { renderReportsPage } from './reports-page.ts';
 import { renderReviewPage } from './review-page.ts';
 import { renderUploadsPage } from './uploads-page.ts';
 
@@ -51,6 +52,8 @@ export const PAGES: Readonly<Record<string, { title: MessageKey; body: (on?: Fea
   [ACCOUNT_PAGE]: { title: 'accountTitle', body: (on = NONE) => renderAccountPage(on.uploads) },
   [UPLOADS_PAGE]: { title: 'uploadsTitle', body: renderUploadsPage },
   [REVIEW_PAGE]: { title: 'reviewTitle', body: renderReviewPage },
+  [REPORTS_PAGE]: { title: 'reportsTitle', body: renderReportsPage },
 };
+const WITH_UPLOADS: readonly string[] = [UPLOADS_PAGE, REVIEW_PAGE, REPORTS_PAGE];
 /** The pages that the site has, without those of what is switched off. */
-export const pagesOf = ({ accounts, uploads }: Features): string[] => Object.keys(PAGES).filter((address) => (accounts || address !== ACCOUNT_PAGE) && (uploads || (address !== UPLOADS_PAGE && address !== REVIEW_PAGE)));
+export const pagesOf = ({ accounts, uploads }: Features): string[] => Object.keys(PAGES).filter((address) => (accounts || address !== ACCOUNT_PAGE) && (uploads || !WITH_UPLOADS.includes(address)));

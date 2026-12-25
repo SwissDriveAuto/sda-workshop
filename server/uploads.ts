@@ -280,11 +280,15 @@ export interface Draft {
   state: ReviewState | null;
   /** The newest approved version, which the releases have. */
   approved: number | null;
+  /** A maintainer has hidden the object. */
+  hidden: boolean;
 }
+/** Of an object `o`. */
+const HIDDEN = 'exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null)';
 export async function draftsOf({ pool }: Uploads, profileId: string): Promise<{ drafts: Draft[]; used: Used; limits: typeof DRAFTS }> {
   const { rows } = await pool.query<Draft>(
     `select distinct on (o.id) o.id, v.name, v.kind, v.number as version, v.created_at as "changedAt", r.state,
-       (select max(a.number) from versions a where a.object_id = o.id and a.id in ${APPROVED}) as approved
+       (select max(a.number) from versions a where a.object_id = o.id and a.id in ${APPROVED}) as approved, ${HIDDEN} as hidden
      from objects o join versions v on v.object_id = o.id left join reviews r on r.version_id = v.id where o.profile_id = $1 order by o.id, v.number desc`,
     [profileId],
   );
@@ -301,9 +305,11 @@ export async function draftOf({ pool, store }: Uploads, profileId: string, objec
   const version = number === undefined ? versions[0] : versions.find((v) => v.number === number);
   if (!version) throw new Refusal(404, 'not-found');
   const { id: _, ...shown } = version;
+  const { rows: objects } = await pool.query<{ hidden: boolean }>(`select ${HIDDEN} as hidden from objects o where o.id = $1`, [objectId]);
   return {
     id: objectId,
     ...shown,
+    hidden: objects[0]?.hidden === true,
     versions: versions.map((v) => ({ number: v.number, createdAt: v.createdAt, state: v.state })),
     seconds: FILE_SECONDS,
     files: await signedFiles(pool, store, version.id),
@@ -353,9 +359,9 @@ async function deleteDrafts(db: PoolClient, column: 'o.id' | 'o.profile_id', id:
   return versions.length;
 }
 
-/** The versions whose link to a game is over: by its time, or because the account is blocked or gone, or the version was refused. */
+/** The versions whose link to a game is over: by its time, or because the account is blocked or gone, the version was refused, or the object is hidden. */
 export const ENDED_PREVIEWS = `(select x.version_id from previews x join versions v on v.id = x.version_id join objects o on o.id = v.object_id join profiles p on p.id = o.profile_id left join reviews r on r.version_id = v.id
-  where x.ends_at <= now() or p.blocked or p.user_id is null or r.state = 'refused')`;
+  where x.ends_at <= now() or p.blocked or p.user_id is null or r.state = 'refused' or ${HIDDEN})`;
 
 export interface Cleaned {
   removed: number;

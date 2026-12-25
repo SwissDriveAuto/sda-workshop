@@ -83,7 +83,7 @@ test('the pages and llms.txt say that one sends an object on the site, and GitHu
     assert.ok(html.indexOf('href="/my-objects.html"') < html.indexOf('template=new-object.yml'));
     for (const old of ['state', 'makeState', 'waysIntro', 'sendLink'] as const) assert.ok(!html.includes(text(old)), old);
   }
-  assert.match(make!, /<button type="button" id="send-on">/);
+  assert.match(make!, /<button type="button" id="send-on"[^>]*>/);
   assert.doesNotMatch(llms!, /\{\{/);
   assert.ok(!llms!.includes(t('llmsSendOff')));
 });

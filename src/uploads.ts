@@ -2,6 +2,7 @@
 import { problemText, type Answer } from './account-text.ts';
 import { bytesText } from './bytes.ts';
 import type { CheckResult } from './check.ts';
+import { SHARED_PAGE } from './addresses.ts';
 import { byId, element, onZip } from './dom.ts';
 import { hideGameLink, showGameLink } from './game-link.ts';
 import { foreign, text } from './html.ts';
@@ -57,6 +58,7 @@ const question = byId('confirm', HTMLElement);
 const deleteButton = byId('delete', HTMLButtonElement);
 const placeForm = byId('place', HTMLFormElement);
 const placeText = byId('place-text', HTMLInputElement);
+const inGallery = byId('in-gallery', HTMLElement);
 const front = byId('front', HTMLSelectElement);
 const placeStatus = byId('place-status', HTMLElement);
 const placeNow = byId('place-now', HTMLElement);
@@ -169,15 +171,17 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   showReview(draft);
   showModel(draft.name, draft.files);
   placeForm.hidden = true;
+  inGallery.hidden = true;
   hideGameLink();
   placeForm.reset();
   askFront();
   placeNow.replaceChildren();
-  say(placeStatus, '');
   // the facts are in the file of the object; without them the rest of the page works
   const object = await readObject(draft.files);
   if (!object || open !== draft) return;
   facts.replaceChildren(...resultParts({ ...draft.report, object }));
+  inGallery.hidden = draft.state !== 'approved' || draft.hidden;
+  inGallery.querySelector('a')!.href = `${SHARED_PAGE}#${object.id}`;
   placeNow.innerHTML = placeHtml(object) ?? text('placeNone');
   // the standard has no place for a vehicle, and only the newest version can become a new one
   placeForm.hidden = object.kind === 'vehicle' || draft.versions[0]?.number !== draft.number;
@@ -237,6 +241,7 @@ onZip(useZip);
 function askFront(): void {
   front.disabled = !Array.isArray(readCoordinates(placeText.value));
   byId('front-field', HTMLElement).hidden = front.disabled;
+  say(placeStatus, '');
 }
 placeText.addEventListener('input', askFront);
 const WRONG_PLACE = { outside: 'placeOutside', system: 'placeSystem', unreadable: 'placeUnreadable' } as const;

@@ -32,6 +32,7 @@ ${viewHtml()}
 <div class="field"><label for="version">${text('versionLabel')}</label><select id="version" autocomplete="off"></select></div>
 <div id="facts"></div>
 <div class="state"><p id="review-state"></p><blockquote id="reason" class="words" dir="auto" hidden></blockquote>
+<p id="in-gallery" hidden><a>${text('seeInGallery')}</a></p>
 <p class="buttons"><button type="button" id="submit" hidden>${text('reviewSend')}</button><button type="button" id="take-back" hidden>${text('reviewTakeBack')}</button></p></div>
 <form id="place" hidden><h3>${text('placeTitle')}</h3><p id="place-now"></p>
 <div class="field"><label for="place-text">${text('placeLabel')}</label><input id="place-text" type="text" required maxlength="500" autocomplete="off" aria-describedby="place-hint" /><p class="hint" id="place-hint">${text('placeHint')} ${text('placeNoHouse')}</p><p class="hint"><a href="https://map.geo.admin.ch/#/map?lang=en" target="_blank" rel="noopener noreferrer">${text('placeMap')}</a></p></div>

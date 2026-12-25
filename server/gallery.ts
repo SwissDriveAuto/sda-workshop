@@ -2,7 +2,6 @@
  * The approved objects of the accounts, for everybody: what the next release takes (`tools/objects/approved.ts`), so
  * the newest approved version of each object that is not hidden. Drafts and older versions cannot be reached here.
  */
-import type { Pool } from 'pg';
 import { LICENCE_TXT, MODEL_GLB, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { ANONYMOUS } from '../src/object-list.ts';
 import { Refusal } from './http.ts';
@@ -14,8 +13,9 @@ interface Row {
   anonymous: boolean;
   versionId: string;
   hidden: boolean;
+  picture: string | null;
 }
-const NEWEST = `select distinct on (o.id) r.object, p.anonymous, v.id as "versionId", o.slug, r.decided_at,
+const NEWEST = `select distinct on (o.id) r.object, r.picture, p.anonymous, v.id as "versionId", o.slug, r.decided_at,
     exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null) as hidden
   from reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id
   where r.state = 'approved'`;
@@ -25,11 +25,16 @@ const ORDER = 'order by o.id, v.number desc';
 const publicObject = ({ object, anonymous }: Row): ObjectFile => ({ ...(JSON.parse(object) as ObjectFile), ...(anonymous ? { author: ANONYMOUS } : {}) });
 
 /** What a card of the gallery needs. */
-export type GalleryObject = Pick<ObjectFile, 'id' | 'kind' | 'name' | 'author' | 'licence' | 'real' | 'place'>;
+export type GalleryObject = Pick<ObjectFile, 'id' | 'kind' | 'name' | 'author' | 'licence' | 'real' | 'place'> & { /** The address of its picture; null without one. */ picture: string | null };
 /** The newest first, when there are more than the list holds. */
-export async function galleryObjects(pool: Pool): Promise<GalleryObject[]> {
+export async function galleryObjects({ pool, store }: Uploads): Promise<GalleryObject[]> {
   const { rows } = await pool.query<Row>(`select * from (${NEWEST} ${ORDER}) n where object is not null and not hidden order by decided_at desc limit $1`, [GALLERY_LIST]);
-  return rows.map(publicObject).map(({ id, kind, name, author, licence, real, place }) => ({ id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}) }));
+  return Promise.all(
+    rows.map(async (row) => {
+      const { id, kind, name, author, licence, real, place } = publicObject(row);
+      return { id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}), picture: row.picture && (await store.presignGet(row.picture, FILE_SECONDS)) };
+    }),
+  );
 }
 
 export interface ShownObject {

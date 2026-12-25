@@ -12,9 +12,12 @@ import { compareReleases, writeRelease } from '../tools/objects/release.ts';
 import { readApproved } from '../tools/objects/approved.ts';
 import { openSource } from '../tools/objects/release-source.ts';
 import { CONFIRMATION } from './confirmation.ts';
-import { DRAFTS, RULES } from './limits.ts';
+import { DRAFTS, DRAWING, RULES } from './limits.ts';
 import { decisionMail } from './mail.ts';
 import { accountOf, deleteAccount, profileOf, setBlocked, setRole, type Role } from './profiles.ts';
+import { drawAlone } from '../tools/pictures/object.ts';
+import { PICTURE } from '../src/picture-size.ts';
+import { drawPicture, keepPicture } from './pictures.ts';
 import { hiddenObjects } from './reports.ts';
 import { readReason, versionHash } from './reviews.ts';
 import { openStorage, type DraftStore } from './storage.ts';
@@ -340,6 +343,56 @@ describe('reviews', { skip }, () => {
     for (const bad of ['', '../x', id]) assert.equal((await shown(encodeURIComponent(bad))).status, 404, bad);
   });
 
+  test('the picture: drawn after the approval, only for the gallery, and gone with the object', async () => {
+    const [author, moderator, visitor] = [await person(P1), await person(M1, 'maintainer', { draw: drawPicture }), site.browser({ store })];
+    const picture = async () => ((await visitor.send('GET', '/api/objects')).body.objects as { picture: string | null }[])[0]?.picture;
+    await approved(author, moderator);
+    await moderator.settled();
+    const address = await picture();
+    const file = await visitor.fetch(new Request(`${ORIGIN}${address}`));
+    assert.equal(file.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), await drawAlone(model), 'the same as in the build');
+    assert.equal((await site.pool.query("select 1 from removals where key like 'pictures/%'")).rowCount, 0);
+    await moderator.send('POST', '/api/reports', { object: 'made-up-bench', action: 'hide', newest: 0 });
+    assert.equal(await picture(), undefined);
+    assert.deepEqual(site.logs, []);
+  });
+
+  test('without a picture the approval counts all the same, and the daily cleaning tries again', async () => {
+    const good = await drawAlone(model);
+    const wrong = Buffer.from(good);
+    wrong.writeUInt32BE(PICTURE.width + 1, 16);
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer', { draw: () => Promise.reject(new Error('it broke')) })];
+    await approved(author, moderator);
+    await moderator.settled();
+    const list = async () => (await author.send('GET', '/api/objects')).body.objects as { picture: string | null }[];
+    assert.deepEqual((await list()).map((o) => o.picture), [null]);
+    assert.deepEqual(site.logs, ['[accounts] drawing a picture: Error']);
+    const secret = 'a secret of the timer';
+    const clean = async (draw: () => Promise<unknown>) => {
+      const timer = site.browser({ store, draw, cleaning: { secret, store } });
+      return (await timer.fetch(new Request(`${ORIGIN}/api/clean`, { headers: { authorization: `Bearer ${secret}` } }))).json() as Promise<{ pictures: object }>;
+    };
+    for (const bad of [undefined, 'x', new Uint8Array(100), wrong, good.subarray(0, -20), Buffer.concat([good, new Uint8Array(DRAWING.bytes)])]) assert.deepEqual((await clean(async () => bad)).pictures, { drawn: 0, failed: 1 });
+    assert.deepEqual(files().filter((name) => name.includes('pictures')), []);
+    assert.deepEqual((await clean(async () => good)).pictures, { drawn: 1, failed: 0 });
+    assert.deepEqual((await clean(async () => good)).pictures, { drawn: 0, failed: 0 });
+    assert.ok((await list())[0]!.picture);
+    assert.equal(files().filter((name) => name.includes('pictures')).length, 1);
+  });
+
+  test('two drawings of one picture at the same moment: one stays, and the other goes away', async () => {
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    await approved(author, moderator);
+    await moderator.settled();
+    const { rows } = await site.pool.query<{ id: string }>('select id from reviews');
+    const good = await drawAlone(model);
+    await Promise.all([1, 2].map(() => keepPicture({ pool: site.pool, store, draw: async () => good }, rows[0]!.id)));
+    await cleanStorage({ pool: site.pool, store });
+    assert.equal(files().filter((name) => name.includes('pictures')).length, 1);
+    await keepPicture({ pool: site.pool, store, draw: () => assert.fail('it has one') }, rows[0]!.id);
+  });
+
   test('a hidden object is in no release, and comes back when it is shown again', async () => {
     const [author, moderator] = [await person(P1), await person(M1, 'maintainer')];
     await approved(author, moderator);
@@ -399,7 +452,7 @@ describe('reviews', { skip }, () => {
     await approved(author, moderator, benchZip({ id: 'bench-2' }));
     assert.equal(site.mails.length, 1);
     assert.equal(await moderator.code(M1).then((code) => code.length), 6, 'the sign-in works on');
-    assert.deepEqual(site.logs, []);
+    assert.deepEqual(site.logs.filter((line) => !line.includes('a picture')), []);
   });
 
   test('a limit for one person', async () => {

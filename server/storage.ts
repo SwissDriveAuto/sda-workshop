@@ -50,7 +50,12 @@ export function withTimeLimit(store: DraftStore, ms: number = STORAGE.ms): Draft
 async function listFolder(dir: string, prefix: string): Promise<Listed> {
   const entries = await readdir(path.join(dir, prefix), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? [] : Promise.reject(error)));
   const files = [];
-  for (const entry of entries) if (entry.isFile()) files.push({ key: `${prefix}${entry.name}`, written: (await stat(path.join(dir, prefix, entry.name))).mtime });
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    // another cleaning can delete it at this moment
+    const found = await stat(path.join(dir, prefix, entry.name)).catch((error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? undefined : Promise.reject(error)));
+    if (found) files.push({ key: `${prefix}${entry.name}`, written: found.mtime });
+  }
   return { files };
 }
 

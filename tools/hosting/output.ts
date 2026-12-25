@@ -5,7 +5,8 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'vite';
-import { PROCESS_FILE } from '../../server/inspect.ts';
+import { INSPECT_PROCESS } from '../../server/inspect.ts';
+import { PICTURE_PROCESS } from '../../server/pictures.ts';
 import { readSettings } from '../../server/settings.ts';
 import { storageOrigin } from '../../server/storage.ts';
 
@@ -17,7 +18,7 @@ interface HeaderRule {
 }
 
 /** The pages may also send to the storage of the uploads and read from it. All other addresses stay blocked. */
-export const withStorage = (policy: string, storage: string | undefined): string => (storage ? `${policy}; connect-src 'self' ${storage}` : policy);
+export const withStorage = (policy: string, storage: string | undefined): string => (storage ? `${policy}; connect-src 'self' ${storage}; img-src 'self' ${storage}` : policy);
 
 /** The headers of `vercel.json` and the way to the function, in the form of the output folder. `storage`: its origin, when files come from another address. `cleaning`: with the daily cleaning. */
 export function outputConfig(rules: readonly HeaderRule[], storage?: string, cleaning = false): object {
@@ -51,8 +52,8 @@ export async function writeOutput(site: string, out: string, storage?: string, c
   await mkdir(out, { recursive: true });
   await cp(site, path.join(out, 'static'), { recursive: true });
   await bundle('server/function.ts', folder, 'index.mjs');
-  // the check of a zip runs in a process of its own
-  await bundle('server/object-process.ts', folder, PROCESS_FILE);
+  // the work on files of strangers runs in processes of its own
+  for (const name of [INSPECT_PROCESS, PICTURE_PROCESS]) await bundle(`server/${name}.ts`, folder, `${name}.mjs`);
   await writeFile(path.join(folder, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }));
   await writeFile(path.join(out, 'config.json'), JSON.stringify(outputConfig(headers, storage, cleaning), null, 2));
 }

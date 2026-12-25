@@ -23,6 +23,8 @@ export interface Uploads {
   secret: string;
   rules: Rules;
   inspect?: Inspect | undefined;
+  /** For the tests: another way to draw a picture. */
+  draw?: ((glb: Uint8Array) => Promise<unknown>) | undefined;
 }
 
 /** How long an upload counts and can be checked: a while longer than its address. */

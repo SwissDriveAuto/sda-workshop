@@ -13,6 +13,7 @@ import { promisify } from 'node:util';
 import { zipSync } from 'fflate';
 import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
 import { inspectZip } from '../server/inspect.ts';
+import { drawPicture, isPicture } from '../server/pictures.ts';
 import { storageOrigin } from '../server/storage.ts';
 import { outputConfig, writeOutput } from '../tools/hosting/output.ts';
 
@@ -63,8 +64,8 @@ test('with a storage at another address, the pages may talk to it and to nothing
   const policy = (storage?: string): string => (outputConfig(rules, storage) as { routes: { headers: Record<string, string> }[] }).routes[0]!.headers['Content-Security-Policy']!;
   assert.equal(policy(), "default-src 'self'");
   const s3 = { endpoint: 'https://storage.example.test/path', region: 'x', bucket: 'drafts', accessKeyId: 'a', secretAccessKey: 'b' };
-  assert.equal(policy(storageOrigin({ ...s3, forcePathStyle: true })), "default-src 'self'; connect-src 'self' https://storage.example.test");
-  assert.equal(policy(storageOrigin({ ...s3, forcePathStyle: false })), "default-src 'self'; connect-src 'self' https://drafts.storage.example.test");
+  assert.equal(policy(storageOrigin({ ...s3, forcePathStyle: true })), "default-src 'self'; connect-src 'self' https://storage.example.test; img-src 'self' https://storage.example.test");
+  assert.equal(policy(storageOrigin({ ...s3, forcePathStyle: false })), "default-src 'self'; connect-src 'self' https://drafts.storage.example.test; img-src 'self' https://drafts.storage.example.test");
   assert.equal(storageOrigin({ folder: '/x' }), undefined);
 });
 
@@ -90,11 +91,13 @@ test('the check of a zip runs without the packages beside it', async () => {
   const zip = zipSync({ 'object.json': await readFile(path.join(bench, 'object.json')), 'model.glb': await readFile(path.join(bench, 'model.glb')) });
   const inspected = await inspectZip(zip, undefined, pathToFileURL(path.join(folder, 'output', 'functions', 'api.func', 'object-process.mjs')));
   assert.equal(inspected?.object?.files.length, 2);
+  const picture = await drawPicture(inspected!.object!.files.find((file) => file.path === 'model.glb')!.bytes, undefined, pathToFileURL(path.join(folder, 'output', 'functions', 'api.func', 'picture-process.mjs')));
+  assert.ok(isPicture(picture));
 });
 
 test('the function is one file that runs without the packages beside it', async () => {
   const func = path.join(folder, 'output', 'functions', 'api.func');
-  assert.deepEqual((await readdir(func)).sort(), ['.vc-config.json', 'index.mjs', 'object-process.mjs']);
+  assert.deepEqual((await readdir(func)).sort(), ['.vc-config.json', 'index.mjs', 'object-process.mjs', 'picture-process.mjs']);
   assert.equal((JSON.parse(await readFile(path.join(func, '.vc-config.json'), 'utf8')) as { handler: string }).handler, 'index.mjs');
   // a server that calls the function as the hosting does
   const runner = path.join(folder, 'run.mjs');

@@ -135,7 +135,7 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 **What cannot happen**
 
 - Nobody sees a draft of somebody else, except with [a link](#see-a-draft-in-a-game) that the author or a moderator switched on: the answer is the same as for one that does not exist.
-- The server chooses the names in the storage, and stores three types only: JSON, the model, and "some bytes". So no file of a stranger becomes a page. The storage must be at another address than the site.
+- The server chooses the names in the storage, and stores three types of a stranger only: JSON, the model, and "some bytes". The pictures of the gallery are its own. So no file of a stranger becomes a page. The storage must be at another address than the site.
 - Requests at the same moment cannot pass a limit together, and zips on their way count.
 - No file is forgotten: each one in the storage is in the table `files` or in `removals`, and it is in `removals` before it is written. What the storage does not delete is tried again.
 - A slow storage does not stop the site: each request to it has a time limit (20 seconds), and nothing keeps a connection of the database while it waits for one.
@@ -197,7 +197,7 @@ With the uploads on, the gallery also shows the approved objects of the accounts
 - **The gallery shows what the next `release --accounts` takes** (`server/gallery.ts`): the newest approved version of each object, not the hidden ones, and "Anonymous contributor" where the person wanted it. When `objects/` has the same id, the page shows that one. Only `--without` and withdrawn models are not known here.
 - **Drafts cannot be reached here:** an object is asked by the id that its approval gave it, and the answer has the approved version only. A hidden object answers 404, except to a maintainer, who must be able to look at it.
 - **Files:** the model and the text of its licence, as in a release, through addresses that work for 10 minutes. The other files of the author (`source/`) and the `object.json` as it was sent stay private: they can hold a name that the person took back.
-- There is no picture on the card yet: the build makes the pictures, and it does not know these objects.
+- **The picture** (`server/pictures.ts`): the server draws it after the approval, with the code of the build, from the model that was approved. No browser sends one. It runs in a process of its own, like the check of a zip, with 10 seconds and little memory, and the server keeps the result only when it is a PNG of the right size. The largest object of the standard needs about 1 second and 175 MB. The approval does not wait for it: without a picture the card has a text. The daily cleaning tries up to 3 missing ones again while the uploads are on, and `npm run accounts -- pictures` all of them. A hidden object gives no address of its picture; one that a browser got before works for 10 minutes at most, like those of the files.
 
 | Address | What it does |
 |---|---|

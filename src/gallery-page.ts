@@ -4,6 +4,7 @@ import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, NEEDS_PAGE, needs
 import { bytesText } from './bytes.ts';
 import { REASON_TEXT } from './report-text.ts';
 import { REPORT_LENGTH } from './name-length.ts';
+import { PICTURE } from './picture-size.ts';
 import { countryOf, type Country } from './country.ts';
 import { escapeHtml, foreign, foreignHtml, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
@@ -47,8 +48,10 @@ const builtCard = (object: ObjectFile, { width, height }: PictureSize): string =
   const address = objectPage(object.id);
   return card(object, address, `<img src="${address}${PICTURE_FILE}" width="${width}" height="${height}" alt="" loading="lazy" decoding="async" />`);
 };
-/** Of an account. The build makes the pictures, so there is none of it. */
-export const sharedCard = (object: CardObject): string => card(object, `${SHARED_PAGE}#${object.id}`, `<p class="no-picture">${text('cardNoPicture')}</p>`);
+/** Of an account. `picture`: its address; null while there is none. */
+export const sharedCard = ({ picture, ...object }: CardObject & { picture: string | null }): string =>
+  card(object, `${SHARED_PAGE}#${object.id}`, picture ? `<img src="${escapeHtml(picture)}" width="${PICTURE.width}" height="${PICTURE.height}" alt="" loading="lazy" decoding="async" />` : NO_PICTURE);
+export const NO_PICTURE = `<p class="no-picture">${text('cardNoPicture')}</p>`;
 
 /** The words around the author come from the catalog, the author from a file. */
 const byAuthor = (author: string): string => {

@@ -1,4 +1,4 @@
-import { ACCOUNT_PAGE, UPLOADS_PAGE } from './addresses.ts';
+import { ACCOUNT_PAGE } from './addresses.ts';
 import { gameLinkHtml } from './game-link-html.ts';
 import { text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
@@ -10,9 +10,7 @@ const CHOICES: readonly (readonly [string, MessageKey])[] = [['approved', 'decid
 /** The body of the page for the moderators. Its script shows what waits, or one version (`#<id of the review>`). */
 export function renderReviewPage(): string {
   const choices = CHOICES.map(([value, key]) => `<label class="choice"><input type="radio" name="decision" value="${value}" required autocomplete="off" /> ${text(key)}</label>`).join('\n');
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" class="wide" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${UPLOADS_PAGE}">${text('uploadsTitle')}</a> <a href="${ACCOUNT_PAGE}">${text('accountLink')}</a></nav>
+  return `<main id="content" class="wide" tabindex="-1">
 <h1>${text('reviewTitle')}</h1>
 <p id="message" class="status" role="status" tabindex="-1">${text('accountLoading')}</p>
 <noscript><p>${text('accountNoScript')}</p></noscript>
@@ -21,8 +19,7 @@ export function renderReviewPage(): string {
 <p id="none">${text('reviewNone')}</p>
 <ul id="waiting" class="ways drafts"></ul>
 <div id="blocked" hidden><h2>${text('blockedTitle')}</h2><p>${text('blockedIntro')}</p><ul id="blocked-accounts" class="ways drafts"></ul></div></section>
-<section id="one" aria-labelledby="one-title" hidden><p><a href="#">${text('reviewAll')}</a></p>
-<h2 id="one-title" tabindex="-1"></h2>
+<section id="one" aria-labelledby="one-title" hidden><div class="title-row"><h2 id="one-title" tabindex="-1"></h2><a href="#">${text('reviewAll')}</a></div>
 <p id="one-from"></p>
 <div class="object"><div id="view" data-state="picture">
 ${viewHtml()}

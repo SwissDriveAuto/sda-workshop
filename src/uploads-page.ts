@@ -12,9 +12,7 @@ const DIRECTIONS: readonly MessageKey[] = ['north', 'northEast', 'east', 'southE
 export function renderUploadsPage(): string {
   const confirmations = CONFIRMATIONS[CONFIRMATION]!.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
   const directions = DIRECTIONS.map((key, i) => `<option value="${i * 45}">${text(key)}</option>`).join('');
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" class="wide" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${ACCOUNT_PAGE}">${text('accountLink')}</a></nav>
+  return `<main id="content" class="wide" tabindex="-1">
 <h1>${text('uploadsTitle')}</h1>
 <p>${text('uploadsIntro')}</p>
 <p id="message" class="status" role="status" tabindex="-1">${text('accountLoading')}</p>
@@ -24,8 +22,7 @@ export function renderUploadsPage(): string {
 <p id="none">${text('draftsNone')}</p>
 <ul id="drafts" class="ways drafts"></ul>
 <p id="space" class="hint"></p></section>
-<section id="draft" aria-labelledby="draft-title" hidden><p><a href="#">${text('draftsBack')}</a></p>
-<h2 id="draft-title" tabindex="-1"></h2>
+<section id="draft" aria-labelledby="draft-title" hidden><div class="title-row"><h2 id="draft-title" tabindex="-1"></h2><a href="#">${text('draftsBack')}</a></div>
 <div class="object"><div id="view" data-state="picture">
 ${viewHtml()}
 </div><div>
@@ -33,7 +30,7 @@ ${viewHtml()}
 <div id="facts"></div>
 <div class="state"><p id="review-state"></p><blockquote id="reason" class="words" dir="auto" hidden></blockquote>
 <p id="in-gallery" hidden><a>${text('seeInGallery')}</a></p>
-<p class="buttons"><button type="button" id="submit" hidden>${text('reviewSend')}</button><button type="button" id="take-back" hidden>${text('reviewTakeBack')}</button></p></div>
+<p class="buttons"><button type="button" id="submit" class="main" hidden>${text('reviewSend')}</button><button type="button" id="take-back" hidden>${text('reviewTakeBack')}</button></p></div>
 <form id="place" hidden><h3>${text('placeTitle')}</h3><p id="place-now"></p>
 <div class="field"><label for="place-text">${text('placeLabel')}</label><input id="place-text" type="text" required maxlength="500" autocomplete="off" aria-describedby="place-hint" /><p class="hint" id="place-hint">${text('placeHint')} ${text('placeNoHouse')}</p><p class="hint"><a href="https://map.geo.admin.ch/#/map?lang=en" target="_blank" rel="noopener noreferrer">${text('placeMap')}</a></p></div>
 <div id="front-field" class="field" hidden><label for="front">${text('placeFront')}</label><select id="front" required disabled autocomplete="off"><option value="">${text('reportChoose')}</option>${directions}</select></div>

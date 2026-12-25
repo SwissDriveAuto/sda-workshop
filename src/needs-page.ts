@@ -1,6 +1,6 @@
 /** The HTML of the page "Needs work", written at build time. All words of an issue are data of a stranger. */
 import type { ModelKind } from 'your-map-your-rules/tools/object-check';
-import { GALLERY, MAKE_PAGE, NEEDS_ON_GITHUB, needsWorkForm, WISH_FORM, WORKSHOP, type Need } from './addresses.ts';
+import { MAKE_PAGE, NEEDS_ON_GITHUB, needsWorkForm, WISH_FORM, WORKSHOP, type Need } from './addresses.ts';
 import { countryName } from './country.ts';
 import { select } from './gallery-page.ts';
 import { escapeHtml, foreign, foreignHtml, text } from './html.ts';
@@ -74,9 +74,7 @@ ${[
 
 export function renderNeedsPage({ entries }: NeedList): string {
   const body = !entries ? `<p class="state">${text('needsUnread')}</p>` : entries.length ? list(entries) : `<p>${text('needsEmpty')}</p>`;
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" class="wide" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${GALLERY}">${text('galleryLink')}</a> <a href="${MAKE_PAGE}">${text('makeLink')}</a></nav>
+  return `<main id="content" class="wide" tabindex="-1">
 <header><h1>${text('needsTitle')}</h1><p>${text('needsIntro')}</p></header>
 ${body}
 <p><a href="${escapeHtml(NEEDS_ON_GITHUB)}">${text('needsOnGitHub')}</a></p><p class="hint">${text('needsFresh')}</p>

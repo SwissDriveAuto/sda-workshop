@@ -1,6 +1,6 @@
 /** The HTML of the gallery and of the page of an object, written at build time. All words from an object.json are data of a stranger: they go through `foreignHtml`, `foreign` or `escapeHtml`. */
 import { MODEL_GLB, type ModelFacts, type ObjectFile } from 'your-map-your-rules/tools/object-check';
-import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, NEEDS_PAGE, needsWorkForm, objectPage, PICTURE_FILE, SHARED_PAGE, WORKSHOP, zipName } from './addresses.ts';
+import { BESIDE_FILE, GALLERY, IN_REVIEW, needsWorkForm, objectPage, PICTURE_FILE, SHARED_PAGE, WORKSHOP, zipName } from './addresses.ts';
 import { bytesText } from './bytes.ts';
 import { REASON_TEXT } from './report-text.ts';
 import { REPORT_LENGTH } from './name-length.ts';
@@ -72,9 +72,7 @@ export function renderGallery(objects: readonly ObjectFile[], size: PictureSize,
 ${select('kind', 'filterKind', 'filterKindAll', kinds)}${select('country', 'filterCountry', 'filterCountryAll', countries)}</search>
 <p id="count" class="status" role="status" data-count="${text('galleryCount', { count: '{count}' })}" data-none="${text('galleryNone')}">${text('galleryCount', { count: objects.length })}</p>
 <ul id="objects" class="gallery"${reports ? ' data-reports=""' : ''}>${sorted.map((object) => builtCard(object, size)).join('\n')}</ul>`;
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" class="wide" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${MAKE_PAGE}">${text('makeLink')}</a> <a href="${NEEDS_PAGE}">${text('needsLink')}</a></nav>
+  return `<main id="content" class="wide" tabindex="-1">
 <header><h1>${text('galleryTitle')}</h1><p>${text('galleryIntro')}</p></header>
 ${objects.length || reports ? list : `<p>${text('galleryEmpty')}</p>`}
 ${reports ? '' : `<p>${text('inReviewIntro')} <a href="${IN_REVIEW}">${text('inReviewLink')}</a></p>`}
@@ -105,10 +103,8 @@ export function renderObjectPage({ object, model, zipBytes }: ObjectPageData, pi
     ['factImages', String(model.images.length)],
     ['factFile', bytesText(model.bytes)],
   ];
-  return `<a class="skip" href="#content">${text('skipToContent')}</a>
-<main id="content" class="wide" tabindex="-1">
-<nav class="places"><a href="/">${text('home')}</a> <a href="${GALLERY}">${text('backToGallery')}</a></nav>
-<header><h1>${foreignHtml(name)}</h1></header>
+  return `<main id="content" class="wide" tabindex="-1">
+<header class="title-row"><h1>${foreignHtml(name)}</h1><a href="${GALLERY}">${text('backToGallery')}</a></header>
 <div class="object">
 <div id="view" data-state="picture">
 ${viewHtml(` data-model="${home}${MODEL_GLB}" data-label="${text('previewLabel', { name: foreign(name) })}"`, `<img src="${home}${BESIDE_FILE}" width="${picture.width}" height="${picture.height}" alt="${text('besideAlt', { name: foreign(name) })}" />`)}
@@ -121,6 +117,5 @@ ${viewHtml(` data-model="${home}${MODEL_GLB}" data-label="${text('previewLabel',
 <section aria-labelledby="sources"><h2 id="sources">${text('sourcesUsedTitle')}</h2>${sourcesHtml(sources)}</section>
 ${reports ? reportForm(id) : ''}</div></div>
 ${reports ? `<p id="hidden" hidden>${text('objectHidden')}</p>` : ''}
-<p class="hint"><a href="${LICENCES}">${text('licences')}</a></p>
 </main>`;
 }

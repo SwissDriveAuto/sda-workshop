@@ -1,6 +1,17 @@
 /** All texts of the site. A translation is a second catalog with the same keys. */
 export const en = {
   title: 'SDA Workshop',
+  gameName: 'Swiss Drive Auto',
+  workshop: 'Workshop',
+  navLabel: 'Main ways',
+  navGallery: 'Gallery',
+  navMake: 'Make an object',
+  navAccount: 'Account',
+  backToGame: 'Back to the game',
+  footerWorkflow: 'From an idea to the map',
+  footerBoard: 'What is planned',
+  footerCode: 'The workshop on GitHub',
+  footerEngine: 'The engine on GitHub',
   skipToContent: 'Skip to the content',
   intro:
     'The workshop of Swiss Drive Auto: the place where people share 3D objects for the map, review them and improve the work of others.',
@@ -24,10 +35,6 @@ export const en = {
   modelText: 'You use Blender or similar. Follow the object standard and send the GLB file.',
   toolsTitle: 'Public tools',
   toolsText: 'You have Swiss Drive Auto installed. Make the object, run the check and send it.',
-  linksTitle: 'Where to go now',
-  board: 'The board: what is planned, and what you can start',
-  workflow: 'The workflow: from an idea to the map',
-  engine: 'The engine: Swiss Drive Auto',
 
   // the page "Make an object"
   makeTitle: 'Make an object with your AI',
@@ -35,7 +42,6 @@ export const en = {
     'You need no knowledge of 3D. Say what you want, copy a text (a "prompt") into your AI, and answer its questions. The AI makes a zip file. Then you check the file here.',
   makeState: 'This site has no upload yet. Keep your zip file and send it with a form on GitHub. You need a free account, and what you send is public.',
   makeStateOn: 'When the check is good, send the object on the page "My objects". You need only an e-mail address. At first only you see it.',
-  home: 'Start page',
   noScript: 'This page needs JavaScript to write your prompt and to check your file. The guide works without it: give it to your AI.',
 
   wishTitle: '1. Say what you want',
@@ -131,7 +137,7 @@ export const en = {
   forbiddenGames: 'Pictures of other games or maps, and models from other games',
   forbiddenPhotos: 'Photos of other people without their permission',
   forbiddenOther: 'Private homes, faces, number plates, and brands that one can read',
-  licences: 'Licences of the code that this page uses',
+  licences: 'Licences of the code',
 
   // the gallery and the page of an object
   galleryTitle: 'Objects for the map',
@@ -191,7 +197,6 @@ export const en = {
 
   // the page "Needs work"
   needsTitle: 'Needs work',
-  needsLink: 'What needs work: wishes and objects to improve',
   needsIdeas: 'You have no idea yet? Look at what others wish for.',
   needsIntro: 'Objects that are missing, and objects that can be better. Choose one and make it with your AI.',
   needsFresh: 'A person looks at each new wish first. After that it shows here, when the site is built the next time.',
@@ -407,9 +412,7 @@ export const en = {
   decided: '"{name}": {state}. Saved.',
 
   // the page "Your account"
-  accountLink: 'Your account',
   accountTitle: 'Your account',
-  backToStart: 'Start page',
   accountLoading: 'Loading …',
   accountNoScript: 'This page needs JavaScript.',
   signInTitle: 'Sign in',

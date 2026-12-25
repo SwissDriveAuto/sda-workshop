@@ -900,6 +900,10 @@ dd {
   opacity: 0.6;
 }
 
+#block {
+  margin-top: 1.5rem;
+}
+
 /* the form for a report, on the page of an object */
 #report {
   margin-top: 2rem;

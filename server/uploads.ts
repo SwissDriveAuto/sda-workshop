@@ -353,6 +353,10 @@ async function deleteDrafts(db: PoolClient, column: 'o.id' | 'o.profile_id', id:
   return versions.length;
 }
 
+/** The versions whose link to a game is over: by its time, or because the account is blocked or gone, or the version was refused. */
+export const ENDED_PREVIEWS = `(select x.version_id from previews x join versions v on v.id = x.version_id join objects o on o.id = v.object_id join profiles p on p.id = o.profile_id left join reviews r on r.version_id = v.id
+  where x.ends_at <= now() or p.blocked or p.user_id is null or r.state = 'refused')`;
+
 export interface Cleaned {
   removed: number;
   failed: number;
@@ -361,7 +365,7 @@ export interface Cleaned {
 /**
  * Deletes from the storage what may go, and old uploads. It takes each file for a few minutes and holds no connection
  * while it waits for the storage; a check that begins at this moment sees that its zip is taken. What the storage
- * refuses is tried again later.
+ * refuses is tried again later. Links to a game that are over go, too.
  */
 export async function cleanStorage({ pool, store }: Pick<Uploads, 'pool' | 'store'>, { most = 500, until = Infinity }: { most?: number; until?: number } = {}): Promise<Cleaned> {
   const done = { removed: 0, failed: 0 };
@@ -386,6 +390,7 @@ export async function cleanStorage({ pool, store }: Pick<Uploads, 'pool' | 'stor
     await breathe();
   }
   await pool.query("delete from uploads where expires_at < now() - interval '1 day' and (lease_ends_at is null or lease_ends_at < now())");
+  await pool.query(`delete from previews where version_id in ${ENDED_PREVIEWS}`);
   return done;
 }
 

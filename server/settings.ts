@@ -16,6 +16,8 @@ export interface AccountSettings {
   ipHeader?: string;
   /** Where uploads go. Undefined: they are switched off. */
   uploads?: UploadStorage;
+  /** The address of a game that reads the links to a draft, without a part behind #. Undefined: the page only offers the link to copy. */
+  gameUrl?: string;
   /** The daily cleaning by a request of the hosting, also while the uploads are off. Undefined: only the command cleans. */
   cleaning?: { secret: string; storage: UploadStorage };
 }
@@ -39,6 +41,7 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
   if (mailsPerDay && !/^[1-9]\d{0,5}$/.test(mailsPerDay)) fail('MAILS_PER_DAY is not a whole number from 1 to 999999');
   const cronSecret = value('CRON_SECRET');
   if (cronSecret && !/^[\x21-\x7e]{16,}$/.test(cronSecret)) fail('CRON_SECRET is shorter than 16 characters, or has one that does not fit into a header');
+  const gameUrl = uploads === 'on' ? readGame(value('GAME_URL'), local) : undefined;
   const ipHeader = value('CLIENT_IP_HEADER').toLowerCase();
   return {
     databaseUrl: needed('DATABASE_URL'),
@@ -48,6 +51,7 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
     ...(mailsPerDay ? { mailsPerDay: Number(mailsPerDay) } : {}),
     ...(ipHeader ? { ipHeader } : {}),
     ...(uploads === 'on' ? { uploads: readStorage(env) } : {}),
+    ...(gameUrl ? { gameUrl } : {}),
     ...(cronSecret && value('UPLOADS_STORAGE') ? { cleaning: { secret: cronSecret, storage: readStorage(env) } } : {}),
   };
 }
@@ -84,6 +88,14 @@ function readSite(needed: Reader['needed']): { url: URL; local: boolean } {
   const local = LOCAL.has(url.hostname);
   if (url.origin !== site || (url.protocol !== 'https:' && !local)) fail('SITE_ORIGIN is not an origin with https, as https://example.test');
   return { url, local };
+}
+
+function readGame(game: string, local: boolean): string | undefined {
+  if (!game) return undefined;
+  const url = URL.canParse(game) ? new URL(game) : fail('GAME_URL is not an address');
+  // the page adds its own part behind the #
+  if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || game.includes('#')) fail('GAME_URL is not an address with https and without #, as https://game.example.test/');
+  return url.href;
 }
 
 /**

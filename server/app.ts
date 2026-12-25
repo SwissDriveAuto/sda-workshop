@@ -16,6 +16,7 @@ import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Pr
 import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { UPLOADS_PAGE } from '../src/addresses.ts';
+import { previewRoutes } from './preview-routes.ts';
 import { reviewRoutes } from './review-routes.ts';
 import { uploadRoutes } from './upload-routes.ts';
 import { cleaner, cleanStorage, cleanWaiting, hasApproved } from './uploads.ts';
@@ -62,7 +63,7 @@ export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (lin
     if (!route && pathname === '/api/clean') return refuse(404, 'not-found');
     if (!route) return refuse(405, 'method', { allow: Object.keys(methods).join(', ') });
     try {
-      const body = request.method === 'GET' ? {} : await readChange(request, accounts.settings.origin);
+      const body = request.method === 'GET' || request.method === 'OPTIONS' ? {} : await readChange(request, accounts.settings.origin);
       return await route({ request, around, body });
     } catch (error) {
       if (error instanceof Refusal) return error.response;
@@ -104,7 +105,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
   const mailCode = (email: string, code: string): Promise<void> => sendMail(codeMail(email, code, CODE.seconds / 60)).catch((error: unknown) => logError('sending a mail', error));
   const auth = createAuth({ pool, secret, origin, sendCode: mailCode });
   const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email}`);
-  const networkKey = (what: 'codes' | 'tries', { request, around }: Call): string => keyed(secret, 'limit', `${what} ${clientNetwork(request, around.connection, ipHeader)}`);
+  const networkKey = (what: 'codes' | 'tries' | 'previews', { request, around }: Call): string => keyed(secret, 'limit', `${what} ${clientNetwork(request, around.connection, ipHeader)}`);
 
   /** Counts, or ends the answer with the time to wait. */
   async function limit(counts: Parameters<typeof count>[1]): Promise<void> {
@@ -154,7 +155,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, tellAuthor) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, tellAuthor), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit([{ key: networkKey('previews', call), rules: rules.previewsPerNetwork }])) } : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time

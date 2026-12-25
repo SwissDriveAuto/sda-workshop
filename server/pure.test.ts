@@ -66,6 +66,16 @@ test('the mails of a day: from the setting, with a part for people with an accou
   assert.deepEqual(rulesWithMails(RULES.mails[0].max), RULES, 'the same part as in the code');
 });
 
+test('the address of a game: optional, with https, and without a part of its own behind the #', () => {
+  const on = { ...ON, UPLOADS: 'on', UPLOADS_STORAGE: 'folder:x' };
+  assert.equal(readSettings(on)?.gameUrl, undefined);
+  assert.equal(readSettings({ ...on, GAME_URL: 'https://game.example.test/?map=a' })?.gameUrl, 'https://game.example.test/?map=a');
+  assert.equal(readSettings({ ...on, GAME_URL: 'http://localhost:5180' })?.gameUrl, 'http://localhost:5180/');
+  for (const wrong of ['game', 'javascript:alert(1)', 'https://game.example.test/#x', 'https://a:b@game.example.test/']) assert.throws(() => readSettings({ ...on, GAME_URL: wrong }), /GAME_URL/);
+  const online = { ...REAL_MAIL, UPLOADS: 'on', UPLOADS_STORAGE: 's3', UPLOADS_S3_ENDPOINT: 'https://s3.example.test', UPLOADS_S3_BUCKET: 'a', UPLOADS_S3_ACCESS_KEY_ID: 'a', UPLOADS_S3_SECRET_ACCESS_KEY: 'a' };
+  assert.throws(() => readSettings({ ...online, GAME_URL: 'http://game.example.test/' }), /GAME_URL/);
+});
+
 test('the daily cleaning needs a secret and a storage, not the uploads', () => {
   const cleaning = { ...ON, CRON_SECRET: 'c'.repeat(16), UPLOADS_STORAGE: 'folder:x' };
   assert.ok(readSettings(cleaning)?.cleaning);
@@ -154,8 +164,10 @@ test('each role may do what those before it may', () => {
 
 test('the migrations only add', async () => {
   const files = await readMigrations();
-  files.forEach(({ name, sql }, i) => {
-    assert.match(name, new RegExp(`^${String(i + 1).padStart(4, '0')}_[a-z0-9_]+\\.sql$`));
+  // a number can be missing for a while, when two are made at the same time; none is there twice
+  assert.equal(new Set(files.map(({ name }) => name.slice(0, 4))).size, files.length);
+  files.forEach(({ name, sql }) => {
+    assert.match(name, /^\d{4}_[a-z0-9_]+\.sql$/);
     const code = sql.replace(/--.*/g, '').replace(/on delete (cascade|set null)/g, '');
     assert.doesNotMatch(code, /\b(drop|truncate|delete|rename|update)\b/i, name);
   });

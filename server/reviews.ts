@@ -71,7 +71,8 @@ export async function submit({ pool, store, secret, rules }: Uploads, profileId:
 export async function recordOf(store: Uploads['store'], file: { key: string; sha256: string } | undefined): Promise<ObjectFile> {
   const bytes = file && (await store.getBytes(file.key, PACKAGE_LIMITS.bytes));
   if (!bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256) throw new Error('object.json is not the file that was checked');
-  return JSON.parse(Buffer.from(bytes).toString('utf8')) as ObjectFile;
+  // as the check reads it: some programs write a mark before the text (BOM), which JSON.parse does not take
+  return JSON.parse(new TextDecoder().decode(bytes)) as ObjectFile;
 }
 
 /** Back to a draft, as long as nobody has decided. */

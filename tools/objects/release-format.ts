@@ -12,6 +12,7 @@
 import { LICENCE_TXT, MODEL_GLB, OBJECT_FIELDS, PACKAGE_LIMITS, type ObjectFile, type ObjectPlace } from 'your-map-your-rules/tools/object-check';
 import { fileKey, type IndexedFile } from 'your-map-your-rules/tools/publish-format';
 import { isCountry, isId } from '../../src/object-list.ts';
+import { OWN_LIMITS } from '../../src/own-rules.ts';
 
 const MB = 1024 * 1024;
 export const RELEASE_LIMITS = {
@@ -19,7 +20,7 @@ export const RELEASE_LIMITS = {
   releases: 1000,
   /** Of releases.json, of withdrawn.json, of hidden.json, of an index, of the places and of the credits. */
   bytes: 32 * MB,
-  licenceText: 64 * 1024,
+  licenceText: OWN_LIMITS.licenceText,
   /** Entries of withdrawn.json. */
   withdrawn: 10_000,
   /** Signs of a reason in it. */

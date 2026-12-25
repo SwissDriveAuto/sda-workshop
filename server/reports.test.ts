@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { REPORT_LENGTH } from '../src/name-length.ts';
-import { RULES } from './limits.ts';
+import { REPORT_LIST, RULES } from './limits.ts';
 import { accountOf, deleteAccount, profileOf, setRole, type Role } from './profiles.ts';
 import type { Reported } from './reports.ts';
 import type { DraftStore } from './storage.ts';
@@ -58,6 +58,17 @@ describe('reports', { skip }, () => {
     // the address of the visitor is nowhere
     for (const table of ['reports', 'limits']) assert.doesNotMatch(JSON.stringify((await site.pool.query(`select * from ${table}`)).rows), /192\.0\.2/, table);
     assert.deepEqual(site.logs, []);
+  });
+
+  test('reports about invented ids do not push a real object out of the list', async () => {
+    const maintainer = await person(M1, 'maintainer');
+    await person(P1);
+    await approvedOf(P1, 'made-up-bench');
+    assert.equal((await report(visitor(), 'made-up-bench', 'private')).status, 201);
+    await site.pool.query("insert into reports (slug, reason) select 'invented-' || n, 'broken' from generate_series(1, $1) n", [REPORT_LIST]);
+    const all = await list(maintainer);
+    assert.equal(all.length, REPORT_LIST);
+    assert.equal(all[0]!.object, 'made-up-bench');
   });
 
   test('a report that is not one', async () => {

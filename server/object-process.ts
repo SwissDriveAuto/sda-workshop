@@ -1,6 +1,7 @@
 /** Unpacks and checks one zip of a stranger, in a process of its own without the settings of the server (`inspect.ts`). */
 import { createHash } from 'node:crypto';
 import { checkZip, type Finding } from 'your-map-your-rules/tools/object-check';
+import { withOwnRules } from '../src/own-rules.ts';
 import type { Inspection } from './inspect.ts';
 import { INSPECTION } from './limits.ts';
 import { limited } from './time-limit.ts';
@@ -14,7 +15,7 @@ const short = (findings: readonly Finding[]): Finding[] => findings.slice(0, MOS
 
 process.once('message', (zip: Uint8Array) => {
   // the server stops this process in time, unless it was stopped itself
-  const { problems, notes, object, files } = limited(() => checkZip(zip), INSPECTION.ms + 1000);
+  const { problems, notes, object, files } = limited(() => withOwnRules(checkZip(zip)), INSPECTION.ms + 1000);
   const report = { problems: short(problems), notes: short(notes) };
   const answer: Inspection =
     object && files

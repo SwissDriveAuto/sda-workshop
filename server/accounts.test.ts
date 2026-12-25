@@ -129,6 +129,12 @@ describe('accounts', { skip }, () => {
     assert.ok(Number(last.headers.get('retry-after')) > 80_000);
   });
 
+  test('an address with another end after its + goes to the same inbox, and counts with it', async () => {
+    assert.equal((await site.browser().send('POST', '/api/sign-in/code', { email: P1 })).status, 202);
+    for (const email of ['person-1+a@example.test', 'person-1+b+c@example.test']) assert.equal((await site.browser({ ip: '192.0.2.9' }).send('POST', '/api/sign-in/code', { email })).status, 429, email);
+    assert.equal((await site.browser().send('POST', '/api/sign-in/code', { email: 'person-2+a@example.test' })).status, 202);
+  });
+
   test('ten codes and thirty tries in an hour for one network', async () => {
     const one = browser({ ip: '2001:db8:1:2::1' });
     const neighbour = browser({ ip: '2001:db8:1:2:ffff::9' });

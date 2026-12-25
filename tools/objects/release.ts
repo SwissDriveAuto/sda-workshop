@@ -5,6 +5,7 @@ import { fileKey } from 'your-map-your-rules/tools/publish-format';
 import { countryOf } from '../../src/country.ts';
 import { foreign } from '../../src/html.ts';
 import { ALL, chooser, type Choice } from '../../src/object-list.ts';
+import { fitsIndex, OWN_LIMITS } from '../../src/own-rules.ts';
 import type { CheckedObject } from './index.ts';
 import { creditsKey, INDEX_FIELDS, INDEX_FORMAT, isSha256, jsonBytes, OBJECT_FILES, parseIndex, parsePlaces, parseReleases, PLACES_CREDIT, PLACES_FORMAT, PLACES_LICENCE, placesKey, releaseKey, RELEASE_LIMITS, RELEASES_FORMAT, RELEASES_KEY, type Changes, type PlaceRecord, type PlacesFile, type ReleasedObject, type ReleaseFile, type ReleaseIndex, type ReleaseList, WITHDRAWN_KEY } from './release-format.ts';
 import { folderSource, type Source } from './release-source.ts';
@@ -51,6 +52,8 @@ function pack({ objects, places }: Contents): Release {
   const credits = new TextEncoder().encode(creditsText({ objects, places }));
   const placesFile = places.length ? jsonBytes({ format: PLACES_FORMAT, version: 1, licence: PLACES_LICENCE, credit: PLACES_CREDIT, places: [...places] } satisfies PlacesFile) : undefined;
   const index = jsonBytes({ format: INDEX_FORMAT, version: 1, credits: fileOf(credits), ...(placesFile ? { places: fileOf(placesFile) } : {}), objects: [...objects] } satisfies ReleaseIndex);
+  // what our own reader refuses is never written: nobody could read this release, and no other could come after it
+  for (const [what, bytes] of [['index', index], ['text of the credits', credits], ['file of the places', placesFile]] as const) if (bytes && bytes.byteLength > RELEASE_LIMITS.bytes) throw new Error(`the ${what} would be larger than ${RELEASE_LIMITS.bytes / 1024 ** 2} MB. No release was made.`);
   return { id: sha256(index), index, credits, objects, places, ...(placesFile ? { placesFile } : {}) };
 }
 
@@ -233,6 +236,8 @@ export function contentsOf(facts: readonly ObjectFacts[]): Contents {
   const objects = facts
     .toSorted((a, b) => (a.object.id < b.object.id ? -1 : 1))
     .map(({ object, files }) => {
+      // lists in lists grow in the index, and an index that is too large to read would stop every later release
+      if (!fitsIndex(object)) throw new Error(`${object.id}: the fields of its ${OBJECT_JSON} are longer than ${OWN_LIMITS.fields / 1024} kB in a release`);
       const country = countryOf(object);
       if (object.place) places.push({ id: object.id, ...(country ? { country } : {}), place: object.place });
       if ((files[LICENCE_TXT]?.size ?? 0) > RELEASE_LIMITS.licenceText) throw new Error(`${object.id}: ${LICENCE_TXT} is larger than ${RELEASE_LIMITS.licenceText / 1024} kB`);

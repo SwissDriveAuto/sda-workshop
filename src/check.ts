@@ -1,5 +1,6 @@
 /** The check of a zip as the page needs it. Runs in the worker, and in the tests without one. */
 import { checkZip, PACKAGE_LIMITS, type Finding, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { withOwnRules } from './own-rules.ts';
 
 /** Words and numbers for the page, no files. */
 export interface CheckResult {
@@ -21,7 +22,7 @@ export async function checkFile(file: Blob): Promise<CheckAnswer> {
     return { error: 'unreadable' };
   }
   try {
-    const { problems, notes, object, model } = checkZip(bytes);
+    const { problems, notes, object, model } = withOwnRules(checkZip(bytes));
     return {
       problems,
       notes,

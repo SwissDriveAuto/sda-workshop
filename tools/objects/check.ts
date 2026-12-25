@@ -1,6 +1,6 @@
 /**
- * The folders in objects/. The standard is checked by the engine alone (`checkPath`); here are only the rules of this
- * repository: everything in objects/ is the folder of one object, and it has the name of the object's id. Folders can
+ * The folders in objects/. The standard is checked by the engine alone (`checkPath`), and `src/own-rules.ts` adds what a
+ * release cannot take; here are only the rules for the folders: everything in objects/ is the folder of one object, and it has the name of the object's id. Folders can
  * come from a stranger: no link is followed.
  */
 import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import path from 'node:path';
 // the engine's reader of a folder: it refuses links and looks at count and size before it reads (not a package export)
 import { checkPath } from '../../upstream/tools/object/files.ts';
 import type { ObjectReport } from 'your-map-your-rules/tools/object-check';
+import { withOwnRules } from '../../src/own-rules.ts';
 import { LIMITS, oneLine, RESULT_FORMAT, RESULT_VERSION, type CheckResult, type Problem } from './result.ts';
 
 export const OBJECTS_FOLDER = path.join(import.meta.dirname, '..', '..', 'objects');
@@ -41,7 +42,7 @@ export async function checkEntry(folder: string, name: string): Promise<Entry> {
   if (!found.isDirectory()) return fail(name, 'only the folders of objects belong in objects/', 'Move this file into the folder of its object, or remove it.');
   let report: ObjectReport;
   try {
-    report = await checkPath(target);
+    report = withOwnRules(await checkPath(target));
   } catch (err) {
     return fail(name, (err as Error).message.replace(`${target}: `, ''), 'Put only the files of this one object into its folder, as real files.');
   }

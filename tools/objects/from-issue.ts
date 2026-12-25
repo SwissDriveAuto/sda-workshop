@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { checkZip, LICENCES, OBJECT_JSON, PACKAGE_LIMITS, type Finding, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { withOwnRules } from '../../src/own-rules.ts';
 import { objectFolder, Repository, safeTarget, type Runner } from './branch.ts';
 import { codeBlock } from './comment.ts';
 import { download, TIMEOUT_MS, zipLink } from './download.ts';
@@ -83,7 +84,7 @@ export async function fromIssue(argument: string, open: boolean, log: (line: str
   const issue = await readIssue(outside, number);
   const form = readForm(issue.body);
   const zip = await download(zipLink(form.fields.zip), PACKAGE_LIMITS.bytes, outside.fetch, outside.timeoutMs);
-  const report = checkZip(zip);
+  const report = withOwnRules(checkZip(zip));
   const { object, files } = report;
   if (!object || !files || report.problems.length) {
     log('The object does not pass the check. Nothing is prepared. Answer in the issue, for example with this text:\n');

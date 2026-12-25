@@ -1,4 +1,4 @@
-/** What the page "Your account" says about an answer of the server. */
+/** What the pages "Your account" and "My objects" say about an answer of the server. */
 import { t, type MessageKey } from './i18n.ts';
 import { NAME_LENGTH } from './name-length.ts';
 
@@ -9,7 +9,7 @@ export interface Answer {
   wait?: number | undefined;
 }
 
-/** Each `Problem` of the server that a person can meet (`server/app.ts`), and `offline`. */
+/** Each `Problem` of the server that a person can meet (`server/http.ts`), and those that a page itself finds: `offline`, `storage`, `unreadable`. */
 export const PROBLEMS: Readonly<Record<string, MessageKey>> = {
   email: 'problemEmail',
   code: 'problemCode',
@@ -20,7 +20,14 @@ export const PROBLEMS: Readonly<Record<string, MessageKey>> = {
   'name-address': 'problemNameAddress',
   'name-reserved': 'problemNameTaken',
   'name-taken': 'problemNameTaken',
+  uploads: 'problemUploads',
+  drafts: 'problemDrafts',
+  space: 'problemSpace',
+  'no-file': 'problemStorage',
+  busy: 'problemBusy',
   offline: 'problemOffline',
+  storage: 'problemStorage',
+  unreadable: 'checkUnreadable',
 };
 
 export function problemText({ body, wait = 60 }: Answer): string {

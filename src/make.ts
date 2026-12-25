@@ -1,27 +1,10 @@
 /** The page "Make an object": writes the prompts, copies them, and shows what the check says about a zip. */
-import type { Finding } from 'your-map-your-rules/tools/object-check';
 import { GUIDE } from './addresses.ts';
-import { bytesText } from './bytes.ts';
-import type { CheckAnswer, CheckResult } from './check.ts';
+import { byId, element, onZip } from './dom.ts';
 import { t } from './i18n.ts';
-import { isKindName, KIND_TEXT } from './kinds.ts';
-import { agentPrompt, chatPrompt, chatPromptWithGuide, MAX_FINDINGS, reportText, type Wish } from './prompt.ts';
-
-/** Longer than the check needs for the largest zip on a slow phone. */
-const CHECK_TIME_MS = 30_000;
-
-function byId<T extends HTMLElement>(id: string, type: new () => T): T {
-  const element = document.getElementById(id);
-  if (!(element instanceof type)) throw new Error(`missing element: ${id}`);
-  return element;
-}
-/** An element with a text. Names from a file go through here: they are text, never HTML. */
-function element(tag: string, text = '', ...children: HTMLElement[]): HTMLElement {
-  const made = document.createElement(tag);
-  made.textContent = text;
-  made.append(...children);
-  return made;
-}
+import { isKindName } from './kinds.ts';
+import { agentPrompt, chatPrompt, chatPromptWithGuide, reportText, type Wish } from './prompt.ts';
+import { checkZipFile, resultParts } from './zip-check.ts';
 
 // ---- the prompts
 
@@ -93,95 +76,27 @@ onClick('copy-report', () => copy(reportBox.value, reportBox));
 
 // ---- the check
 
-const zip = byId('zip', HTMLInputElement);
-const drop = byId('drop', HTMLElement);
 const checkStatus = byId('check-status', HTMLElement);
 const details = byId('check-details', HTMLElement);
 const report = byId('report-box', HTMLElement);
-let stopCheck = (): void => {};
 
 function say(message: string, state: 'good' | 'bad' | '' = ''): void {
   checkStatus.textContent = message;
   checkStatus.dataset.state = state;
 }
 
-function check(files: ArrayLike<File> | null | undefined): void {
-  stopCheck();
+onZip((files) => {
   details.replaceChildren();
   report.hidden = true;
   byId('report-status', HTMLElement).textContent = '';
-  const file = files?.[0];
-  if (!file || files.length !== 1) return say(t('checkOneFile'), 'bad');
   say(t('checking'));
-
-  const worker = new Worker(new URL('./check-worker.ts', import.meta.url), { type: 'module' });
-  const stop = (): void => {
-    clearTimeout(timer);
-    worker.terminate();
-  };
-  const timer = setTimeout(() => {
-    stop();
-    say(t('checkTimeout'), 'bad');
-  }, CHECK_TIME_MS);
-  stopCheck = stop;
-  worker.addEventListener('message', ({ data }: MessageEvent<CheckAnswer>) => {
-    stop();
-    if ('error' in data) say(t(data.error === 'unreadable' ? 'checkUnreadable' : 'checkFailed'), 'bad');
-    else if ('largest' in data) say(t('checkTooLarge', { max: bytesText(data.largest) }), 'bad');
-    else show(data);
+  checkZipFile(files, (result) => {
+    if (typeof result === 'string') return say(result, 'bad');
+    const { problems, notes } = result;
+    details.append(...(problems.length ? [] : [element('p', t('checkLook'))]), ...resultParts(result));
+    report.hidden = !problems.length && !notes.length;
+    reportBox.value = report.hidden ? '' : reportText(problems, notes);
+    if (problems.length) say(t('checkBad', { count: problems.length }), 'bad');
+    else say(t('checkGood'), 'good');
   });
-  worker.addEventListener('error', () => {
-    stop();
-    say(t('checkFailed'), 'bad');
-  });
-  worker.postMessage(file);
-}
-
-function show({ problems, notes, object, model }: CheckResult): void {
-  const facts: [string, string][] = [];
-  if (object) {
-    const { width, length, height } = object.size;
-    facts.push(
-      [t('factName'), object.name],
-      [t('factKind'), t(KIND_TEXT[object.kind])],
-      [t('factAuthor'), object.author],
-      [t('factLicence'), object.licence],
-      [t('factSize'), t('factSizeValue', { width, length, height })],
-    );
-  }
-  if (model) {
-    const { triangles, materials, images } = model;
-    facts.push([t('factModel'), t('factModelValue', { triangles, materials, images, size: bytesText(model.bytes) })]);
-  }
-  if (!problems.length) details.append(element('p', t('checkLook')));
-  if (problems.length) details.append(element('h3', t('problems')), findings(problems));
-  if (notes.length) details.append(element('h3', t('notes')), findings(notes));
-  if (facts.length) details.append(element('dl', '', ...facts.flatMap(([name, value]) => [element('dt', name), element('dd', value)])));
-
-  report.hidden = !problems.length && !notes.length;
-  reportBox.value = report.hidden ? '' : reportText(problems, notes);
-  if (problems.length) say(t('checkBad', { count: problems.length }), 'bad');
-  else say(t('checkGood'), 'good');
-}
-
-function findings(all: readonly Finding[]): HTMLElement {
-  const items = all
-    .slice(0, MAX_FINDINGS)
-    .map(({ where, problem, fix }) => element('li', '', element('strong', where), element('p', problem), element('p', t('howToCorrect', { fix }))));
-  if (all.length > MAX_FINDINGS) items.push(element('li', t('more', { count: all.length - MAX_FINDINGS })));
-  return element('ul', '', ...items);
-}
-
-zip.addEventListener('change', () => {
-  if (zip.files?.length) check(zip.files);
-  // the same file can be chosen again after it was corrected
-  zip.value = '';
-});
-// a file that lands beside the box must not replace the page
-for (const type of ['dragover', 'drop']) addEventListener(type, (event) => event.preventDefault());
-drop.addEventListener('dragover', () => drop.classList.add('over'));
-drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', (event) => {
-  drop.classList.remove('over');
-  check(event.dataTransfer?.files);
 });

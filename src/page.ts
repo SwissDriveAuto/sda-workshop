@@ -1,8 +1,9 @@
 import { renderAccountPage } from './account-page.ts';
-import { ACCOUNT_PAGE, GALLERY, MAKE_PAGE, NEEDS_PAGE, SEND, WORKSHOP } from './addresses.ts';
+import { ACCOUNT_PAGE, GALLERY, MAKE_PAGE, NEEDS_PAGE, SEND, UPLOADS_PAGE, WORKSHOP } from './addresses.ts';
 import { escapeHtml, text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { renderMakePage } from './make-page.ts';
+import { renderUploadsPage } from './uploads-page.ts';
 
 /** The places in the HTML files that the build fills. */
 export const TITLE_SLOT = '%title%';
@@ -21,9 +22,16 @@ const WAYS: readonly (readonly [MessageKey, MessageKey])[] = [
   ['toolsTitle', 'toolsText'],
 ];
 
-/** The body of the start page. `accounts`: with the link to the sign-in. */
-export function renderPage(accounts = false): string {
-  const account = accounts ? `<p><a href="${ACCOUNT_PAGE}">${text('accountLink')}</a></p>` : '';
+/** What is switched on. The uploads need the accounts. */
+export interface Features {
+  accounts: boolean;
+  uploads: boolean;
+}
+const NONE: Features = { accounts: false, uploads: false };
+
+/** The body of the start page, with links to what is switched on. */
+export function renderPage({ accounts, uploads }: Features = NONE): string {
+  const account = `${uploads ? `<p><a href="${UPLOADS_PAGE}">${text('uploadsTitle')}</a></p>` : ''}${accounts ? `<p><a href="${ACCOUNT_PAGE}">${text('accountLink')}</a></p>` : ''}`;
   const ways = WAYS.map(([title, body]) => `<li><h3>${text(title)}</h3><p>${text(body)}</p></li>`).join('');
   const links = LINKS.map(([label, href]) => `<li><a href="${href}">${text(label)}</a></li>`).join('');
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
@@ -36,10 +44,11 @@ export function renderPage(accounts = false): string {
 }
 
 /** Every page that has no object in it, by the path of its HTML file. */
-export const PAGES: Readonly<Record<string, { title: MessageKey; body: (accounts?: boolean) => string }>> = {
+export const PAGES: Readonly<Record<string, { title: MessageKey; body: (on?: Features) => string }>> = {
   '/index.html': { title: 'title', body: renderPage },
   [MAKE_PAGE]: { title: 'makeTitle', body: renderMakePage },
-  [ACCOUNT_PAGE]: { title: 'accountTitle', body: renderAccountPage },
+  [ACCOUNT_PAGE]: { title: 'accountTitle', body: (on = NONE) => renderAccountPage(on.uploads) },
+  [UPLOADS_PAGE]: { title: 'uploadsTitle', body: renderUploadsPage },
 };
-/** The pages that the site has: that of the account only when the accounts are switched on. */
-export const pagesOf = (accounts: boolean): string[] => Object.keys(PAGES).filter((address) => accounts || address !== ACCOUNT_PAGE);
+/** The pages that the site has, without those of what is switched off. */
+export const pagesOf = ({ accounts, uploads }: Features): string[] => Object.keys(PAGES).filter((address) => (accounts || address !== ACCOUNT_PAGE) && (uploads || address !== UPLOADS_PAGE));

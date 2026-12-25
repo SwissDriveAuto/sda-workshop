@@ -7,7 +7,7 @@ import { objectTitle, renderGallery, renderObjectPage } from './src/gallery-page
 import { renderGuide } from './src/guide.ts';
 import { renderNeedsPage, type NeedList } from './src/needs-page.ts';
 import { t } from './src/i18n.ts';
-import { fillPage, PAGES, pagesOf } from './src/page.ts';
+import { fillPage, PAGES, pagesOf, type Features } from './src/page.ts';
 import { nodeHandler } from './server/node.ts';
 import { readSettings } from './server/settings.ts';
 import { startApp } from './server/start.ts';
@@ -21,8 +21,9 @@ try {
 } catch {
   // no such file: only the environment counts
 }
-/** Whether people can sign in: their page, the link to it and the server part. Off by default (README, "Accounts"). */
-const accounts = readSettings(process.env) !== undefined;
+/** Whether people can sign in and upload: the pages, the links to them and the server part. Off by default (README, "Accounts"). */
+const settings = readSettings(process.env);
+const features: Features = { accounts: settings !== undefined, uploads: settings?.uploads !== undefined };
 
 /** The HTML files that become the gallery and the page of each object. */
 const FRAMES = { gallery: 'gallery.html', object: 'object.html' } as const;
@@ -33,7 +34,7 @@ const pages: Plugin = {
   transformIndexHtml(html, { path }) {
     const page = PAGES[path];
     // the pages with objects are filled by the plugin below
-    return page && fillPage(html, t(page.title), page.body(accounts));
+    return page && fillPage(html, t(page.title), page.body(features));
   },
 };
 
@@ -177,6 +178,6 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // three.js, in a file that loads only on the page of an object
     chunkSizeWarningLimit: 700,
-    rolldownOptions: { input: [...pagesOf(accounts).map((path) => path.slice(1)), NEEDS_PAGE.slice(1), ...Object.values(FRAMES)] },
+    rolldownOptions: { input: [...pagesOf(features).map((path) => path.slice(1)), NEEDS_PAGE.slice(1), ...Object.values(FRAMES)] },
   },
 });

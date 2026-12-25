@@ -1,8 +1,9 @@
+import { UPLOADS_PAGE } from './addresses.ts';
 import { text } from './html.ts';
 import { NAME_LENGTH } from './name-length.ts';
 
 /** The body of the page "Your account". Its script shows the part that fits: sign in, type the code, or the account. */
-export function renderAccountPage(): string {
+export function renderAccountPage(uploads = false): string {
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" tabindex="-1">
 <p><a href="/">${text('backToStart')}</a></p>
@@ -28,11 +29,12 @@ export function renderAccountPage(): string {
 <div class="field"><label for="name">${text('nameLabel')}</label><input id="name" type="text" autocomplete="nickname" minlength="${NAME_LENGTH.min}" maxlength="${NAME_LENGTH.max}" required aria-describedby="name-hint" /><p class="hint" id="name-hint">${text('nameHint', NAME_LENGTH)}</p></div>
 <p class="buttons"><button type="submit">${text('nameSave')}</button></p>
 </form>
+${uploads ? `<p><a href="${UPLOADS_PAGE}">${text('uploadsTitle')}</a></p>` : ''}
 <h2>${text('dataTitle')}</h2>
 <dl><dt>${text('dataEmail')}</dt><dd id="own-email"></dd><dt>${text('dataRole')}</dt><dd id="own-role"></dd></dl>
 <p class="buttons"><button type="button" id="sign-out">${text('signOut')}</button></p>
 <h2>${text('deleteTitle')}</h2>
-<p>${text('deleteText')}</p>
+<p>${text('deleteText')}${uploads ? ` ${text('deleteDrafts')}` : ''}</p>
 <p class="buttons"><button type="button" id="delete" aria-expanded="false" aria-controls="confirm">${text('deleteStart')}</button></p>
 <div id="confirm" class="card" hidden><p>${text('deleteQuestion')}</p><p class="buttons"><button type="button" id="delete-yes">${text('deleteYes')}</button><button type="button" id="delete-no">${text('deleteNo')}</button></p></div>
 </div>

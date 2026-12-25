@@ -1,6 +1,8 @@
 /** The page "Your account": sign in with a code, choose a public name, sign out, delete the account. */
 import { problemText, type Answer } from './account-text.ts';
+import { byId } from './dom.ts';
 import { t, type MessageKey } from './i18n.ts';
+import { once, send } from './request.ts';
 
 interface Me {
   signedIn: true;
@@ -12,11 +14,6 @@ interface Me {
 }
 const ROLES: Readonly<Record<Me['role'], MessageKey>> = { contributor: 'roleContributor', reviewer: 'roleReviewer', maintainer: 'roleMaintainer' };
 
-function byId<T extends HTMLElement>(id: string, type: new () => T): T {
-  const element = document.getElementById(id);
-  if (!(element instanceof type)) throw new Error(`missing element: ${id}`);
-  return element;
-}
 const message = byId('message', HTMLElement);
 const parts = { ask: byId('ask', HTMLFormElement), enter: byId('enter', HTMLFormElement), account: byId('account', HTMLElement) };
 const email = byId('email', HTMLInputElement);
@@ -44,29 +41,6 @@ function askDelete(open: boolean): void {
   deleteButton.setAttribute('aria-expanded', String(open));
 }
 
-async function send(method: string, path: string, body?: object): Promise<Answer> {
-  try {
-    const answer = await fetch(path, { method, ...(method === 'GET' ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }) });
-    const data: unknown = await answer.json();
-    return { ok: answer.ok, body: data && typeof data === 'object' ? (data as Record<string, unknown>) : {}, wait: Number(answer.headers.get('retry-after')) || undefined };
-  } catch {
-    return { ok: false, body: { problem: 'offline' } };
-  }
-}
-
-let busy = false;
-/** Runs one request at a time: a second click does nothing. */
-async function once(work: () => Promise<void>): Promise<void> {
-  if (busy) return;
-  busy = true;
-  document.body.setAttribute('aria-busy', 'true');
-  try {
-    await work();
-  } finally {
-    busy = false;
-    document.body.removeAttribute('aria-busy');
-  }
-}
 /** Says what went wrong. Signed out meanwhile: back to the start. */
 function refused(answer: Answer): void {
   if (answer.body.problem === 'signed-out') show('ask', email);

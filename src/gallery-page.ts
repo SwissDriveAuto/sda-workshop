@@ -6,6 +6,7 @@ import { countryOf, type Country } from './country.ts';
 import { escapeHtml, foreign, foreignHtml, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
 import { KIND_NAME, KIND_TEXT } from './kinds.ts';
+import { viewHtml } from './view-html.ts';
 
 /** Of both pictures, in pixels. */
 export interface PictureSize {
@@ -130,10 +131,7 @@ export function renderObjectPage({ object, model, zipBytes }: ObjectPageData, pi
 <header><h1>${foreignHtml(name)}</h1></header>
 <div class="object">
 <div id="view" data-state="picture">
-<div id="preview" class="preview" data-model="${home}${MODEL_GLB}" data-label="${text('previewLabel', { name: foreign(name) })}"><img src="${home}${BESIDE_FILE}" width="${picture.width}" height="${picture.height}" alt="${text('besideAlt', { name: foreign(name) })}" /></div>
-<div class="tools"><p class="loading">${text('previewLoading')}</p><p class="failed" id="preview-failed" role="status" data-text="${text('previewFailed')}"></p>
-<div class="controls"><p id="preview-help" class="hint">${text('previewHelp')}</p>
-<div class="buttons"><button type="button" id="closer">${text('previewCloser')}</button><button type="button" id="farther">${text('previewFarther')}</button><label class="choice"><input type="checkbox" id="figures" checked autocomplete="off" /> ${text('previewFigures')}</label></div></div></div>
+${viewHtml(` data-model="${home}${MODEL_GLB}" data-label="${text('previewLabel', { name: foreign(name) })}"`, `<img src="${home}${BESIDE_FILE}" width="${picture.width}" height="${picture.height}" alt="${text('besideAlt', { name: foreign(name) })}" />`)}
 </div>
 <div>
 <section aria-labelledby="facts"><h2 id="facts">${text('factsTitle')}</h2><dl>${facts.map(([key, value]) => `<dt>${text(key)}</dt><dd>${value}</dd>`).join('')}</dl></section>

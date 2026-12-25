@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
+import { framed } from './frame.ts';
 import { en } from './i18n/en.ts';
 import { t, type MessageKey } from './i18n.ts';
 import { PAGES, PAGE_SLOT, TITLE_SLOT } from './page.ts';
@@ -37,7 +38,7 @@ for (const [address, page] of Object.entries(PAGES)) test(`the page ${address} h
   const template = readFileSync(path.join(root, address), 'utf8').replace(TITLE_SLOT, '').replace(PAGE_SLOT, '');
   assert.equal(visible(template).trim(), '', 'the HTML file has its own text');
 
-  let rest = visible(page.body());
+  let rest = visible(framed(page.body(), address));
   // longest first: a short text can be a part of a longer one
   // what a person confirms has a number instead: it never changes (server/confirmation.ts)
   for (const value of [...Object.values(en), ...CONFIRMATIONS[CONFIRMATION]!].sort((a, b) => b.length - a.length)) {

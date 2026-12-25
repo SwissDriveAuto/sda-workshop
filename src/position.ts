@@ -1,6 +1,6 @@
 /** The place of a real object, from the text that the game copies, as a new object.json in the zip. */
 import { zipSync } from 'fflate';
-import { LV95, MODEL_GLB, OBJECT_JSON, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { LV95, MODEL_GLB, OBJECT_JSON, type ObjectFile, type ObjectPlace } from 'your-map-your-rules/tools/object-check';
 
 export interface Position {
   at: readonly [east: number, north: number];
@@ -35,10 +35,10 @@ export function readCoordinates(text: string): Position['at'] | 'unreadable' | '
   return [Math.round(east * 100) / 100, Math.round(north * 100) / 100];
 }
 
-/** The same files with the place in object.json. Everything else in the file stays, also what a landmark says about buildings. */
-export function zipWithPlace(files: ReadonlyMap<string, Uint8Array>, { at, heading }: Position): Uint8Array<ArrayBuffer> {
+/** The same files with the place in object.json: a position, or the whole place of another version. Everything else in the file stays, also what a landmark says about buildings. */
+export function zipWithPlace(files: ReadonlyMap<string, Uint8Array>, position: Position | ObjectPlace): Uint8Array<ArrayBuffer> {
   const object = JSON.parse(new TextDecoder().decode(files.get(OBJECT_JSON))) as ObjectFile;
-  const placed: ObjectFile = { ...object, real: true, place: { ...object.place, map: 'lv95', at, heading } };
+  const placed: ObjectFile = { ...object, real: true, place: { ...object.place, map: 'lv95', ...position } };
   const all = new Map([...files, [OBJECT_JSON, new TextEncoder().encode(`${JSON.stringify(placed, null, 2)}\n`)]]);
   // a script can be packed well, a model hardly
   return zipSync(Object.fromEntries([...all].map(([path, bytes]) => [path, [bytes, { level: path === MODEL_GLB ? 1 : 6 }] as const])) as Parameters<typeof zipSync>[0]);

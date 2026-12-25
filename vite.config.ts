@@ -25,7 +25,7 @@ try {
 }
 /** Whether people can sign in and upload: the pages, the links to them and the server part. Off by default (README, "Accounts"). */
 const settings = readSettings(process.env);
-const site: Site = { accounts: settings !== undefined, uploads: settings?.uploads !== undefined, game: settings?.gameUrl };
+const site: Site = { accounts: settings !== undefined, uploads: settings?.uploads !== undefined, games: settings?.games !== undefined, game: settings?.gameUrl };
 
 /** The HTML files that become the gallery and the page of each object. */
 const FRAMES = { gallery: 'gallery.html', object: 'object.html' } as const;

@@ -7,6 +7,9 @@ export const LLMS = '/llms.txt';
 export const LICENCES = '/licences.txt';
 /** Only there when the accounts are switched on. */
 export const ACCOUNT_PAGE = '/account.html';
+/** Where a game sends a person who wants to connect it, and the file of this page. Only there when games may be connected. */
+export const CONNECT = '/connect';
+export const CONNECT_PAGE = '/connect.html';
 /** Only there when the uploads are switched on. */
 export const UPLOADS_PAGE = '/my-objects.html';
 /** For the moderators, with the uploads. Everybody can open it, and only a moderator sees something there. */

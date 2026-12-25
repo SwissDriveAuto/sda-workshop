@@ -61,7 +61,7 @@ export async function setRole(pool: Pool, profileId: string, role: Role, by: str
   });
 }
 
-/** Blocks an account and ends its sessions, or lets it in again. */
+/** Blocks an account and ends its sessions and its connections with games, or lets it in again: the connections do not come back. */
 export async function setBlocked(pool: Pool, userId: string, blocked: boolean): Promise<void> {
   await transaction(pool, async (db) => {
     const { rows } = await db.query<{ id: string }>('select id from profiles where user_id = $1 for update', [userId]);
@@ -73,7 +73,14 @@ export async function changeBlocked(db: PoolClient, profileId: string, blocked: 
   const { rows } = await db.query<{ userId: string }>('update profiles set blocked = $2 where id = $1 and blocked <> $2 returning user_id as "userId"', [profileId, blocked]);
   if (!rows[0]) return;
   await db.query('insert into block_changes (profile_id, blocked, changed_by) values ($1, $2, $3)', [profileId, blocked, by]);
-  if (blocked) await db.query('delete from sessions where user_id = $1', [rows[0].userId]);
+  if (!blocked) return;
+  await db.query('delete from sessions where user_id = $1', [rows[0].userId]);
+  await endConnections(db, profileId);
+}
+
+/** Ends the connections with games, also those on their way. The caller has locked the profile. */
+async function endConnections(db: PoolClient, profileId: string): Promise<void> {
+  for (const table of ['connection_codes', 'connections']) await db.query(`delete from ${table} where profile_id = $1`, [profileId]);
 }
 
 /** Whether this address had a blocked account that was deleted less than a year ago. */
@@ -98,6 +105,7 @@ export async function deleteAccount(pool: Pool, secret: string, userId: string, 
     const { rows: own } = await db.query<{ id: string; blocked: boolean }>('select id, blocked from profiles where user_id = $1 for update', [userId]);
     if (own[0]) {
       const { id } = own[0];
+      await endConnections(db, id);
       if (await deleteAllDrafts(db, id)) {
         await db.query("update profiles set user_id = null, role = 'contributor', blocked = false, anonymous = not $2, name = case when $2 then name end, name_key = case when $2 then name_key end where id = $1", [id, keepName]);
         for (const table of ['role_changes', 'block_changes']) await db.query(`delete from ${table} where profile_id = $1`, [id]);

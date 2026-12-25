@@ -30,6 +30,7 @@ export interface BrowserOptions {
   sendMail?: Accounts['sendMail'];
   store?: Accounts['store'];
   inspect?: Accounts['inspect'];
+  cleaning?: Accounts['cleaning'];
 }
 
 /** Call it inside of `describe`: the tables are in a schema of their own, empty before each test, and gone at the end. */
@@ -57,9 +58,9 @@ export function testSite() {
   });
 
   /** A browser with its cookies. `settled` is done when the work after the answers is. */
-  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect }: BrowserOptions = {}) {
+  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning }: BrowserOptions = {}) {
     const app = createApp({
-      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console' }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect },
+      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console' }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning },
       ...(rules ? { rules } : {}),
       refusalMs: 0,
       log: (line) => site.logs.push(line),

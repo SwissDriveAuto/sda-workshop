@@ -1,9 +1,7 @@
 /** The settings of the server part, from the environment (names in `.env.example`). An error names the variable, never its value. */
 import path from 'node:path';
+import { isMailService, MAIL_SERVICES, type MailTarget } from './mail.ts';
 import type { UploadStorage } from './storage.ts';
-
-/** A code by mail: where it goes. There is no real sender yet, so both work on this computer only. */
-export type MailTarget = 'console' | { folder: string };
 
 export interface AccountSettings {
   databaseUrl: string;
@@ -12,10 +10,14 @@ export interface AccountSettings {
   /** The address of the site, as `https://example.test`. Requests that change something must come from it. */
   origin: string;
   mail: MailTarget;
+  /** Mails for all people in a day. Undefined: the number of `limits.ts`. */
+  mailsPerDay?: number;
   /** The header with the address of the visitor, set by the hosting. Undefined: the address of the connection. */
   ipHeader?: string;
   /** Where uploads go. Undefined: they are switched off. */
   uploads?: UploadStorage;
+  /** The daily cleaning by a request of the hosting, also while the uploads are off. Undefined: only the command cleans. */
+  cleaning?: { secret: string; storage: UploadStorage };
 }
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -32,18 +34,21 @@ export function readSettings(env: NodeJS.ProcessEnv): AccountSettings | undefine
   const secret = readSecret(env);
   const { url, local } = readSite(needed);
 
-  const mail = needed('MAIL');
-  if (mail !== 'console' && !mail.startsWith('folder:')) fail('MAIL is neither "console" nor "folder:<path>"');
-  // the console of a server on the internet is a log, and a mail holds an address and a code
-  if (!local) fail('MAIL: there is no sender for real mails yet, so the accounts work on localhost only');
+  const mail = readMail(needed, local);
+  const mailsPerDay = value('MAILS_PER_DAY');
+  if (mailsPerDay && !/^[1-9]\d{0,5}$/.test(mailsPerDay)) fail('MAILS_PER_DAY is not a whole number from 1 to 999999');
+  const cronSecret = value('CRON_SECRET');
+  if (cronSecret && !/^[\x21-\x7e]{16,}$/.test(cronSecret)) fail('CRON_SECRET is shorter than 16 characters, or has one that does not fit into a header');
   const ipHeader = value('CLIENT_IP_HEADER').toLowerCase();
   return {
     databaseUrl: needed('DATABASE_URL'),
     secret,
     origin: url.origin,
-    mail: mail === 'console' ? 'console' : { folder: path.resolve(mail.slice('folder:'.length)) },
+    mail,
+    ...(mailsPerDay ? { mailsPerDay: Number(mailsPerDay) } : {}),
     ...(ipHeader ? { ipHeader } : {}),
     ...(uploads === 'on' ? { uploads: readStorage(env) } : {}),
+    ...(cronSecret && value('UPLOADS_STORAGE') ? { cleaning: { secret: cronSecret, storage: readStorage(env) } } : {}),
   };
 }
 
@@ -55,6 +60,22 @@ interface Reader {
 function reader(env: NodeJS.ProcessEnv): Reader {
   const value = (name: string): string => env[name]?.trim() ?? '';
   return { value, needed: (name) => value(name) || fail(`${name} is not set`) };
+}
+
+function readMail(needed: Reader['needed'], local: boolean): MailTarget {
+  const mail = needed('MAIL');
+  if (isMailService(mail)) {
+    const { keyName } = MAIL_SERVICES[mail];
+    const [key, from] = [needed(keyName), needed('MAIL_FROM')];
+    // both go into a request as they are; an error of the request could repeat the key
+    if (!/^[\x21-\x7e]+$/.test(key)) fail(`${keyName} has a character that no key has`);
+    if (!/^(?:[^<>@"\p{Cc}]+ <[^\s<>@]+@[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+)$/u.test(from)) fail('MAIL_FROM is neither an address nor "Name <address>"');
+    return { service: mail, key, from };
+  }
+  if (mail !== 'console' && !/^folder:./.test(mail)) fail(`MAIL is none of "console", "folder:<path>", ${Object.keys(MAIL_SERVICES).map((name) => `"${name}"`).join(', ')}`);
+  // the console of a server on the internet is a log, and a mail holds an address and a code
+  if (!local) fail('MAIL: "console" and "folder:<path>" work on localhost only');
+  return mail === 'console' ? 'console' : { folder: path.resolve(mail.slice('folder:'.length)) };
 }
 
 function readSite(needed: Reader['needed']): { url: URL; local: boolean } {

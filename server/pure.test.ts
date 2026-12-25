@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createApp, readEmail } from './app.ts';
 import { clientNetwork, network } from './ip.ts';
 import { keyed } from './keyed.ts';
+import { RULES, rulesWithMails } from './limits.ts';
 import { readMigrations } from './migrate.ts';
 import { checkName, nameKey } from './names.ts';
 import { atLeast } from './profiles.ts';
@@ -38,6 +39,39 @@ test('the uploads have a switch of their own, and a folder only on this computer
     [{ UPLOADS_S3_BUCKET: '' }, /UPLOADS_S3_BUCKET/],
     [{ UPLOADS_S3_ENDPOINT: 'nowhere' }, /UPLOADS_S3_ENDPOINT/],
   ] as const) assert.throws(() => readSettings({ ...s3, ...change }), name);
+});
+
+const REAL_MAIL = { ...ON, SITE_ORIGIN: 'https://workshop.example.test', MAIL: 'resend', RESEND_API_KEY: 'made-up-key', MAIL_FROM: 'Workshop <codes@example.test>' };
+
+test('real mails need a service, its key and a sender', () => {
+  assert.deepEqual(readSettings(REAL_MAIL)?.mail, { service: 'resend', key: 'made-up-key', from: 'Workshop <codes@example.test>' });
+  assert.ok(readSettings({ ...REAL_MAIL, MAIL_FROM: 'codes@example.test' }));
+  for (const [change, name] of [
+    [{ RESEND_API_KEY: '' }, /RESEND_API_KEY/],
+    [{ RESEND_API_KEY: 'made-up\nkey' }, /RESEND_API_KEY/],
+    [{ MAIL_FROM: '' }, /MAIL_FROM/],
+    [{ MAIL_FROM: 'Workshop' }, /MAIL_FROM/],
+    [{ MAIL_FROM: 'A <a@example.test>\nBcc: <b@example.test>' }, /MAIL_FROM/],
+    [{ MAIL: 'constructor' }, /MAIL/],
+    [{ MAIL: 'folder:x' }, /MAIL/],
+  ] as const) assert.throws(() => readSettings({ ...REAL_MAIL, ...change }), (error: Error) => name.test(error.message) && !error.message.includes('made-up'));
+});
+
+test('the mails of a day: from the setting, with a part for people with an account', () => {
+  assert.equal(readSettings(ON)?.mailsPerDay, undefined);
+  assert.equal(readSettings({ ...ON, MAILS_PER_DAY: '10' })?.mailsPerDay, 10);
+  for (const wrong of ['0', '-1', '1.5', 'ten', '1e3', '1000000']) assert.throws(() => readSettings({ ...ON, MAILS_PER_DAY: wrong }), /MAILS_PER_DAY/);
+  const parts = (perDay: number) => [rulesWithMails(perDay).mails[0]!.max, rulesWithMails(perDay).mailsToNew[0]!.max];
+  assert.deepEqual([500, 10, 5, 2, 1].map(parts), [[500, 300], [10, 6], [5, 3], [2, 1], [1, 1]]);
+  assert.deepEqual(rulesWithMails(RULES.mails[0].max), RULES, 'the same part as in the code');
+});
+
+test('the daily cleaning needs a secret and a storage, not the uploads', () => {
+  const cleaning = { ...ON, CRON_SECRET: 'c'.repeat(16), UPLOADS_STORAGE: 'folder:x' };
+  assert.ok(readSettings(cleaning)?.cleaning);
+  assert.equal(readSettings({ ...cleaning, CRON_SECRET: '' })?.cleaning, undefined);
+  assert.equal(readSettings({ ...cleaning, UPLOADS_STORAGE: '' })?.cleaning, undefined);
+  for (const wrong of ['too-short', 'with a space in it']) assert.throws(() => readSettings({ ...cleaning, CRON_SECRET: wrong }), /CRON_SECRET/);
 });
 
 test('a wrong setting is named, without its value', () => {

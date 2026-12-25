@@ -62,6 +62,28 @@ export async function removeFromS3(store: S3Store, key: string): Promise<void> {
   if (/<Error[\s>]/.test(answer)) throw new Error(`DELETE ${key}: ${errorCode(answer) || 'unknown error'}`);
 }
 
+export interface Listed {
+  files: { key: string; written: Date }[];
+  /** There are more files: ask again with this. */
+  next?: string;
+}
+const inXml = (text: string): string => text.replace(/&(?:(lt|gt|quot|apos|amp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, (_, name: string | undefined, decimal: string | undefined, hex: string | undefined) => (name ? { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[name.toLowerCase()]! : String.fromCodePoint(Number(decimal ?? `0x${hex}`))));
+
+/** One page of the names that start with `prefix`, with the standard request ListObjectsV2. An answer that is not clearly a list is an error, never an empty list. */
+export async function listFromS3(store: S3Store, prefix: string, after?: string): Promise<Listed> {
+  const query = new URLSearchParams({ 'list-type': '2', prefix, ...(after ? { 'continuation-token': after } : {}) });
+  const response = await store.bucketRequest('GET', query.toString().replaceAll('+', '%20'));
+  const answer = await response.text();
+  if (!response.ok) throw new Error(`LIST ${prefix}: HTTP ${response.status} ${errorCode(answer)}`.trim());
+  const field = (xml: string, name: string): string => inXml(new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1] ?? '');
+  const more = field(answer, 'IsTruncated');
+  const next = field(answer, 'NextContinuationToken');
+  if (!/<ListBucketResult[\s>]/.test(answer) || (more !== 'true' && more !== 'false') || (more === 'true' && !next)) throw new Error(`LIST ${prefix}: the answer is not a list`);
+  const files = [...answer.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, file]) => ({ key: field(file!, 'Key'), written: new Date(field(file!, 'LastModified')) }));
+  if (files.some(({ key, written }) => !key || Number.isNaN(written.getTime()))) throw new Error(`LIST ${prefix}: the answer is not a list`);
+  return { files, ...(more === 'true' ? { next } : {}) };
+}
+
 /** The storage of the environment variables of the engine (its tools/storage/README.md), with the keys that may write. */
 export function storageToChange(env: NodeJS.ProcessEnv): ReleaseStore {
   const store = storeFromEnv(env, 'publish') as ObjectStore & (LocalStore | S3Store);

@@ -60,6 +60,11 @@ test('with a storage at another address, the pages may talk to it and to nothing
   assert.equal(storageOrigin({ folder: '/x' }), undefined);
 });
 
+test('the daily cleaning is in the output only when it is set', () => {
+  assert.ok(!('crons' in outputConfig([])));
+  assert.deepEqual((outputConfig([], undefined, true) as { crons: unknown }).crons, [{ path: '/api/clean', schedule: '30 3 * * *' }]);
+});
+
 test('the headers of the hosting are those of vercel.json, and every address under /api goes to the function', async () => {
   const vercel = JSON.parse(await readFile(path.join(root, 'vercel.json'), 'utf8')) as { headers: Parameters<typeof outputConfig>[0] };
   const { routes } = JSON.parse(await readFile(path.join(folder, 'output', 'config.json'), 'utf8')) as { routes: { src?: string; dest?: string; headers?: Record<string, string>; continue?: boolean }[] };

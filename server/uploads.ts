@@ -58,7 +58,7 @@ async function ownObject(db: Pool | PoolClient, profileId: string, objectId: str
 /** An address for one zip. `objectId`: a new version of this draft. */
 export async function startUpload({ pool, store, secret, rules }: Uploads, profileId: string, zip: { bytes: number; sha256: string }, objectId: string | undefined): Promise<{ id: string; url: string; headers: Record<string, string>; seconds: number }> {
   const id = randomUUID();
-  const key = `waiting/${randomUUID()}.zip`;
+  const key = `${WAITING}${randomUUID()}.zip`;
   await transaction(pool, async (db) => {
     await lock(db, profileId);
     if (objectId) await ownObject(db, profileId, objectId);
@@ -330,9 +330,9 @@ export interface Cleaned {
  * while it waits for the storage; a check that begins at this moment sees that its zip is taken. What the storage
  * refuses is tried again later.
  */
-export async function cleanStorage({ pool, store }: Pick<Uploads, 'pool' | 'store'>, most = 500): Promise<Cleaned> {
+export async function cleanStorage({ pool, store }: Pick<Uploads, 'pool' | 'store'>, { most = 500, until = Infinity }: { most?: number; until?: number } = {}): Promise<Cleaned> {
   const done = { removed: 0, failed: 0 };
-  while (done.removed + done.failed < most && done.failed < CLEANING.failures) {
+  while (done.removed + done.failed < most && done.failed < CLEANING.failures && performance.now() < until) {
     const taken = randomUUID();
     const { rows } = await pool.query<{ key: string }>(
       `update removals set taken = $1, not_before = now() + make_interval(secs => $2)
@@ -356,11 +356,41 @@ export async function cleanStorage({ pool, store }: Pick<Uploads, 'pool' | 'stor
   return done;
 }
 
+/**
+ * Looks into the storage itself: deletes every zip that waits there for longer than a day, also when no table knows it,
+ * as one that arrived after its last deletion. An upload is over long before that. A storage without a list gives an
+ * error. After `until` (on the clock of `performance`) it begins nothing new; the next time goes on.
+ */
+export async function cleanWaiting(store: Pick<DraftStore, 'list' | 'remove'>, { now = Date.now(), until = Infinity }: { now?: number; until?: number } = {}): Promise<Cleaned> {
+  const done = { removed: 0, failed: 0 };
+  let next: string | undefined;
+  do {
+    if (performance.now() >= until) return done;
+    const page = await store.list(WAITING, next);
+    for (const { key, written } of page.files) {
+      // a storage that does not know the prefix would list everything
+      if (!key.startsWith(WAITING) || written.getTime() > now - CLEANING.waitingSeconds * 1000) continue;
+      if (performance.now() >= until) return done;
+      try {
+        await store.remove(key);
+        done.removed++;
+      } catch {
+        if (++done.failed >= CLEANING.failures) return done;
+      }
+    }
+    if (page.next && page.next === next) throw new Error('the list of the storage does not end');
+    next = page.next;
+  } while (next);
+  return done;
+}
+
 /** For a server: one cleaning at a time. Who asks during one gets the same. */
 export function cleaner(uploads: Pick<Uploads, 'pool' | 'store'>): () => Promise<Cleaned> {
   let running: Promise<Cleaned> | undefined;
   return () => (running ??= cleanStorage(uploads).finally(() => (running = undefined)));
 }
 
+/** The zips on their way to the check. */
+const WAITING = 'waiting/';
 /** The largest zip that gets an address. */
 export const MAX_ZIP = PACKAGE_LIMITS.bytes;

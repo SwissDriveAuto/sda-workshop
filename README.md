@@ -202,6 +202,8 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 - Two moderators at the same time: the first one counts, and the second one reads that somebody has decided already.
 - The first approval keeps the `id` of the object: later versions must have the same one, and no other object gets it. The page also warns when an object in `objects/` has it.
 - The author gets a mail in plain text, as long as the mails of the day last (`mailsToNew` in `server/limits.ts`, so that enough stay for the sign-in). The page "My objects" shows the same.
+- **The moderators get a mail** when somebody sends a version: "2 objects wait for a review", with a link and without a name. It is one mail in 24 hours at most for each reviewer and maintainer, not one for each object: what comes after it is on the page of the review, and the next mail counts it too. Who sent the version and who is blocked get none. Each moderator can switch it off on the page "Your account". These mails count in `mailsToNew` too.
+- **When a version is in a release,** "My objects" says since when, and the author gets one mail: see [What the authors hear](#what-the-authors-hear).
 - Approved versions take no space of the author, and the author cannot delete them. To take one out, see [Withdraw an object](#withdraw-an-object).
 - One person can send 10 versions a day.
 - **Block the author:** a maintainer can do it on the page of a review, after a second question. It does the same as `npm run accounts -- block`: the person is signed out and cannot sign in, and everything of the person leaves the list of what waits. No decision is written: the state of the versions stays, so they wait again when the account is let in. Under the list of what waits, a maintainer sees the blocked accounts and can let one in again. An account is shown by its public name and the names of objects that were sent for review, never by its address. Contributors and reviewers can be blocked, not a maintainer and not the own account: only the command does that. See also [Reports](#reports).
@@ -211,6 +213,7 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 | `POST /api/draft/review` | `{ id, version }`. Sends the newest version of an own draft |
 | `DELETE /api/draft/review` | `{ id }`. Takes it back, as long as nobody has decided |
 | `GET /api/reviews` | For moderators: what waits, the oldest first. For a maintainer also the blocked accounts (at most 200). For all others the next ones answer 404, too |
+| `GET`, `PUT /api/reviews/mails` | `{ on }`. For moderators: whether they get a mail when an object waits |
 | `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions. For a maintainer also `block`: the account of the author, for `POST /api/block` |
 | `POST /api/review` | `{ id, hash, decision, reason }`. `decision`: `approved`, `needs-changes` or `refused` |
 
@@ -406,9 +409,16 @@ npm run objects -- publish --production --yes      # with the settings of .env
 - **Safe to repeat, and safe when two run at once:** the second one changes nothing and ends with 1. The list of the releases is written last. When somebody withdraws an object in the middle of a run, the run stops, and the model does not come back.
 - **One bad object of an account does not stop the others.** It is left out when one of its files is missing or is not the approved one, when it does not pass the check any more, or when its id is in `objects/` too (then the one of `objects/` goes on). The release is made without it, and the command names it and ends with 1. See [An object that was left out](#an-object-that-was-left-out). A bad object of `objects/` still stops everything: the check of a pull request finds it first.
 - **A storage or a database that does not work stops everything,** and the last release stays: an answer that does not come, an error for a single file, or a private storage that has not one of the files (a wrong or an empty bucket). So no object goes out of the games because the storage was down for a moment.
-- **Exit code:** 0 it is done, also when nothing changed; 1 it stopped, or it left out a bad object; 2 the settings are wrong. A timer must tell a person when the code is not 0. Without a change and without a bad object, `--quiet` prints nothing.
-- **Settings:** those of the accounts and of the storage of the uploads, which it only reads, and the storage of the releases with `S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…` (`.env.example`). That one must give single files to everybody without a key, so never use the one of the uploads: the command refuses it. `STORAGE=local` with `LOCAL_STORAGE_DIR` takes a folder on this computer.
+- **Exit code:** 0 it is done, also when nothing changed; 1 it stopped, or it left out a bad object; 2 the settings are wrong. It is also 1 when the database did not note what is in the release (see below). A timer must tell a person when the code is not 0. Without a change and without a bad object, `--quiet` prints nothing.
+- **Settings:** those of the accounts and of the storage of the uploads, which it only reads (in the database it writes the notes for the authors), and the storage of the releases with `S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…` (`.env.example`). That one must give single files to everybody without a key, so never use the one of the uploads: the command refuses it. `STORAGE=local` with `LOCAL_STORAGE_DIR` takes a folder on this computer.
 - A list has at most 1000 releases. From 900 on, a note says so.
+
+#### What the authors hear
+
+- **After a release is saved,** the command notes in the database, for each version of an account that is in it, the start of the id of the release and the time (`release` and `released_at` in the table `reviews`). Only the first release counts. "My objects" then says "In the objects for the games since" that day.
+- **When this fails,** the release stays as it is. The command says so and ends with 1, and the next run notes what is missing. It does so for the releases from before this existed too; their day is then the day of that run.
+- **The mail to the author** comes from the server, with the next daily cleaning (`/api/clean`), because the command has no settings for mails. Without this timer there is no mail; the page says the same. Each version gets one, without another try. Versions that were approved before this existed get none.
+- The page does not know a [withdrawal](#withdraw-an-object): hide the object too, then its author reads that.
 
 #### An object that was left out
 

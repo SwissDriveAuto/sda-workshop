@@ -137,6 +137,11 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **Limits** (`server/limits.ts`): 10 uploads in an hour and 30 in a day for one person, 20 drafts, 200 MB, and 300 uploads a day for all together.
 
+**Known limits**
+
+- Who deletes the account and signs up again starts the count of uploads at 0. The limit for all together still holds. To close this, something of a deleted person would have to stay.
+- **Open, before the uploads are switched on:** a bucket may not send `X-Content-Type-Options: nosniff` with its files. The folder on your own computer does. Find out how the storage can send it, or decide that the three types and the other address are enough.
+
 **Cleaning:** each upload also deletes a few files that are over. Run `npm run accounts -- clean` every day for the rest.
 
 **The storage** is a folder on your own computer, or a private bucket of its own (`UPLOADS_S3_…` in `.env.example`). Do not use the bucket of the releases: that one is public. The bucket needs a CORS rule for `PUT` and `GET` from the address of the site, with the headers `content-type` and `x-amz-checksum-sha256`. Its key needs the right to read, write and delete, in this bucket only.

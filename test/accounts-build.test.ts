@@ -49,6 +49,8 @@ test('the page of the uploads is there, linked, and shows the wording that the s
   for (const from of ['index.html', 'account.html']) assert.match(await readFile(path.join(site, from), 'utf8'), /href="\/my-objects\.html"/, from);
   const html = await readFile(path.join(site, 'my-objects.html'), 'utf8');
   assert.match(html, new RegExp(`data-confirmation="${CONFIRMATION}"`));
+  assert.deepEqual([...html.matchAll(/<option value="(\d+)">([^<]+)<\/option>/g)].map((match) => `${match[1]} ${match[2]}`), ['0 North', '45 North-east', '90 East', '135 South-east', '180 South', '225 South-west', '270 West', '315 North-west']);
+  assert.match(html, /<div id="front-field" class="field" hidden>/);
   for (const line of CONFIRMATIONS[CONFIRMATION]!) assert.ok(html.includes(`<li>${line}</li>`), line);
   assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|%title%/i);
 });

@@ -20,6 +20,21 @@ export function readPosition(text: string): Position | 'unreadable' | 'outside' 
   return { at: [Math.round(east * 100) / 100, Math.round(north * 100) / 100], heading: ((heading % 360) + 360) % 360 };
 }
 
+/** A number as a map writes it: 2600000, 2'600'000.12 or 2 600 000. */
+const NUMBER = String.raw`-?\d{1,3}(?:['’ \u00a0\u202f]\d{3})+(?:\.\d{1,9})?|-?\d{1,9}(?:\.\d{1,9})?`;
+const PAIR = new RegExp(String.raw`^\s*(?:(?:CH1903\+\s*/\s*)?LV95:?\s*)?(?:E\s*)?(${NUMBER})\s*[\s,;/]\s*(?:N\s*)?(${NUMBER})\s*$`, 'i');
+const swiss = (value: number, first: number): boolean => Math.trunc(value / 1_000_000) === first;
+
+/** Two numbers alone, as map.geo.admin.ch shows them (LV95). They have no direction. `system`: numbers of another system, or in the other order. */
+export function readCoordinates(text: string): Position['at'] | 'unreadable' | 'outside' | 'system' {
+  const pair = PAIR.exec(text);
+  if (!pair) return 'unreadable';
+  const [east, north] = pair.slice(1).map((part) => Number(part.replace(/['’\s]/g, ''))) as [number, number];
+  if (!swiss(east, 2) || !swiss(north, 1)) return 'system';
+  if (!between(east, LV95.e) || !between(north, LV95.n)) return 'outside';
+  return [Math.round(east * 100) / 100, Math.round(north * 100) / 100];
+}
+
 /** The same files with the place in object.json. Everything else in the file stays, also what a landmark says about buildings. */
 export function zipWithPlace(files: ReadonlyMap<string, Uint8Array>, { at, heading }: Position): Uint8Array<ArrayBuffer> {
   const object = JSON.parse(new TextDecoder().decode(files.get(OBJECT_JSON))) as ObjectFile;

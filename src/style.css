@@ -231,11 +231,13 @@ fieldset {
   border-color: var(--accent);
 }
 
-#check-details li {
+#check-details li,
+.findings li {
   margin: 0.75rem 0;
 }
 
-#check-details li p {
+#check-details li p,
+.findings li p {
   margin: 0.25rem 0;
 }
 
@@ -477,6 +479,25 @@ main.wide {
 
 .account dd + dt {
   margin-top: 0.5rem;
+}
+
+/* the page "My objects" */
+
+.drafts > li {
+  min-width: 0;
+}
+
+#draft-title {
+  overflow-wrap: anywhere;
+}
+
+#draft p.state {
+  padding: 0.75rem 1rem;
+}
+
+#send {
+  margin-top: 1rem;
+  max-width: 44rem;
 }
 
 [aria-busy='true'] button {

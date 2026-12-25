@@ -5,6 +5,8 @@ export const GUIDE = '/object-guide.md';
 export const LICENCES = '/licences.txt';
 /** Only there when the accounts are switched on. */
 export const ACCOUNT_PAGE = '/account.html';
+/** Only there when the uploads are switched on. */
+export const UPLOADS_PAGE = '/my-objects.html';
 export const GALLERY = '/objects/';
 /** The wishes and the objects to improve. */
 export const NEEDS_PAGE = '/needs-work.html';

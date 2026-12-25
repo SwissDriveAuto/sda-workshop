@@ -20,8 +20,7 @@ test('every problem of the server has a text, or is one that the page itself can
   const type = /export type Problem =([^;]+);/.exec(readFileSync(path.join(import.meta.dirname, '..', 'server', 'http.ts'), 'utf8'))![1]!;
   const problems = [...type.matchAll(/'([a-z-]+)'/g)].map((match) => match[1]!);
   assert.ok(problems.length > 8);
-  // the last ones are of the uploads, which have no page yet
-  const others = ['not-found', 'method', 'origin', 'request', 'server', 'fresh', 'wait', 'uploads', 'drafts', 'space', 'no-file', 'busy'];
+  const others = ['not-found', 'method', 'origin', 'request', 'server', 'fresh', 'wait'];
   for (const name of problems) assert.ok(name in PROBLEMS || others.includes(name), name);
   assert.equal(problem('constructor'), en.problemOther);
   assert.equal(problem('server'), en.problemOther);

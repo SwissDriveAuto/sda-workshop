@@ -12,6 +12,9 @@ export interface DraftStore extends ObjectStore, ObjectUploads {
   serve?: (request: Request) => Promise<Response>;
 }
 
+/** Where the browser sends the files; undefined when it is the site itself. */
+export const storageOrigin = (settings: UploadStorage): string | undefined => ('folder' in settings ? undefined : new URL(createS3Store(settings).objectUrl('x')).origin);
+
 /** The signed addresses of a folder start here. */
 export const FILES = '/api/files/';
 

@@ -524,7 +524,8 @@ main.wide {
   padding: 0;
 }
 
-#decide textarea {
+#decide textarea,
+#report textarea {
   width: 100%;
 }
 
@@ -535,4 +536,18 @@ main.wide {
 
 [aria-busy='true'] button {
   opacity: 0.6;
+}
+
+/* the form for a report, on the page of an object */
+#report {
+  margin-top: 2rem;
+}
+
+#report summary {
+  cursor: pointer;
+}
+
+/* the page "Reports" */
+#lists h3 {
+  overflow-wrap: anywhere;
 }

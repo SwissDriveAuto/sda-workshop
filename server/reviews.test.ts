@@ -15,6 +15,7 @@ import { CONFIRMATION } from './confirmation.ts';
 import { DRAFTS, RULES } from './limits.ts';
 import { decisionMail } from './mail.ts';
 import { accountOf, deleteAccount, profileOf, setBlocked, setRole, type Role } from './profiles.ts';
+import { hiddenObjects } from './reports.ts';
 import { readReason, versionHash } from './reviews.ts';
 import { openStorage, type DraftStore } from './storage.ts';
 import { ORIGIN, P1, P2, SECRET, skip, testSite, type Browser } from './test-site.ts';
@@ -296,6 +297,18 @@ describe('reviews', { skip }, () => {
     assert.deepEqual(await waiting(moderator), []);
     assert.equal((await stateOf(author, id))!.approved, 1);
     assert.ok(DRAFTS.objects > 0);
+  });
+
+  test('a hidden object is in no release, and comes back when it is shown again', async () => {
+    const [author, moderator] = [await person(P1), await person(M1, 'maintainer')];
+    await approved(author, moderator);
+    const inRelease = async () => (await readApproved(site.pool, store, [], await hiddenObjects(site.pool))).objects.map((o) => o.object.id);
+    const act = (action: string) => moderator.send('POST', '/api/reports', { object: 'made-up-bench', action, newest: 0 });
+    assert.deepEqual(await inRelease(), ['made-up-bench']);
+    await act('hide');
+    assert.deepEqual(await inRelease(), []);
+    await act('show');
+    assert.deepEqual(await inRelease(), ['made-up-bench']);
   });
 
   test('a deleted account: drafts go, approved versions stay, with the name or without it', async () => {

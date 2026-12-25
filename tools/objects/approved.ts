@@ -15,8 +15,8 @@ interface Row {
   files: { path: string; key: string; bytes: number; sha256: string }[];
 }
 
-/** Of each object the newest approved version. `without`: ids to leave out. */
-export async function readApproved(pool: Pool, store: Pick<DraftStore, 'getBytes'>, without: readonly string[] = []): Promise<{ objects: CheckedObject[]; notes: string[] }> {
+/** Of each object the newest approved version. `without`: ids to leave out. `hidden`: the same, for those that a maintainer has hidden. */
+export async function readApproved(pool: Pool, store: Pick<DraftStore, 'getBytes'>, without: readonly string[] = [], hidden: readonly string[] = []): Promise<{ objects: CheckedObject[]; notes: string[] }> {
   const { rows } = await pool.query<Row>(
     `select distinct on (o.slug) o.slug, r.hash, p.anonymous,
        (select json_agg(json_build_object('path', f.path, 'key', f.key, 'bytes', f.bytes, 'sha256', f.sha256)) from files f where f.version_id = v.id) as files
@@ -26,7 +26,7 @@ export async function readApproved(pool: Pool, store: Pick<DraftStore, 'getBytes
   const known = new Set(rows.map((row) => row.slug));
   const notes = without.filter((id) => !known.has(id)).map((id) => `there is no approved object ${id} of an account`);
   const objects: CheckedObject[] = [];
-  for (const row of rows) if (!without.includes(row.slug)) objects.push(await readOne(store, row));
+  for (const row of rows) if (!without.includes(row.slug) && !hidden.includes(row.slug)) objects.push(await readOne(store, row));
   return { objects, notes };
 }
 

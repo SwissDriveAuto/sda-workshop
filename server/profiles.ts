@@ -1,5 +1,5 @@
 /** What the workshop knows about a person: public name, role, blocked or not. */
-import { DatabaseError, type Pool } from 'pg';
+import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { storedIdentifier } from './auth.ts';
 import { transaction } from './db.ts';
 import { keyed } from './keyed.ts';
@@ -62,9 +62,16 @@ export async function setRole(pool: Pool, profileId: string, role: Role, by: str
 /** Blocks an account and ends its sessions, or lets it in again. */
 export async function setBlocked(pool: Pool, userId: string, blocked: boolean): Promise<void> {
   await transaction(pool, async (db) => {
-    await db.query('update profiles set blocked = $2 where user_id = $1', [userId, blocked]);
-    if (blocked) await db.query('delete from sessions where user_id = $1', [userId]);
+    const { rows } = await db.query<{ id: string }>('select id from profiles where user_id = $1 for update', [userId]);
+    if (rows[0]) await changeBlocked(db, rows[0].id, blocked, null);
   });
+}
+/** The same inside of a transaction, by profile, and noted. `by`: as in `setRole`. */
+export async function changeBlocked(db: PoolClient, profileId: string, blocked: boolean, by: string | null): Promise<void> {
+  const { rows } = await db.query<{ userId: string }>('update profiles set blocked = $2 where id = $1 and blocked <> $2 returning user_id as "userId"', [profileId, blocked]);
+  if (!rows[0]) return;
+  await db.query('insert into block_changes (profile_id, blocked, changed_by) values ($1, $2, $3)', [profileId, blocked, by]);
+  if (blocked) await db.query('delete from sessions where user_id = $1', [rows[0].userId]);
 }
 
 /** Whether this address had a blocked account that was deleted less than a year ago. */
@@ -91,7 +98,9 @@ export async function deleteAccount(pool: Pool, secret: string, userId: string, 
       const { id } = own[0];
       if (await deleteAllDrafts(db, id)) {
         await db.query("update profiles set user_id = null, role = 'contributor', blocked = false, anonymous = not $2, name = case when $2 then name end, name_key = case when $2 then name_key end where id = $1", [id, keepName]);
-        await db.query('delete from role_changes where profile_id = $1', [id]);
+        for (const table of ['role_changes', 'block_changes']) await db.query(`delete from ${table} where profile_id = $1`, [id]);
+        // reports stay, but not whose they were
+        await db.query('update reports set profile_id = null where profile_id = $1', [id]);
       } else await db.query('delete from profiles where id = $1', [id]);
     }
     const { rows } = await db.query<{ email: string }>('delete from users where id = $1 returning email', [userId]);

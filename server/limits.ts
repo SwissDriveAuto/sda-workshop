@@ -30,6 +30,9 @@ export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
 /** How many reviews the list shows. */
 export const REVIEW_LIST = 200;
+/** How many objects the list of the reports shows, and how many reports of each. */
+export const REPORT_LIST = 500;
+export const REPORTS_SHOWN = 20;
 /** How long the address of a file of a draft works. */
 export const FILE_SECONDS = 10 * MINUTE;
 
@@ -55,6 +58,12 @@ export const RULES = {
     { max: 30, seconds: DAY },
   ],
   reviewsPerPerson: [{ max: 10, seconds: DAY }],
+  reportsPerNetwork: [
+    { max: 5, seconds: HOUR },
+    { max: 10, seconds: DAY },
+  ],
+  /** All reports of a day: a stop when somebody misuses the form. */
+  reports: [{ max: 500, seconds: DAY }],
   /** All uploads of a day: a stop when somebody misuses it. */
   uploads: [{ max: 300, seconds: DAY }],
 } as const satisfies Record<string, readonly Rule[]>;

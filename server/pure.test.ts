@@ -140,6 +140,8 @@ test('a header counts only when the settings name it', () => {
   assert.equal(clientNetwork(request, '192.0.2.9', 'x-client'), '192.0.2.1');
   // missing where it should be: one counter for all, never a fallback that a visitor can choose
   assert.equal(clientNetwork(request, '192.0.2.9', 'x-other'), 'unknown');
+  // the same with more than one value, or one that is no address
+  for (const values of [['192.0.2.1', '192.0.2.2'], ['192.0.2.1, 192.0.2.2'], ['odd'], ['192.0.2.1:80'], ['']]) assert.equal(clientNetwork(new Request('http://localhost/', { headers: values.map((value) => ['x-client', value]) }), '192.0.2.9', 'x-client'), 'unknown', values.join());
 });
 
 test('names: letters of every language, no address, no name of the workshop', () => {

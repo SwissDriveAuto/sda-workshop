@@ -73,7 +73,7 @@ The page `/needs-work.html` lists what is wanted: the **open issues** with the l
 
 ## Accounts
 
-The sign-in: the server part in `server/`, and the page `/account.html` (`src/account-page.ts`, `src/account.ts`). **It is switched off.** Off means: the page and the link to it are not built, every address under `/api/` answers 404, and no database is opened. It stays off until the rules and the privacy notice are decided. There is no sender for real mails yet, so it can be switched on only on your own computer.
+The sign-in: the server part in `server/`, and the page `/account.html` (`src/account-page.ts`, `src/account.ts`). **It is switched off by default.** Off means: the page and the link to it are not built, every address under `/api/` answers 404, and no database is opened. It stays off until the rules and the privacy notice are decided.
 
 A person types an e-mail address, gets a code of 6 digits, and chooses a public name. [Better Auth](https://www.better-auth.com) keeps the codes and sessions; its own addresses are not served.
 
@@ -98,7 +98,7 @@ npm run accounts -- block <address>      # and unblock, also after the account w
 npm run accounts -- delete <address>     # for a person who asks for it
 ```
 
-**Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day; for one network 10 codes and 30 tries in an hour; 5 tries for a code. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
+**Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day (what stands behind a + does not count: it is the same inbox); for one network 10 codes and 30 tries in an hour; 5 tries for a code. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
 
 **Mails:** on your own computer they go to the console or to a folder. Real ones need `MAIL=resend`, `RESEND_API_KEY` and `MAIL_FROM` (`.env.example`). A mail is sent once and has 10 seconds. When it fails, the log has only the kind of the error (`mail-http-403`, `mail-timeout`), never the address, the code or the answer of the service. The day of `MAILS_PER_DAY` starts with its first mail, and the day of a mail service often at midnight UTC, so more than one limit can fall into one of its days. To add another service, write its request into `MAIL_SERVICES` in `server/mail.ts`.
 
@@ -112,13 +112,15 @@ npm run accounts -- delete <address>     # for a person who asks for it
 - A deleted account is gone at once, with its sessions, name and role.
 - **Only of a blocked account** that is deleted, a hash of the address stays for one year, so that the person cannot come back at once. Nobody can read the address from it. A blocked person cannot sign in, so the person who runs the site deletes the account with the command.
 
-**The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, a request shares one counter with all others like it.
+**The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, with more than one address in it, or with something that is no address, a request shares one counter with all others like it: that is strict, never open. So do not name a header that lists several addresses, such as `X-Forwarded-For` behind two proxies: then all visitors together have the limits of one.
+
+**To prove that the hosting replaces the header:** send one request to a test site, `GET /api/preview` with this header and an address from the documentation range (`192.0.2.77`). The answer is 404. Then look into the table `limits`: there must be no row for that address. Its key is `keyed(ACCOUNTS_SECRET, 'limit', 'previews 192.0.2.77')` (`server/keyed.ts`) with `:3600` behind it. A row for your own address must be there instead, and none for `unknown`.
 
 **The hosting:** with the accounts on, `npm run build` also writes `.vercel/output` (`tools/hosting/output.ts`): the site, the headers of `vercel.json`, and the whole server part as one function. With the accounts off, the site stays static, and nothing is written there. A wrong setting stops the build. Set the same settings for the build and for the function.
 
 ## Uploads
 
-A signed-in person sends the zip of an object, and it becomes a draft that only they can see. **It is switched off,** with a switch of its own (`UPLOADS=on`) that needs the accounts.
+A signed-in person sends the zip of an object, and it becomes a draft that only they can see. **It is switched off by default,** with a switch of its own (`UPLOADS=on`) that needs the accounts.
 
 **The page** is `my-objects.html`: the own drafts with the space that they use, one draft (`#<id>`) with its 3D view, its versions, a new version and deleting, and the field for a zip. The browser checks the zip first (`src/zip-check.ts`, the same check as on "Make an object"), then the person confirms the points of `server/confirmation.ts`, then it is sent. **The place of a real object:** the author pastes the position that the copy icon of the game gives. The page reads it (`src/position.ts`), writes `place` and `"real": true` into a copy of the files, and sends that copy as a new version, with the same check and the same confirmation as any zip. With a bucket, the build lets the pages of the site talk to the address of the bucket too (`connect-src`), and to no other.
 
@@ -145,7 +147,7 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 **Known limits**
 
 - Who deletes the account and signs up again starts the count of uploads at 0. The limit for all together still holds. To close this, something of a deleted person would have to stay.
-- **Open, before the uploads are switched on:** a bucket may not send `X-Content-Type-Options: nosniff` with its files. The folder on your own computer does. Find out how the storage can send it, or decide that the three types and the other address are enough.
+- **Open, before the uploads are switched on:** a bucket may not send `X-Content-Type-Options: nosniff` with its files. The folder on your own computer does. A browser makes no page of the three types, also without this header, and the site is at another address. A second lock would be `response-content-disposition=attachment` in the signed addresses, which the storage code of the engine cannot write yet.
 
 **Cleaning:** each upload also deletes a few files that are over. The rest needs a cleaning every day: with `CRON_SECRET` set, the build tells the hosting to ask `GET /api/clean` once a day with this secret (production only). The address stops before the time limit of the function, and goes on the next day. Without a timer, or for another deployment, run `npm run accounts -- clean`: the same code, with the settings of `.env` (`node --env-file=<file> tools/accounts/main.ts clean` for those of another file). **Go on with it after you switch the uploads off,** and keep the settings of the storage: it also deletes the files of deleted accounts. The command looks into the storage too, and deletes what lies under `waiting/` for more than a day: an upload that arrives very late, after the last deletion of its zip, is in no table. Without a list from the storage it says so and ends with an error.
 
@@ -206,7 +208,7 @@ With the uploads on, the gallery also shows the approved objects of the accounts
 
 ## See a draft in a game
 
-A private link with which a game shows one version at its real place, before it is approved. **It is switched on and off together with the uploads.** No game reads it yet, also not the public one.
+A private link with which a game shows one version at its real place, before it is approved. **It is switched on and off together with the uploads.** A game can read it: [what a game does](#what-a-game-does).
 
 **On the site:** "See it in the game" is on the page of an own object and on the page of a review. The author switches the link on, copies it, and switches it off. A moderator does the same with the version in review. There is one link for one version: both see the same one, and when one of them switches it off, it is off for all. An object without a place gets none: the page says so.
 
@@ -283,7 +285,7 @@ So hide first, then look. When nobody may ever get the file again, withdraw it.
 
 - **An object of `objects/`** is a file of the built site. While it is hidden, its page shows nothing, but somebody who knows the address of a file can still load it. Take its folder out with a pull request to end that.
 - **`release` without `--accounts`** does not ask the database, so it does not know what is hidden. Once the reports are on, always use `--accounts`.
-- Reports alone hide nothing, however many they are.
+- Reports alone hide nothing, however many they are: each one waits on the page for a maintainer. Objects of accounts come first there, so reports about invented ids do not push them out of the list.
 - **Nothing is deleted.** The tables `reports`, `hidings` and `block_changes` keep every step with its time and who did it. An object that somebody has looked at stays on the page, so it can be hidden again.
 - **Block:** the author is signed out and cannot sign in. The approved objects of the person stay in the gallery and in the games that have them, but no new release takes them. Hide them when they must go. When a blocked account is deleted, its approved objects are in the releases again: hide them first. A maintainer cannot be blocked on the page, only with the command.
 - **Of a visitor, only the reason and the text are stored.** Who is signed in is stored with the report, until the account is deleted. The network is counted as for the sign-in: a hash with the key of the server, for a day at most.

@@ -421,7 +421,7 @@ export const en = {
   deleteFresh: 'To be sure that it is you: sign in again with a new code, then delete the account.',
   deleted: 'Your account is deleted.',
   problemEmail: 'This is not an e-mail address that we can use. Look for a typing error.',
-  problemCode: 'This code does not work. It can be wrong, too old or used already. After 5 wrong tries you need a new one.',
+  problemCode: 'This code does not work. It can be wrong, too old or used already, and it works only in the browser that asked for it. After 5 wrong tries you need a new one.',
   problemMails: 'We cannot send more codes today. Please try again tomorrow.',
   problemWaitMinute: 'That was too fast. Please wait a minute and try again.',
   problemWaitMinutes: 'Too many tries. Please try again in {minutes} minutes.',

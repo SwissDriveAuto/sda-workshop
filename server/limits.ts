@@ -58,10 +58,19 @@ export interface Rule {
   seconds: number;
 }
 export const RULES = {
+  /**
+   * Whoever asks, and from how many browsers: so many mails a stranger can send to somebody. With `CODE.tries` it is also
+   * the end of all guessing: 10 codes with 5 tries are 50 guesses against one address in a day, of a million codes.
+   */
   codesPerAddress: [
-    { max: 1, seconds: MINUTE },
     { max: 5, seconds: HOUR },
     { max: 10, seconds: DAY },
+  ],
+  /** Of them for one network, so that one stranger cannot take them all. */
+  codesPerAddressAndNetwork: [
+    { max: 1, seconds: MINUTE },
+    { max: 3, seconds: HOUR },
+    { max: 5, seconds: DAY },
   ],
   codesPerNetwork: [{ max: 10, seconds: HOUR }],
   triesPerNetwork: [{ max: 30, seconds: HOUR }],

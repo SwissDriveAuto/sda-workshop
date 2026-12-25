@@ -1,6 +1,6 @@
 /** What the workshop knows about a person: public name, role, blocked or not. */
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
-import { storedIdentifier } from './auth.ts';
+import { storedIdentifiers } from './auth.ts';
 import { transaction } from './db.ts';
 import { keyed } from './keyed.ts';
 import { BLOCKED_SECONDS } from './limits.ts';
@@ -105,7 +105,7 @@ export async function deleteAccount(pool: Pool, secret: string, userId: string, 
     }
     const { rows } = await db.query<{ email: string }>('delete from users where id = $1 returning email', [userId]);
     if (!rows[0]) return;
-    await db.query('delete from verifications where identifier = $1', [storedIdentifier(secret, rows[0].email)]);
+    await db.query('delete from verifications where starts_with(identifier, $1)', [storedIdentifiers(secret, rows[0].email)]);
     if (own[0]?.blocked)
       await db.query('insert into blocked_addresses (address, ends_at) values ($1, now() + make_interval(secs => $2)) on conflict (address) do update set ends_at = excluded.ends_at', [
         keyed(secret, 'blocked', rows[0].email),

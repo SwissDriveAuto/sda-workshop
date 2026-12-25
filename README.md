@@ -98,7 +98,12 @@ npm run accounts -- block <address>      # and unblock, also after the account w
 npm run accounts -- delete <address>     # for a person who asks for it
 ```
 
-**Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day (what stands behind a + does not count: it is the same inbox); for one network 10 codes and 30 tries in an hour; 5 tries for a code. A network is an IPv4 address, or the /64 of an IPv6 address. The /48 around it is counted too, with four times each limit, because one connection can have all networks in it. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
+**Limits** are all in `server/limits.ts`: for one address 5 codes in an hour and 10 in a day, whoever asks (what stands behind a + does not count: it is the same inbox), and of these 1 in a minute, 3 in an hour and 5 in a day for one network (the /48 of an IPv6 address); for one network 10 codes and 30 tries in an hour; 5 tries for a code. A network is an IPv4 address, or the /64 of an IPv6 address. The /48 around it is counted too, with four times each limit, because one connection can have all networks in it. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
+
+**A code belongs to the browser that asked for it.** With the answer, this browser gets a random text in a cookie, and the code is stored under the address and this text together (`server/auth.ts`). So each browser has a code of its own with 5 tries of its own: a stranger who knows an address can neither use up the tries of the person nor replace the code. A try without the cookie is compared with nothing.
+
+- **Guessing has an end for each address:** 10 codes in a day with 5 tries are 50 guesses against one address in a day, however many browsers and networks somebody has. There are a million codes. (The day of a counter begins with its first code, so 24 hours around the change of two days can have 100.)
+- **What stays possible:** a stranger with two or more networks can use up the 10 codes of an address for a day. The person then gets no new code until the next day. More codes would mean more mails that a stranger can send to somebody, and more guesses. Who is signed in stays signed in.
 
 **Mails:** on your own computer they go to the console or to a folder. Real ones need `MAIL=resend`, `RESEND_API_KEY` and `MAIL_FROM` (`.env.example`). A mail is sent once and has 10 seconds. When it fails, the log has only the kind of the error (`mail-http-403`, `mail-timeout`), never the address, the code or the answer of the service. The day of `MAILS_PER_DAY` starts with its first mail, and the day of a mail service often at midnight UTC, so more than one limit can fall into one of its days. To add another service, write its request into `MAIL_SERVICES` in `server/mail.ts`.
 
@@ -108,7 +113,7 @@ npm run accounts -- delete <address>     # for a person who asks for it
 - Codes, the addresses of codes and the keys of the counters are hashes with the secret of the server. A hash without a key would not help: there are only a million codes.
 - No session holds an IP address or the name of a browser.
 - No log holds an address: an error is written without its message.
-- One cookie, only for the sign-in, for 30 days.
+- Two cookies, only for the sign-in: the session for 30 days, and the random text of the browser that asked for a code, for 10 minutes.
 - A deleted account is gone at once, with its sessions, name and role.
 - **Only of a blocked account** that is deleted, a hash of the address stays for one year, so that the person cannot come back at once. Nobody can read the address from it. A blocked person cannot sign in, so the person who runs the site deletes the account with the command.
 

@@ -4,7 +4,7 @@
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Pool } from 'pg';
-import { createAuth, SESSION_COOKIE, type Auth } from './auth.ts';
+import { codeBrowser, createAuth, forBrowser, newCodeCookie, SESSION_COOKIE, type Auth } from './auth.ts';
 import { json, Refusal, refuse, waitFor, type Call, type Fields, type Routes } from './http.ts';
 import type { Inspect } from './inspect.ts';
 import { clientNetworks } from './ip.ts';
@@ -107,7 +107,12 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   const mailCode = (email: string, code: string): Promise<void> => sendMail(codeMail(email, code, CODE.seconds / 60)).catch((error: unknown) => logError('sending a mail', error));
   const auth = createAuth({ pool, secret, origin, sendCode: mailCode });
   // many mail services bring a+1@ and a+2@ to the inbox of a@: they count as one
-  const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email.replace(/\+[^@]*@/, '@')}`);
+  const addressKey = (email: string, network?: string): string => keyed(secret, 'limit', `address ${email.replace(/\+[^@]*@/, '@')}${network ? ` ${network}` : ''}`);
+  /** The codes for an address: all of them, and those that this network asked for (the /48 of an IPv6 address). */
+  const countCodes = (email: string, { request, around }: Pick<Call, 'request' | 'around'>): Count[] => [
+    { key: addressKey(email), rules: rules.codesPerAddress },
+    { key: addressKey(email, clientNetworks(request, around.connection, ipHeader).at(-1)), rules: rules.codesPerAddressAndNetwork },
+  ];
   const countVisitor = (what: 'codes' | 'tries' | 'previews' | 'reports', { request, around }: Call, each: readonly Rule[]): Count[] => countNetworks(clientNetworks(request, around.connection, ipHeader), each, (network) => keyed(secret, 'limit', `${what} ${network}`));
 
   /** Counts, or ends the answer with the time to wait. */
@@ -120,12 +125,12 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
    * Everything that depends on the address happens here, after the answer: neither its words nor its time tell a
    * visitor if there is an account, if it is blocked, or if a mail went out.
    */
-  async function sendCode(email: string): Promise<void> {
+  async function sendCode(email: string, browser: string): Promise<void> {
     const account = await accountOf(pool, email);
     if (account ? account.blocked : await isBlockedAddress(pool, secret, email)) return;
     // a part of the mails of a day is kept for people with an account
     const full = await count(pool, [{ key: 'mails', rules: rules.mails }, ...(account ? [] : [{ key: 'mails-to-new', rules: rules.mailsToNew }])]);
-    if (full === undefined) await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+    if (full === undefined) await forBrowser(browser, () => auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } }));
     await deleteOld(pool);
   }
 
@@ -154,10 +159,10 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
     await limit([...countVisitor('reports', call, rules.reportsPerNetwork), { key: 'reports', rules: rules.reports }, ...visitors]);
   }
 
-  async function signIn(email: string, code: string): Promise<{ headers: Headers; profile: Profile } | undefined> {
+  async function signIn(email: string, code: string, browser: string): Promise<{ headers: Headers; profile: Profile } | undefined> {
     let result: { headers: Headers; response: { user: { id: string } } };
     try {
-      result = await auth.api.signInEmailOTP({ body: { email, otp: code }, returnHeaders: true });
+      result = await forBrowser(browser, () => auth.api.signInEmailOTP({ body: { email, otp: code }, returnHeaders: true }));
     } catch (error) {
       // a wrong, an old and a missing code, and too many tries
       if (isRefusal(error)) return undefined;
@@ -189,13 +194,14 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
         const email = readEmail(call.body.email);
         if (!email) return refuse(400, 'email');
         await limit([
-          { key: addressKey(email), rules: rules.codesPerAddress },
+          ...countCodes(email, call),
           ...countVisitor('codes', call, rules.codesPerNetwork),
         ]);
         // the same for everybody, also for people with an account
         if (await isFull(pool, { key: 'mails', rules: rules.mails })) return refuse(503, 'mails');
-        call.around.after(sendCode(email).catch((error: unknown) => logError('sending a code', error)));
-        return json(202, { minutes: CODE.seconds / 60 });
+        const { browser, cookie } = newCodeCookie();
+        call.around.after(sendCode(email, browser).catch((error: unknown) => logError('sending a code', error)));
+        return json(202, { minutes: CODE.seconds / 60 }, { 'set-cookie': cookie });
       },
     },
     '/api/sign-in': {
@@ -205,7 +211,9 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
         const code = typeof call.body.code === 'string' ? call.body.code.replace(/\s/g, '') : '';
         if (!email) return refuse(400, 'email');
         await limit(countVisitor('tries', call, rules.triesPerNetwork));
-        const signedIn = /^\d+$/.test(code) && code.length === CODE.length ? await signIn(email, code) : undefined;
+        // without its cookie nothing is compared, so a try from another browser takes none from the person
+        const browser = codeBrowser(call.request);
+        const signedIn = browser && /^\d+$/.test(code) && code.length === CODE.length ? await signIn(email, code, browser) : undefined;
         if (signedIn) return json(200, { name: signedIn.profile.name, role: signedIn.profile.role }, cookiesOf(signedIn.headers));
         await sleep(Math.max(0, refusalMs - (performance.now() - started)));
         return refuse(400, 'code');
@@ -224,7 +232,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
         if (!person.fresh) return refuse(403, 'fresh');
         const headers = await endSession(auth, request);
         await deleteAccount(pool, secret, person.userId, body.keepName === true);
-        await forgetCounts(pool, addressKey(person.email), rules.codesPerAddress);
+        for (const { key, rules: each } of countCodes(person.email, { request, around })) await forgetCounts(pool, key, each);
         cleanAfter({ around });
         return json(200, {}, headers);
       },

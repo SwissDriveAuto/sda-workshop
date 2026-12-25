@@ -96,7 +96,7 @@ export const codeMail = (to: string, code: string, minutes: number): Mail => ({
   subject: 'Your code for the SDA Workshop',
   text: `Your code is ${code}
 
-Type it on the page where you asked for it. It works once, for ${minutes} minutes.
+Type it on the page where you asked for it, in the same browser. It works once, for ${minutes} minutes.
 
 The workshop never asks you for this code by phone, chat or mail. Do not give it to anybody.
 If you did not ask for a code, you can ignore this mail.

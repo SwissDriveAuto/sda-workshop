@@ -28,8 +28,8 @@ export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5, waitingSeconds:
 export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
-/** Of a review: letters of the text for the author, and how many the list shows. */
-export const REVIEW = { reason: 1000, list: 200 } as const;
+/** How many reviews the list shows. */
+export const REVIEW_LIST = 200;
 /** How long the address of a file of a draft works. */
 export const FILE_SECONDS = 10 * MINUTE;
 

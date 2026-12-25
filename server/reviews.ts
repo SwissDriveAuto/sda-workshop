@@ -7,11 +7,12 @@ import { createHash } from 'node:crypto';
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { OBJECT_JSON, PACKAGE_LIMITS } from 'your-map-your-rules/tools/object-check';
 import { foreign } from '../src/html.ts';
+import { REVIEW_LENGTH } from '../src/name-length.ts';
 import { transaction } from './db.ts';
 import { Refusal, waitFor } from './http.ts';
 import type { Report } from './inspect.ts';
 import { keyed } from './keyed.ts';
-import { countIn, FILE_SECONDS, REVIEW } from './limits.ts';
+import { countIn, FILE_SECONDS, REVIEW_LIST } from './limits.ts';
 import { atLeast, type Role } from './profiles.ts';
 import { lock, ownObject, signedFiles, type Uploads } from './uploads.ts';
 
@@ -30,7 +31,7 @@ export const versionHash = (files: readonly { path: string; sha256: string }[]):
 export function readReason(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const text = foreign(value.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]/gu, ' ')).trim();
-  return text && [...text].length <= REVIEW.reason ? text : undefined;
+  return text && [...text].length <= REVIEW_LENGTH ? text : undefined;
 }
 
 // ---- the author ----
@@ -120,7 +121,7 @@ export async function waitingReviews(pool: Pool, moderator: Moderator): Promise<
   const { rows } = await pool.query<Waiting>(
     `select r.id, v.name, v.kind, v.number, r.submitted_at as "submittedAt", p.name as person, p.id = $1 as own, o.slug is not null as update
      from ${JOINED} where ${WAITING} order by r.submitted_at limit $2`,
-    [moderator.id, REVIEW.list],
+    [moderator.id, REVIEW_LIST],
   );
   return rows;
 }

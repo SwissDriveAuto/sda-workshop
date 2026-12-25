@@ -1,5 +1,5 @@
 import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
-import { ACCOUNT_PAGE, SEND } from './addresses.ts';
+import { ACCOUNT_PAGE } from './addresses.ts';
 import { escapeHtml, text } from './html.ts';
 import { viewHtml } from './view-html.ts';
 
@@ -25,7 +25,8 @@ ${viewHtml()}
 </div><div>
 <div class="field"><label for="version">${text('versionLabel')}</label><select id="version" autocomplete="off"></select></div>
 <div id="facts"></div>
-<p class="state">${text('draftNext')} <a href="${SEND}">${text('sendLink')}</a></p>
+<div class="state"><p id="review-state"></p><blockquote id="reason" class="words" dir="auto" hidden></blockquote>
+<p class="buttons"><button type="button" id="submit" hidden>${text('reviewSend')}</button><button type="button" id="take-back" hidden>${text('reviewTakeBack')}</button></p></div>
 <p class="buttons"><button type="button" id="delete" aria-expanded="false" aria-controls="confirm">${text('draftDelete')}</button></p>
 <div id="confirm" class="card" hidden><p id="delete-question"></p><p class="buttons"><button type="button" id="delete-yes">${text('deleteYes')}</button><button type="button" id="delete-no">${text('deleteNo')}</button></p></div>
 </div></div></section>

@@ -4,11 +4,13 @@ import { bytesText } from './bytes.ts';
 import type { CheckResult } from './check.ts';
 import { byId, element, onZip } from './dom.ts';
 import { foreign } from './html.ts';
-import { t } from './i18n.ts';
+import { t, type MessageKey } from './i18n.ts';
 import { isKindName, KIND_NAME } from './kinds.ts';
 import { once, send } from './request.ts';
 import { sendZip, type Sent } from './upload.ts';
-import { closeView, openView } from './view.ts';
+import { REVIEW_TEXT, STATE_TEXT, type ReviewState } from './review-text.ts';
+import { closeView } from './view.ts';
+import { readObject, showModel, type VersionFile } from './version-view.ts';
 import { checkZipFile, resultParts, stopCheck } from './zip-check.ts';
 
 interface DraftLine {
@@ -17,6 +19,8 @@ interface DraftLine {
   kind: string;
   version: number;
   changedAt: string;
+  state: ReviewState | null;
+  approved: number | null;
 }
 interface Drafts {
   drafts: DraftLine[];
@@ -29,8 +33,10 @@ interface Draft {
   kind: string;
   number: number;
   report: Pick<CheckResult, 'problems' | 'notes'>;
-  versions: { number: number; createdAt: string }[];
-  files: { path: string; url: string }[];
+  versions: { number: number; createdAt: string; state: ReviewState | null }[];
+  files: VersionFile[];
+  state: ReviewState | null;
+  reason: string | null;
 }
 
 const message = byId('message', HTMLElement);
@@ -43,6 +49,8 @@ const agree = byId('agree', HTMLInputElement);
 const version = byId('version', HTMLSelectElement);
 const question = byId('confirm', HTMLElement);
 const deleteButton = byId('delete', HTMLButtonElement);
+const submitButton = byId('submit', HTMLButtonElement);
+const backButton = byId('take-back', HTMLButtonElement);
 const title = byId('draft-title', HTMLElement);
 
 /** The draft that is open; undefined in the list. */
@@ -101,11 +109,11 @@ async function showList(mine: number): Promise<void> {
   const { drafts, used, limits } = answer.body as unknown as Drafts;
   byId('none', HTMLElement).hidden = drafts.length > 0;
   byId('drafts', HTMLElement).replaceChildren(
-    ...drafts.map(({ id, name, kind, version: number, changedAt }) => {
+    ...drafts.map(({ id, name, kind, version: number, changedAt, state, approved }) => {
       const link = element('a', foreign(name)) as HTMLAnchorElement;
       link.href = `#${id}`;
       link.dir = 'auto';
-      return element('li', '', element('h3', '', link), element('p', isKindName(kind) ? t(KIND_NAME[kind]) : kind), element('p', t('draftChanged', { number, day: day.format(new Date(changedAt)) })));
+      return element('li', '', element('h3', '', link), element('p', isKindName(kind) ? t(KIND_NAME[kind]) : kind), element('p', t('draftChanged', { number, day: day.format(new Date(changedAt)) })), element('p', approved && state !== 'approved' ? t('draftStateApproved', { state: t(STATE_TEXT[state ?? 'draft']), number: approved }) : t(STATE_TEXT[state ?? 'draft'])));
     }),
   );
   byId('space', HTMLElement).textContent = t('draftsSpace', { drafts: used.drafts, most: limits.objects, used: bytesText(used.bytes), space: bytesText(limits.bytes) });
@@ -128,10 +136,12 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   const name = foreign(draft.name);
   title.textContent = name;
   title.dir = 'auto';
-  byId('delete-question', HTMLElement).textContent = t('draftDeleteQuestion', { name });
+  const kept = draft.versions.some((v) => v.state === 'approved');
+  byId('delete-question', HTMLElement).textContent = t(kept ? 'draftDeleteQuestionKept' : 'draftDeleteQuestion', { name });
+  deleteButton.hidden = draft.versions.every((v) => v.state === 'approved');
   version.replaceChildren(
-    ...draft.versions.map(({ number, createdAt }) => {
-      const option = element('option', t('draftChanged', { number, day: day.format(new Date(createdAt)) })) as HTMLOptionElement;
+    ...draft.versions.map(({ number, createdAt, state: versionState }) => {
+      const option = element('option', `${t('draftChanged', { number, day: day.format(new Date(createdAt)) })} · ${t(STATE_TEXT[versionState ?? 'draft'])}`) as HTMLOptionElement;
       option.value = String(number);
       option.selected = number === draft.number;
       return option;
@@ -139,23 +149,38 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   );
   const facts = byId('facts', HTMLElement);
   facts.replaceChildren(...resultParts(draft.report));
-  const box = byId('preview', HTMLElement);
-  box.dataset.model = draft.files.find((file) => file.path === 'model.glb')?.url ?? '';
-  box.dataset.label = t('previewLabel', { name });
-  void openView();
+  showReview(draft);
+  showModel(draft.name, draft.files);
   // the facts are in the file of the object; without them the rest of the page works
-  const object = await readObject(draft);
+  const object = await readObject(draft.files);
   if (object && open === draft) facts.replaceChildren(...resultParts({ ...draft.report, object }));
 }
-async function readObject(draft: Draft): Promise<CheckResult['object'] | undefined> {
-  try {
-    const answer = await fetch(draft.files.find((file) => file.path === 'object.json')?.url ?? '');
-    // the server took it only after the check, so the fields are those of the standard
-    return answer.ok ? ((await answer.json()) as CheckResult['object']) : undefined;
-  } catch {
-    return undefined;
-  }
+/** Where the review of the shown version is, and what the author can do. */
+function showReview({ state, reason, number, versions }: Draft): void {
+  byId('review-state', HTMLElement).textContent = t(REVIEW_TEXT[state ?? 'draft']);
+  const words = byId('reason', HTMLElement);
+  words.textContent = reason ?? '';
+  words.hidden = !reason;
+  const newest = versions[0]?.number === number;
+  submitButton.hidden = state !== null || !newest || versions.some((v) => v.state === 'in-review');
+  backButton.hidden = state !== 'in-review';
 }
+function onReview(button: HTMLButtonElement, method: 'POST' | 'DELETE', done: MessageKey): void {
+  button.addEventListener('click', () => {
+    const draft = open;
+    if (!draft) return;
+    void once(async () => {
+      const answer = await send(method, '/api/draft/review', { id: draft.id, version: draft.number });
+      const problem = String(answer.body.problem);
+      if (!answer.ok && !['decided', 'reviewed', 'in-review', 'newer'].includes(problem)) return refused(answer);
+      // changed on another tab or by a moderator: what is true now shows with the reason
+      await go(answer.ok ? t(done) : problemText(answer), answer.ok ? 'good' : 'bad', method === 'DELETE' ? draft.number : undefined);
+      message.focus();
+    });
+  });
+}
+onReview(submitButton, 'POST', 'reviewSent');
+onReview(backButton, 'DELETE', 'reviewBack');
 
 /** Shows what the address names. */
 async function go(note = '', state: 'good' | 'bad' = 'good', wanted?: number): Promise<void> {
@@ -219,7 +244,7 @@ byId('delete-yes', HTMLButtonElement).addEventListener('click', () => {
     const answer = await send('DELETE', '/api/draft', { id: draft.id });
     if (!answer.ok && answer.body.problem !== 'not-found') return refused(answer);
     history.replaceState(null, '', location.pathname);
-    await go(t('draftDeleted', { name: foreign(draft.name) }));
+    await go(t(draft.versions.some((v) => v.state === 'approved') ? 'draftDeletedKept' : 'draftDeleted', { name: foreign(draft.name) }));
     message.focus();
   });
 });

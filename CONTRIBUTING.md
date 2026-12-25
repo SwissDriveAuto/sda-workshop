@@ -57,7 +57,7 @@ You can:
 
 - wish for an object or say that one needs work (see above);
 - say in an issue what was difficult when you made an object;
-- pick a task from the [board](https://github.com/users/firepol-ai/projects/3) (view "Ready to start") and write a comment on it that you work on it;
+- pick a task from the [board](https://github.com/orgs/SwissDriveAuto/projects/2) (view "Ready to start") and write a comment on it that you work on it;
 - read [how objects will be reviewed](docs/WORKFLOW.md) and say in an issue what you would change;
 - help with the engine and the maps in [swiss-drive-auto](https://github.com/SwissDriveAuto/swiss-drive-auto).
 

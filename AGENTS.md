@@ -68,7 +68,7 @@ Simple English, short sentences. All texts of the site, with the prompts, are in
 
 ## Work
 
-- Work is planned on the [board](https://github.com/users/firepol-ai/projects/3), in milestones, epics and tasks. Start from a task that is not blocked. Search the open and closed issues before you propose a new one.
+- Work is planned on the [board](https://github.com/orgs/SwissDriveAuto/projects/2), in milestones, epics and tasks. Start from a task that is not blocked. Search the open and closed issues before you propose a new one.
 - When you start a task, assign it to the person you work for and set its Status to "In progress". Never start a task that somebody else has.
 - A coding agent drafts an issue and asks before it posts anything on GitHub.
 - One task per pull request, into `main`, merged with a merge commit. The pull request says `Closes #<n>`.

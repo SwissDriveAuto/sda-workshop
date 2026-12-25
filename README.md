@@ -2,7 +2,7 @@
 
 The workshop of [Swiss Drive Auto](https://github.com/SwissDriveAuto/swiss-drive-auto): the place where people share 3D objects for the map, review them and improve each other's work. A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.
 
-**State: planning.** The site has a start page, a gallery with a page for each object, the page "Make an object" and the page "Needs work". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/SwissDriveAuto/sda-workshop/milestones), on the [board](https://github.com/users/firepol-ai/projects/3) and in the [issues](https://github.com/SwissDriveAuto/sda-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
+**State: planning.** The site has a start page, a gallery with a page for each object, the page "Make an object" and the page "Needs work". It is not online yet. Objects are in the folder `objects/` and come in by pull request, or with an issue form that a maintainer turns into one. The work is in the [milestones](https://github.com/SwissDriveAuto/sda-workshop/milestones), on the [board](https://github.com/orgs/SwissDriveAuto/projects/2) and in the [issues](https://github.com/SwissDriveAuto/sda-workshop/issues). How to help is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it will do
 

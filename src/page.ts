@@ -12,7 +12,7 @@ export const PAGE_SLOT = '<!--page-->';
 export const fillPage = (html: string, title: string, body: string): string => html.replace(TITLE_SLOT, () => escapeHtml(title)).replace(PAGE_SLOT, () => body);
 
 const LINKS: readonly (readonly [MessageKey, string])[] = [
-  ['board', 'https://github.com/users/firepol-ai/projects/3'],
+  ['board', 'https://github.com/orgs/SwissDriveAuto/projects/2'],
   ['workflow', `${WORKSHOP}/blob/main/docs/WORKFLOW.md`],
   ['engine', 'https://github.com/SwissDriveAuto/swiss-drive-auto'],
 ];

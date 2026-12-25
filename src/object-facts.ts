@@ -37,7 +37,7 @@ function source({ use, title, author, url, licence }: ObjectSource): string {
 }
 
 /** Only of a real object. */
-function place({ real, place: at }: ObjectFile): string | undefined {
+export function placeHtml({ real, place: at }: ObjectFile): string | undefined {
   if (!real || !at) return undefined;
   const [east, north] = at.at.map((v) => Math.round(v));
   if (at.map !== 'lv95') return text('placeOther', { east: east!, north: north!, map: at.map });
@@ -48,7 +48,7 @@ function place({ real, place: at }: ObjectFile): string | undefined {
 export function objectFacts(object: ObjectFile): [MessageKey, string][] {
   const { kind, author, licence, real, size: { width, length, height } } = object;
   const country = countryOf(object);
-  const where = place(object);
+  const where = placeHtml(object);
   return [
     ['factKind', text(KIND_TEXT[kind])],
     ['factSize', text('factSizeValue', { width, length, height })],

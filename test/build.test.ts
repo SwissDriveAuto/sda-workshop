@@ -11,7 +11,8 @@ import { PAGES, pagesOf } from '../src/page.ts';
 /** Every page, as its file in the built site. */
 const GALLERY_PAGE = '/objects/index.html';
 const OBJECT_PAGE = '/objects/park-bench/index.html';
-const ADDRESSES = [...pagesOf(false), NEEDS_PAGE, GALLERY_PAGE, OBJECT_PAGE];
+const OFF = { accounts: false, uploads: false };
+const ADDRESSES = [...pagesOf(OFF), NEEDS_PAGE, GALLERY_PAGE, OBJECT_PAGE];
 
 const root = path.join(import.meta.dirname, '..');
 let out = '';
@@ -23,6 +24,7 @@ before(async () => {
   process.env.WORKSHOP_ISSUES = 'test/fixtures/issues.json';
   // as it is by default, also when the .env of this computer switches them on
   process.env.ACCOUNTS = 'off';
+  process.env.UPLOADS = 'off';
   out = await mkdtemp(path.join(tmpdir(), 'workshop-build-'));
   await build({ root, logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
   for (const address of ADDRESSES) pages.set(address, await readFile(path.join(out, address), 'utf8'));
@@ -51,7 +53,7 @@ async function scriptsOf(address: string): Promise<Map<string, string>> {
 const own = (address: string): boolean => /^(\/(?!\/)|#)/.test(address);
 
 test('the built pages have their texts', () => {
-  for (const address of pagesOf(false)) assert.ok(pages.get(address)?.includes(`<title>${en[PAGES[address]!.title]}</title>`), address);
+  for (const address of pagesOf(OFF)) assert.ok(pages.get(address)?.includes(`<title>${en[PAGES[address]!.title]}</title>`), address);
   assert.ok(pages.get('/index.html')?.includes(en.intro));
   assert.ok(pages.get('/make-an-object.html')?.includes(en.wishIntro));
   assert.ok(pages.get(GALLERY_PAGE)?.includes(`<title>${en.galleryTitle}</title>`));
@@ -75,8 +77,8 @@ test('the page "Needs work" lists the issues of the file, and words of a strange
 });
 
 test('the accounts are off: no page, no link and no word of them', async () => {
-  assert.ok(!files.includes('account.html'));
-  for (const [address, html] of pages) assert.doesNotMatch(html, /account\.html/, address);
+  for (const name of ['account.html', 'my-objects.html']) assert.ok(!files.includes(name), name);
+  for (const [address, html] of pages) assert.doesNotMatch(html, /account\.html|my-objects/, address);
 });
 
 test('the start page has no script', () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
 import { en } from './i18n/en.ts';
 import { t, type MessageKey } from './i18n.ts';
 import { PAGES, PAGE_SLOT, TITLE_SLOT } from './page.ts';
@@ -38,7 +39,8 @@ for (const [address, page] of Object.entries(PAGES)) test(`the page ${address} h
 
   let rest = visible(page.body());
   // longest first: a short text can be a part of a longer one
-  for (const value of Object.values(en).sort((a, b) => b.length - a.length)) {
+  // what a person confirms has a number instead: it never changes (server/confirmation.ts)
+  for (const value of [...Object.values(en), ...CONFIRMATIONS[CONFIRMATION]!].sort((a, b) => b.length - a.length)) {
     // a text with a value in it: the value can be anything on its line
     const pattern = value.split(/\{\w+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\n]*?');
     rest = rest.replace(new RegExp(pattern, 'g'), '');

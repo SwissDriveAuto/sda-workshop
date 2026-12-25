@@ -3,6 +3,7 @@ import type { Finding } from 'your-map-your-rules/tools/object-check';
 import { bytesText } from './bytes.ts';
 import type { CheckAnswer, CheckResult } from './check.ts';
 import { element } from './dom.ts';
+import { foreign } from './html.ts';
 import { t } from './i18n.ts';
 import { KIND_TEXT } from './kinds.ts';
 import { MAX_FINDINGS } from './prompt.ts';
@@ -43,9 +44,9 @@ const list = (facts: readonly (readonly [string, string])[]): HTMLElement => ele
 
 export function objectFacts({ name, kind, author, licence, size: { width, length, height } }: NonNullable<CheckResult['object']>): [string, string][] {
   return [
-    [t('factName'), name],
+    [t('factName'), foreign(name)],
     [t('factKind'), t(KIND_TEXT[kind])],
-    [t('factAuthor'), author],
+    [t('factAuthor'), foreign(author)],
     [t('factLicence'), licence],
     [t('factSize'), t('factSizeValue', { width, length, height })],
   ];

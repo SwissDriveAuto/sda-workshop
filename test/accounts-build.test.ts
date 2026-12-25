@@ -11,11 +11,13 @@ import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { zipSync } from 'fflate';
+import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
 import { inspectZip } from '../server/inspect.ts';
+import { storageOrigin } from '../server/storage.ts';
 import { outputConfig, writeOutput } from '../tools/hosting/output.ts';
 
 const root = path.join(import.meta.dirname, '..');
-const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost:1/never' };
+const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost:1/never', UPLOADS: 'on', UPLOADS_STORAGE: 'folder:.uploads' };
 let folder = '';
 
 before(async () => {
@@ -37,6 +39,25 @@ test('the page of the account is there, linked, with own files only and nothing 
   for (const name of (await readdir(site, { recursive: true })).filter((file) => file.endsWith('.js'))) {
     assert.doesNotMatch(await readFile(path.join(site, name), 'utf8'), /better-auth|ACCOUNTS_SECRET|DATABASE_URL/, name);
   }
+});
+
+test('the page of the uploads is there, linked, and shows the wording that the server takes', async () => {
+  const site = path.join(folder, 'output', 'static');
+  for (const from of ['index.html', 'account.html']) assert.match(await readFile(path.join(site, from), 'utf8'), /href="\/my-objects\.html"/, from);
+  const html = await readFile(path.join(site, 'my-objects.html'), 'utf8');
+  assert.match(html, new RegExp(`data-confirmation="${CONFIRMATION}"`));
+  for (const line of CONFIRMATIONS[CONFIRMATION]!) assert.ok(html.includes(`<li>${line}</li>`), line);
+  assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|%title%/i);
+});
+
+test('with a storage at another address, the pages may talk to it and to nothing else', () => {
+  const rules = [{ source: '/(.*)', headers: [{ key: 'Content-Security-Policy', value: "default-src 'self'" }] }];
+  const policy = (storage?: string): string => (outputConfig(rules, storage) as { routes: { headers: Record<string, string> }[] }).routes[0]!.headers['Content-Security-Policy']!;
+  assert.equal(policy(), "default-src 'self'");
+  const s3 = { endpoint: 'https://storage.example.test/path', region: 'x', bucket: 'drafts', accessKeyId: 'a', secretAccessKey: 'b' };
+  assert.equal(policy(storageOrigin({ ...s3, forcePathStyle: true })), "default-src 'self'; connect-src 'self' https://storage.example.test");
+  assert.equal(policy(storageOrigin({ ...s3, forcePathStyle: false })), "default-src 'self'; connect-src 'self' https://drafts.storage.example.test");
+  assert.equal(storageOrigin({ folder: '/x' }), undefined);
 });
 
 test('the headers of the hosting are those of vercel.json, and every address under /api goes to the function', async () => {
@@ -91,6 +112,6 @@ const server = createServer(handler).listen(0, '127.0.0.1', () => console.log(se
 });
 
 test('switched off, the build writes nothing for the hosting', async () => {
-  const { stdout } = await promisify(execFile)(process.execPath, ['tools/hosting/output.ts'], { cwd: root, env: { ...process.env, ACCOUNTS: 'off' } });
+  const { stdout } = await promisify(execFile)(process.execPath, ['tools/hosting/output.ts'], { cwd: root, env: { ...process.env, ACCOUNTS: 'off', UPLOADS: 'off' } });
   assert.equal(stdout, '');
 });

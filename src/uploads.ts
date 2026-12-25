@@ -205,7 +205,7 @@ form.addEventListener('submit', (event) => {
 
 version.addEventListener('change', () => void go('', Number(version.value)));
 deleteButton.addEventListener('click', () => {
-  askDelete(question.hidden);
+  askDelete(question.hidden === true);
   if (!question.hidden) byId('delete-no', HTMLButtonElement).focus();
 });
 byId('delete-no', HTMLButtonElement).addEventListener('click', () => {

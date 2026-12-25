@@ -116,7 +116,9 @@ npm run accounts -- delete <address>     # for a person who asks for it
 
 ## Uploads
 
-A signed-in person sends the zip of an object, and it becomes a draft that only they can see. **It is switched off,** with a switch of its own (`UPLOADS=on`) that needs the accounts. So far there is the server part only, without a page.
+A signed-in person sends the zip of an object, and it becomes a draft that only they can see. **It is switched off,** with a switch of its own (`UPLOADS=on`) that needs the accounts.
+
+**The page** is `my-objects.html`: the own drafts with the space that they use, one draft (`#<id>`) with its 3D view, its versions, a new version and deleting, and the field for a zip. The browser checks the zip first (`src/zip-check.ts`, the same check as on "Make an object"), then the person confirms the points of `server/confirmation.ts`, then it is sent. With a bucket, the build lets the pages of the site talk to the address of the bucket too (`connect-src`), and to no other.
 
 | Address | What it does |
 |---|---|

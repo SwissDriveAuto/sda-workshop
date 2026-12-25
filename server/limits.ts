@@ -37,6 +37,8 @@ export const REPORT_LIST = 500;
 export const REPORTS_SHOWN = 20;
 /** How long the address of a file of a draft works. */
 export const FILE_SECONDS = 10 * MINUTE;
+/** How long the link to a game works: enough for a review with a weekend in it. */
+export const PREVIEW_SECONDS = 14 * DAY;
 
 /** `max` times in `seconds`, counted from the first time on. */
 export interface Rule {
@@ -68,6 +70,10 @@ export const RULES = {
   reports: [{ max: 500, seconds: DAY }],
   /** All uploads of a day: a stop when somebody misuses it. */
   uploads: [{ max: 300, seconds: DAY }],
+  /** Games that ask for the object behind a link: each time that one opens it, also with a wrong key. */
+  previewsPerNetwork: [{ max: 60, seconds: HOUR }],
+  /** Of all together, with a good key. */
+  previews: [{ max: 3000, seconds: DAY }],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Rules = Readonly<Record<keyof typeof RULES, readonly Rule[]>>;
 

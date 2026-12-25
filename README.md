@@ -134,7 +134,7 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **What cannot happen**
 
-- Nobody sees a draft of somebody else: the answer is the same as for one that does not exist.
+- Nobody sees a draft of somebody else, except with [a link](#see-a-draft-in-a-game) that the author or a moderator switched on: the answer is the same as for one that does not exist.
 - The server chooses the names in the storage, and stores three types only: JSON, the model, and "some bytes". So no file of a stranger becomes a page. The storage must be at another address than the site.
 - Requests at the same moment cannot pass a limit together, and zips on their way count.
 - No file is forgotten: each one in the storage is in the table `files` or in `removals`, and it is in `removals` before it is written. What the storage does not delete is tried again.
@@ -149,7 +149,7 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **Cleaning:** each upload also deletes a few files that are over. The rest needs a cleaning every day: with `CRON_SECRET` set, the build tells the hosting to ask `GET /api/clean` once a day with this secret (production only). The address stops before the time limit of the function, and goes on the next day. Without a timer, or for another deployment, run `npm run accounts -- clean`: the same code, with the settings of `.env` (`node --env-file=<file> tools/accounts/main.ts clean` for those of another file). **Go on with it after you switch the uploads off,** and keep the settings of the storage: it also deletes the files of deleted accounts. The command looks into the storage too, and deletes what lies under `waiting/` for more than a day: an upload that arrives very late, after the last deletion of its zip, is in no table. Without a list from the storage it says so and ends with an error.
 
-**The storage** is a folder on your own computer, or a private bucket of its own (`UPLOADS_S3_…` in `.env.example`). Do not use the bucket of the releases: that one is public. The bucket needs a CORS rule for `PUT` and `GET` from the address of the site, with the headers `content-type` and `x-amz-checksum-sha256`. Its key needs the right to read, write, delete and list, in this bucket only. The daily cleaning also needs the right to list the bucket. A rule of the bucket that deletes everything under `waiting/` after one day is a good extra, but not necessary.
+**The storage** is a folder on your own computer, or a private bucket of its own (`UPLOADS_S3_…` in `.env.example`). Do not use the bucket of the releases: that one is public. The bucket needs a CORS rule for `PUT` and `GET` from the address of the site, with the headers `content-type` and `x-amz-checksum-sha256`. A game that shows drafts needs [one more](#see-a-draft-in-a-game). Its key needs the right to read, write, delete and list, in this bucket only. The daily cleaning also needs the right to list the bucket. A rule of the bucket that deletes everything under `waiting/` after one day is a good extra, but not necessary.
 
 **The database** needs all migrations also while the uploads are off: the page of the account looks into the tables of the objects and the reviews. Run `npm run accounts -- migrate` before you put a new version online.
 
@@ -188,7 +188,68 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 | `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions |
 | `POST /api/review` | `{ id, hash, decision, reason }`. `decision`: `approved`, `needs-changes` or `refused` |
 
-**Not there yet:** a second reviewer, comments, the report of an agent, the place in the game, and approved objects of accounts in the gallery of the site: the gallery shows `objects/` only.
+**Not there yet:** a second reviewer, comments, the report of an agent, and approved objects of accounts in the gallery of the site: the gallery shows `objects/` only.
+
+## See a draft in a game
+
+A private link with which a game shows one version at its real place, before it is approved. **It is switched on and off together with the uploads.** No game reads it yet, also not the public one.
+
+**On the site:** "See it in the game" is on the page of an own object and on the page of a review. The author switches the link on, copies it, and switches it off. A moderator does the same with the version in review. There is one link for one version: both see the same one, and when one of them switches it off, it is off for all. An object without a place gets none: the page says so.
+
+**The link** is `<site>/api/preview#<key>`. With `GAME_URL` set (an address with https, without a part behind #), the page also has "Open the game", which goes to `<GAME_URL>#preview=<the link, percent-encoded>`.
+
+**The key**
+
+- It has 256 bits and opens this one version, not the other versions and nothing else of the person.
+- The database has only a hash of it, and a random text. The server makes the key from this text and `ACCOUNTS_SECRET`, so the page can show the same link again, and a copy of the database opens nothing. With a new `ACCOUNTS_SECRET` all links are over.
+- It ends after 14 days (`PREVIEW_SECONDS` in `server/limits.ts`), when somebody switches it off, when the draft or the account is deleted, while the account is blocked or the object is [hidden](#reports), and when the version was refused. The daily cleaning deletes what is over. A link that was not cleaned yet works again when a block or a hiding ends.
+- It is behind the #, a part that a browser sends to nobody: it is in no log of a server or proxy and in no `Referer`. The game sends it in the header `Authorization`, never in an address.
+
+### What a game does
+
+1. Take the link from `#preview=` of the own address, or from a field in which the player pastes it. Remove it from the address bar at once (`history.replaceState`). Take only links of workshops that the game knows: the address in it can be anything.
+2. Ask `GET <site>/api/preview` with `Authorization: Bearer <key>`, without cookies. The key is the part behind the #.
+3. Read the answer. Refuse another `format` or `version`; ignore fields that you do not know.
+4. Load `model.glb`, stop at `size`, and compare the size and the SHA-256. Then run the check of the standard. The answer and the files are data of a stranger: show names as text, never as HTML.
+5. Show it at `object.place`, marked as a preview. In a game with the engine, that is an [extra object](https://github.com/SwissDriveAuto/swiss-drive-auto/blob/main/viewer/ENGINE.md#extra-objects) with `state: 'preview'` and an `id` of its own.
+6. Keep nothing: ask again the next time. The addresses of the files work for `seconds`; after that, ask for new ones.
+
+```json
+{
+  "format": "ymyr-object-preview",
+  "version": 1,
+  "state": "in-review",
+  "object": { "format": "yourmap-object", "id": "made-up-bench", "place": { "map": "lv95", "at": [2650000, 1200000], "heading": 90 }, "…": "…" },
+  "files": {
+    "model.glb": { "sha256": "…", "size": 12345, "url": "https://…" },
+    "LICENSE.txt": { "sha256": "…", "size": 1070, "url": "https://…" }
+  },
+  "seconds": 600
+}
+```
+
+`state` is `draft`, `in-review`, `needs-changes` or `approved`. `object` is the whole `object.json`. `LICENSE.txt` is there only when the object has one; files of `source/` are never there.
+
+| Answer | Meaning |
+|---|---|
+| 404 | Nothing to show. It is the same for an unknown key, one that is over and one that was switched off |
+| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network, and 3000 a day for all with a good key |
+| Anything else, or no answer that the page may read | Try again later |
+
+**What the operator sets**
+
+- `GAME_URL`, when there is a game that reads the link.
+- A CORS rule of the private bucket: `GET` from the address of the game, beside the rule for the site. Name the address of the game, not `*`. The answer of the site itself may be read by every page; no other address of the server allows that.
+- In the game: its security policy must allow requests to the site and to the bucket (`connect-src`).
+
+**Known limits:** after the link is switched off, the addresses of files that a game has already still work, for 10 minutes at most. With a folder as storage (on your own computer), a game at another address can read the answer but not the files: the folder sends no CORS headers.
+
+| Address | What it does |
+|---|---|
+| `GET /api/preview-link?object=…&version=…` | `{ on, link, endsAt, game }`: the link of an own version. A moderator asks with `?review=…` |
+| `POST /api/preview-link` | `{ object, version }` or `{ review }`. Switches it on; one that is on stays the same |
+| `DELETE /api/preview-link` | The same fields. Switches it off |
+| `GET /api/preview` | The public answer |
 
 ## Reports
 

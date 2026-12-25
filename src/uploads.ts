@@ -3,6 +3,7 @@ import { problemText, type Answer } from './account-text.ts';
 import { bytesText } from './bytes.ts';
 import type { CheckResult } from './check.ts';
 import { byId, element, onZip } from './dom.ts';
+import { hideGameLink, showGameLink } from './game-link.ts';
 import { foreign, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
 import { isKindName, KIND_NAME } from './kinds.ts';
@@ -32,6 +33,7 @@ interface Drafts {
 }
 interface Draft {
   id: string;
+  hidden: boolean;
   name: string;
   kind: string;
   number: number;
@@ -159,6 +161,7 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   showReview(draft);
   showModel(draft.name, draft.files);
   placeForm.hidden = true;
+  hideGameLink();
   placeForm.reset();
   placeNow.replaceChildren();
   say(placeStatus, '');
@@ -169,6 +172,7 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   placeNow.innerHTML = placeHtml(object) ?? text('placeNone');
   // the standard has no place for a vehicle, and only the newest version can become a new one
   placeForm.hidden = object.kind === 'vehicle' || draft.versions[0]?.number !== draft.number;
+  if (draft.state !== 'refused' && !draft.hidden) void showGameLink({ object: draft.id, version: draft.number }, object);
 }
 /** Where the review of the shown version is, and what the author can do. */
 function showReview({ state, reason, number, versions }: Draft): void {

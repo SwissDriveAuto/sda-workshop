@@ -13,6 +13,8 @@ export type Problem =
    * approved version cannot be deleted.
    */
   | 'newer' | 'reviewed' | 'in-review' | 'object-id' | 'object-id-taken' | 'decided' | 'own' | 'review-text' | 'approved'
+  /** A link to a game: the object has no place yet. */
+  | 'no-place'
   /** A report without a good reason or with a long text; a maintainer cannot be blocked from the page. */
   | 'report' | 'maintainer';
 

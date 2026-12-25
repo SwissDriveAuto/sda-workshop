@@ -7,7 +7,7 @@ import { accountOf, deleteAccount, forgetBlockedAddress, isRole, profileOf, ROLE
 import { keyed } from '../../server/keyed.ts';
 import { readSecret, readStorage } from '../../server/settings.ts';
 import { openStorage } from '../../server/storage.ts';
-import { keepPicture, withoutPicture } from '../../server/pictures.ts';
+import { drawMissing } from '../../server/pictures.ts';
 import { cleanStorage, cleanWaiting } from '../../server/uploads.ts';
 
 const USAGE = `Usage: npm run accounts -- <command>
@@ -42,10 +42,8 @@ async function pictures(): Promise<string> {
   const store = openStorage(readStorage(process.env), keyed(readSecret(process.env), 'files', 'addresses'));
   const pool = openDatabase(url);
   try {
-    const missing = await withoutPicture(pool);
-    let failed = 0;
-    for (const id of missing) await keepPicture({ pool, store }, id).catch(() => failed++);
-    return `Drawn: ${missing.length - failed}.${failed ? ` Not possible: ${failed}. Their cards have no picture.` : ''}`;
+    const { drawn, failed } = await drawMissing({ pool, store });
+    return `Drawn: ${drawn}.${failed ? ` Not possible: ${failed}. Their cards have no picture.` : ''}`;
   } finally {
     await pool.end();
   }

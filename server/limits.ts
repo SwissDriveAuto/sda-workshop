@@ -21,15 +21,17 @@ export const UPLOAD = { seconds: 10 * MINUTE, checkSeconds: HOUR, checks: 5, lea
 export const STORAGE = { ms: 20_000, unclearSeconds: HOUR } as const;
 /**
  * The cleaning: how long one file is taken, and after how many refusals of the storage it stops until the next time, and how old a file in `waiting/` is when it goes in any case.
- * `routeMs`: `/api/clean` begins nothing new after it. The last request to the storage still fits into the 60 seconds of the function.
+ * `routeMs`: `/api/clean` begins nothing new after it. The last request to the storage, or the last picture, still fits into the 60 seconds of the function.
  */
 export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5, waitingSeconds: DAY, routeMs: 30_000 } as const;
 /** The check of one zip, and how many a server does at the same time. */
 export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
-/** Drawing one picture, and the largest file that can come out of it. */
-export const DRAWING = { ms: 10_000, megabytes: 512, bytes: 1024 * 1024 } as const;
-/** How long the address of a picture works: a card far down in the gallery loads it late. */
-export const PICTURE_SECONDS = HOUR;
+/**
+ * Drawing one picture, the largest file that can come out of it, and how many the daily cleaning tries again. The largest
+ * object of the standard needs about 1 second. One that needs much more (thousands of large surfaces, one behind the
+ * other, all half transparent) has no picture.
+ */
+export const DRAWING = { ms: 10_000, megabytes: 256, bytes: 1024 * 1024, again: 3 } as const;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
 /** How many reviews the list shows. */

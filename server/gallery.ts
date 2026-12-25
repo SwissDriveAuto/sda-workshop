@@ -5,7 +5,7 @@
 import { LICENCE_TXT, MODEL_GLB, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { ANONYMOUS } from '../src/object-list.ts';
 import { Refusal } from './http.ts';
-import { FILE_SECONDS, GALLERY_LIST, PICTURE_SECONDS } from './limits.ts';
+import { FILE_SECONDS, GALLERY_LIST } from './limits.ts';
 import { signedFiles, type SignedFile, type Uploads } from './uploads.ts';
 
 interface Row {
@@ -32,7 +32,7 @@ export async function galleryObjects({ pool, store }: Uploads): Promise<GalleryO
   return Promise.all(
     rows.map(async (row) => {
       const { id, kind, name, author, licence, real, place } = publicObject(row);
-      return { id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}), picture: row.picture && (await store.presignGet(row.picture, PICTURE_SECONDS)) };
+      return { id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}), picture: row.picture && (await store.presignGet(row.picture, FILE_SECONDS)) };
     }),
   );
 }

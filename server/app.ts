@@ -9,7 +9,7 @@ import { json, Refusal, refuse, waitFor, type Call, type Fields, type Routes } f
 import type { Inspect } from './inspect.ts';
 import { clientNetwork } from './ip.ts';
 import { keyed, sameText } from './keyed.ts';
-import { CLEANING, CODE, count, deleteOld, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
+import { CLEANING, CODE, count, deleteOld, DRAWING, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
 import { codeMail, decisionMail, type SendMail } from './mail.ts';
 import type { Decided, Decision } from './reviews.ts';
 import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
@@ -17,7 +17,7 @@ import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { UPLOADS_PAGE } from '../src/addresses.ts';
 import { previewRoutes } from './preview-routes.ts';
-import { keepPicture } from './pictures.ts';
+import { drawMissing, keepPicture } from './pictures.ts';
 import { publicRoutes } from './public-routes.ts';
 import { reviewRoutes } from './review-routes.ts';
 import { uploadRoutes } from './upload-routes.ts';
@@ -177,7 +177,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
             GET: async ({ request }: Call) => {
               if (!sameText(request.headers.get('authorization') ?? '', `Bearer ${cleaning.secret}`)) return refuse(404, 'not-found');
               const until = performance.now() + CLEANING.routeMs;
-              return json(200, { tables: await cleanStorage({ pool, store: cleaning.store }, { until }), waiting: await cleanWaiting(cleaning.store, { until }) });
+              return json(200, { tables: await cleanStorage({ pool, store: cleaning.store }, { until }), waiting: await cleanWaiting(cleaning.store, { until }), ...(store ? { pictures: await drawMissing({ pool, store, draw }, { most: DRAWING.again, until }) } : {}) });
             },
           },
         }

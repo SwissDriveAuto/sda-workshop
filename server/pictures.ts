@@ -22,9 +22,23 @@ export function isPicture(value: unknown): value is Uint8Array {
   return b.subarray(0, 8).equals(SIGNATURE) && b.toString('latin1', 12, 16) === 'IHDR' && b.readUInt32BE(16) === PICTURE.width && b.readUInt32BE(20) === PICTURE.height && b.toString('latin1', b.length - 8, b.length - 4) === 'IEND';
 }
 
-/** Approved versions without a picture, the newest decision first. */
-export async function withoutPicture(pool: Pool): Promise<string[]> {
-  const { rows } = await pool.query<{ id: string }>("select id from reviews where state = 'approved' and picture is null order by decided_at desc");
+/**
+ * Draws the pictures that are missing, in any order, so that one that never works does not hold up the others. It begins
+ * nothing after `until`, on the clock of `performance`.
+ */
+export async function drawMissing(uploads: Parameters<typeof keepPicture>[0], { most = Infinity, until = Infinity }: { most?: number; until?: number } = {}): Promise<{ drawn: number; failed: number }> {
+  const done = { drawn: 0, failed: 0 };
+  for (const id of await withoutPicture(uploads.pool)) {
+    if (done.drawn + done.failed >= most || performance.now() >= until) break;
+    await keepPicture(uploads, id).then(
+      () => done.drawn++,
+      () => done.failed++,
+    );
+  }
+  return done;
+}
+async function withoutPicture(pool: Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>("select id from reviews where state = 'approved' and picture is null order by random()");
   return rows.map((row) => row.id);
 }
 

@@ -12,8 +12,8 @@ interface People {
   /** The same, undefined for a visitor without an account. */
   visitorOf(request: Request): Promise<Profile | undefined>;
 }
-/** `limit`: counts a report of this network, or ends the answer. */
-export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, limit: (call: Call) => Promise<void>): Routes {
+/** `limit`: counts a report of this network, or ends the answer. `known`: of a person with an account. */
+export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, limit: (call: Call, known: boolean) => Promise<void>): Routes {
   const { pool } = uploads;
   return {
     '/api/objects': {
@@ -29,8 +29,9 @@ export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, 
     '/api/report': {
       POST: async (call) => {
         const report = readReport(call.body);
-        await limit(call);
-        await addReport(pool, report, (await visitorOf(call.request))?.id);
+        const visitor = await visitorOf(call.request);
+        await limit(call, !!visitor);
+        await addReport(pool, report, visitor?.id);
         return json(201, {});
       },
     },
@@ -38,7 +39,10 @@ export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, 
       GET: async () => json(200, { objects: await hiddenObjects(pool) }),
     },
     '/api/reports': {
-      GET: async ({ request }) => json(200, { objects: await reportedObjects(pool, maintainerOrRefuse(await personOf(request))) }),
+      GET: async ({ request }) => {
+        maintainerOrRefuse(await personOf(request));
+        return json(200, { objects: await reportedObjects(pool) });
+      },
       POST: async ({ request, body }) => {
         const { id } = maintainerOrRefuse(await personOf(request));
         const { action, newest } = body;

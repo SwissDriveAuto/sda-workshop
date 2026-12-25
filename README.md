@@ -98,7 +98,12 @@ npm run accounts -- block <address>      # and unblock, also after the account w
 npm run accounts -- delete <address>     # for a person who asks for it
 ```
 
-**Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day (what stands behind a + does not count: it is the same inbox); for one network 10 codes and 30 tries in an hour; 5 tries for a code. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
+**Limits** are all in `server/limits.ts`: for one address 5 codes in an hour and 10 in a day, whoever asks (what stands behind a + does not count: it is the same inbox), and of these 1 in a minute, 3 in an hour and 5 in a day for one network (the /48 of an IPv6 address); for one network 10 codes and 30 tries in an hour; 5 tries for a code. A network is an IPv4 address, or the /64 of an IPv6 address. The /48 around it is counted too, with four times each limit, because one connection can have all networks in it. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
+
+**A code belongs to the browser that asked for it.** With the answer, this browser gets a random text in a cookie, and the code is stored under the address and this text together (`server/auth.ts`). So each browser has a code of its own with 5 tries of its own: a stranger who knows an address can neither use up the tries of the person nor replace the code. A try without the cookie is compared with nothing.
+
+- **Guessing has an end for each address:** 10 codes in a day with 5 tries are 50 guesses against one address in a day, however many browsers and networks somebody has. There are a million codes. (The day of a counter begins with its first code, so 24 hours around the change of two days can have 100.)
+- **What stays possible:** a stranger with two or more networks can use up the 10 codes of an address for a day. The person then gets no new code until the next day. More codes would mean more mails that a stranger can send to somebody, and more guesses. Who is signed in stays signed in.
 
 **Mails:** on your own computer they go to the console or to a folder. Real ones need `MAIL=resend`, `RESEND_API_KEY` and `MAIL_FROM` (`.env.example`). A mail is sent once and has 10 seconds. When it fails, the log has only the kind of the error (`mail-http-403`, `mail-timeout`), never the address, the code or the answer of the service. The day of `MAILS_PER_DAY` starts with its first mail, and the day of a mail service often at midnight UTC, so more than one limit can fall into one of its days. To add another service, write its request into `MAIL_SERVICES` in `server/mail.ts`.
 
@@ -108,13 +113,13 @@ npm run accounts -- delete <address>     # for a person who asks for it
 - Codes, the addresses of codes and the keys of the counters are hashes with the secret of the server. A hash without a key would not help: there are only a million codes.
 - No session holds an IP address or the name of a browser.
 - No log holds an address: an error is written without its message.
-- One cookie, only for the sign-in, for 30 days.
+- Two cookies, only for the sign-in: the session for 30 days, and the random text of the browser that asked for a code, for 10 minutes.
 - A deleted account is gone at once, with its sessions, name and role.
 - **Only of a blocked account** that is deleted, a hash of the address stays for one year, so that the person cannot come back at once. Nobody can read the address from it. A blocked person cannot sign in, so the person who runs the site deletes the account with the command.
 
 **The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, with more than one address in it, or with something that is no address, a request shares one counter with all others like it: that is strict, never open. So do not name a header that lists several addresses, such as `X-Forwarded-For` behind two proxies: then all visitors together have the limits of one.
 
-**To prove that the hosting replaces the header:** send one request to a test site, `GET /api/preview` with this header and an address from the documentation range (`192.0.2.77`). The answer is 404. Then look into the table `limits`: there must be no row for that address. Its key is `keyed(ACCOUNTS_SECRET, 'limit', 'previews 192.0.2.77')` (`server/keyed.ts`) with `:3600` behind it. A row for your own address must be there instead, and none for `unknown`.
+**To prove that the hosting replaces the header:** send one request to a test site, `GET /api/preview` with this header and an address from the documentation range (`192.0.2.77`). The answer is 404. Then look into the table `limits`: there must be no row for that address. Its key is `keyed(ACCOUNTS_SECRET, 'limit', 'previews 192.0.2.77')` (`server/keyed.ts`) with `:3600` behind it. A row for your own address must be there instead (for an IPv6 address two: `previews 2001:db8:1:2::/64` and `previews 2001:db8:1::/48`), and none for `unknown`.
 
 **The hosting:** with the accounts on, `npm run build` also writes `.vercel/output` (`tools/hosting/output.ts`): the site, the headers of `vercel.json`, and the whole server part as one function. With the accounts off, the site stays static, and nothing is written there. A wrong setting stops the build. Set the same settings for the build and for the function.
 
@@ -143,6 +148,8 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 - A slow storage does not stop the site: each request to it has a time limit (20 seconds), and nothing keeps a connection of the database while it waits for one.
 
 **Limits** (`server/limits.ts`): 10 uploads in an hour and 30 in a day for one person, 20 drafts, 200 MB, and 300 uploads a day for all together. An upload can be checked 5 times. When the unpacked files do not fit into the 200 MB, the upload is refused before anything is written.
+
+**All drafts together** have 20 GB (`ALL_DRAFTS`). It counts like the 200 MB of one person: every version that is not approved, also of a blocked account, and each zip that was announced, until it is checked or its time is over. So many people at the same moment cannot pass it together. Then nobody can send an object, and the page says that the workshop is full. Approved versions do not count: a moderator has looked at each, and their authors cannot delete them, so a workshop with many good objects would stop itself. **From 80 % on, the log has a line** (`[uploads] all drafts together use 83 % of 20 GB`), at most once a day, and one more on a day on which an upload was refused. Nothing is deleted by itself: look for accounts that misuse the site, or make the number larger when the storage has the room.
 
 **Known limits**
 
@@ -181,13 +188,14 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 - The author gets a mail in plain text, as long as the mails of the day last (`mailsToNew` in `server/limits.ts`, so that enough stay for the sign-in). The page "My objects" shows the same.
 - Approved versions take no space of the author, and the author cannot delete them. To take one out, see [Withdraw an object](#withdraw-an-object).
 - One person can send 10 versions a day.
+- **Block the author:** a maintainer can do it on the page of a review, after a second question. It does the same as `npm run accounts -- block`: the person is signed out and cannot sign in, and everything of the person leaves the list of what waits. No decision is written: the state of the versions stays, so they wait again when the account is let in. Under the list of what waits, a maintainer sees the blocked accounts and can let one in again. An account is shown by its public name and the names of objects that were sent for review, never by its address. Contributors and reviewers can be blocked, not a maintainer and not the own account: only the command does that. See also [Reports](#reports).
 
 | Address | What it does |
 |---|---|
 | `POST /api/draft/review` | `{ id, version }`. Sends the newest version of an own draft |
 | `DELETE /api/draft/review` | `{ id }`. Takes it back, as long as nobody has decided |
-| `GET /api/reviews` | For moderators: what waits, the oldest first. For all others the next ones answer 404, too |
-| `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions |
+| `GET /api/reviews` | For moderators: what waits, the oldest first. For a maintainer also the blocked accounts (at most 200). For all others the next ones answer 404, too |
+| `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions. For a maintainer also `block`: the account of the author, for `POST /api/block` |
 | `POST /api/review` | `{ id, hash, decision, reason }`. `decision`: `approved`, `needs-changes` or `refused` |
 
 **Not there yet:** a second reviewer, comments and the report of an agent.
@@ -249,7 +257,7 @@ A private link with which a game shows one version at its real place, before it 
 | Answer | Meaning |
 |---|---|
 | 404 | Nothing to show. It is the same for an unknown key, one that is over and one that was switched off |
-| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network, and 3000 a day for all with a good key |
+| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network (240 for the /48 around an IPv6 one), and 3000 a day for all with a good key |
 | Anything else, or no answer that the page may read | Try again later |
 
 **What the operator sets**
@@ -289,7 +297,7 @@ So hide first, then look. When nobody may ever get the file again, withdraw it.
 - **Nothing is deleted.** The tables `reports`, `hidings` and `block_changes` keep every step with its time and who did it. An object that somebody has looked at stays on the page, so it can be hidden again.
 - **Block:** the author is signed out and cannot sign in. The approved objects of the person stay in the gallery and in the games that have them, but no new release takes them. Hide them when they must go. When a blocked account is deleted, its approved objects are in the releases again: hide them first. A maintainer cannot be blocked on the page, only with the command.
 - **Of a visitor, only the reason and the text are stored.** Who is signed in is stored with the report, until the account is deleted. The network is counted as for the sign-in: a hash with the key of the server, for a day at most.
-- Limits: 5 reports in an hour and 10 in a day for one network, and 500 a day for all together.
+- Limits: 5 reports in an hour and 10 in a day for one network (four times as many for the /48 around an IPv6 one), and 500 a day for all together. 200 of these are kept for people who are signed in: after 300 without an account, the page asks a visitor to sign in or to come back tomorrow.
 
 | Address | What it does |
 |---|---|
@@ -377,13 +385,27 @@ npm run objects -- publish --production --yes      # with the settings of .env
 ```
 
 - **It always takes the objects of the accounts,** like `release --accounts`, and leaves out what is hidden, what is withdrawn (also without `--without`) and what is of a blocked account. A note names the last two.
-- **A new release only when something changed.** To find that out it asks the database, and reads the three lists of the storage and `objects/`. It reads no model.
+- **A new release only when something changed.** To find that out it asks the database, and reads the three lists of the storage and `objects/`. It reads the files of the approved objects only when something is new, also without `--yes`.
 - **First what takes away:** `hidden.json` is written before the release, so it counts also when the release fails. It also writes an empty `withdrawn.json` when there is none: many storages answer 403 and not 404 for a file that does not exist, and a game that cannot read the list takes nothing.
 - **Safe to repeat, and safe when two run at once:** the second one changes nothing and ends with 1. The list of the releases is written last. When somebody withdraws an object in the middle of a run, the run stops, and the model does not come back.
-- **One bad object stops the release:** a file that is not the approved one, an object that does not pass the check any more, or the same id in `objects/` and in an account. The message names it. Correct it, hide it, or use `--without <id>`. Until then the games keep the last release.
-- **Exit code:** 0 it is done, also when nothing changed; 1 it stopped; 2 the settings are wrong. In a timer, look at the code and at the text: without a change there is none.
+- **One bad object of an account does not stop the others.** It is left out when one of its files is missing or is not the approved one, when it does not pass the check any more, or when its id is in `objects/` too (then the one of `objects/` goes on). The release is made without it, and the command names it and ends with 1. See [An object that was left out](#an-object-that-was-left-out). A bad object of `objects/` still stops everything: the check of a pull request finds it first.
+- **A storage or a database that does not work stops everything,** and the last release stays: an answer that does not come, an error for a single file, or a private storage that has not one of the files (a wrong or an empty bucket). So no object goes out of the games because the storage was down for a moment.
+- **Exit code:** 0 it is done, also when nothing changed; 1 it stopped, or it left out a bad object; 2 the settings are wrong. A timer must tell a person when the code is not 0. Without a change and without a bad object, `--quiet` prints nothing.
 - **Settings:** those of the accounts and of the storage of the uploads, which it only reads, and the storage of the releases with `S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…` (`.env.example`). That one must give single files to everybody without a key, so never use the one of the uploads: the command refuses it. `STORAGE=local` with `LOCAL_STORAGE_DIR` takes a folder on this computer.
 - A list has at most 1000 releases. From 900 on, a note says so.
+
+#### An object that was left out
+
+It is not in the new release, so the games lose it when they had it. It does not come back by itself, and nobody but you hears of it. **Each run names it again and ends with 1, until you do one of these:**
+
+| What the command says | What you do |
+|---|---|
+| A file is not the approved one, or it is missing | Put the file back into the private storage. The table `files` has its name (`key`) and its `sha256`. A model and a text of a licence are also in the storage of the releases, under their hash (`files/<aa>/<sha256>.glb`), when an older release had the object. Without a copy, ask the author to send the object again as a new version, and approve it |
+| It does not pass the check any more | The standard has changed. Ask the author for a new version, or make one, and approve it |
+| The same id is in `objects/` too | Decide which one stays. Take the folder out of `objects/` with a pull request, or use `--without <id>` for the one of the account. Do not hide it: that counts for the id, so for both |
+| Its files are not the version that was approved | Somebody or something changed the database. Look at what happened first, then as for a missing file |
+
+The next run takes a corrected object back by itself. When it must stay out, say so: hide it on the page of the reports, or give `--without <id>` to the timer. Then the code is 0 again. While a bad object waits for you, each run reads the files of all approved objects again, so it takes longer than usual.
 
 ### Withdraw an object
 

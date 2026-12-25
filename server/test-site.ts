@@ -71,18 +71,22 @@ export function testSite() {
     const work: Promise<void>[] = [];
     const self = {
       cookie: '',
+      /** The one that belongs to the last code. */
+      codeCookie: '',
       /** To the server as it is, without a cookie. */
       fetch: (request: Request) => app(request, { connection: ip, after: (promise) => void work.push(promise) }),
       async send(method: string, path: string, body?: object, headers: Record<string, string> = {}) {
         const answer = await self.fetch(
           new Request(`${ORIGIN}${path}`, {
             method,
-            headers: { ...(method === 'GET' ? {} : { origin: ORIGIN, 'content-type': 'application/json' }), 'user-agent': 'browser of the test', ...(self.cookie ? { cookie: self.cookie } : {}), ...headers },
+            headers: { ...(method === 'GET' ? {} : { origin: ORIGIN, 'content-type': 'application/json' }), 'user-agent': 'browser of the test', ...(self.cookie || self.codeCookie ? { cookie: [self.cookie, self.codeCookie].filter(Boolean).join('; ') } : {}), ...headers },
             ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
           }),
         );
         const set = answer.headers.getSetCookie().find((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
         if (set) self.cookie = /max-age=0/i.test(set) ? '' : set.split(';')[0]!;
+        const code = answer.headers.getSetCookie().find((cookie) => cookie.startsWith('__Host-workshop-code='));
+        if (code) self.codeCookie = code.split(';')[0]!;
         return { status: answer.status, headers: answer.headers, body: (await answer.json()) as Record<string, unknown> };
       },
       settled: async () => void (await Promise.all(work)),

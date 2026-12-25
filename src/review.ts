@@ -1,4 +1,5 @@
 /** The page "Review": what waits, and one version with everything that a moderator needs to decide. */
+import type { BlockedAccount } from '../server/reports.ts';
 import { problemText, type Answer } from './account-text.ts';
 import { GALLERY } from './addresses.ts';
 import { bytesText } from './bytes.ts';
@@ -30,6 +31,8 @@ interface Review extends Line {
   report: Parameters<typeof resultParts>[0];
   before: { number: number; state: ReviewState; reason: string }[];
   mayDecide: boolean;
+  /** The account of the author, when this person may block it. */
+  block?: string;
   files: VersionFile[];
 }
 
@@ -40,6 +43,8 @@ const reason = byId('reason', HTMLTextAreaElement);
 const title = byId('one-title', HTMLElement);
 const approve = form.querySelector<HTMLInputElement>('input[value=approved]')!;
 const sameId = byId('same-id', HTMLElement);
+const blockStart = byId('block-start', HTMLButtonElement);
+const blockConfirm = byId('block-confirm', HTMLElement);
 const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 let open: Review | undefined;
@@ -82,7 +87,40 @@ async function showList(mine: number): Promise<void> {
       return element('li', '', element('h3', '', link), element('p', kind), element('p', personText(line)), element('p', t(line.update ? 'reviewSinceUpdate' : 'reviewSince', { number: line.number, day: day.format(new Date(line.submittedAt)) })));
     }),
   );
+  showBlocked(answer.body.blocked as Parameters<typeof showBlocked>[0]);
   show('list');
+}
+
+function askBlock(asked: boolean): void {
+  blockConfirm.hidden = !asked;
+  blockStart.setAttribute('aria-expanded', String(asked));
+}
+/** For a maintainer: who is blocked, to let somebody in again. All others get no list, and see nothing of it. */
+function showBlocked(accounts: readonly (Omit<BlockedAccount, 'since'> & { since: string })[] = []): void {
+  byId('blocked', HTMLElement).hidden = !accounts.length;
+  byId('blocked-accounts', HTMLElement).replaceChildren(
+    ...accounts.map(({ id, name, since, objects, waiting }) => {
+      const title = element('h3', name ? foreign(name) : t('blockedNoName'));
+      title.dir = 'auto';
+      const lines = [element('p', t('blockedSince', { day: day.format(new Date(since)) }))];
+      if (objects.length) lines.push(element('p', t('blockedObjects', { names: objects.map((one) => `"${foreign(one)}"`).join(', ') })));
+      if (waiting) lines.push(element('p', t('blockedWaiting', { count: waiting })));
+      const button = element('button', t('reportsUnblock')) as HTMLButtonElement;
+      button.type = 'button';
+      button.addEventListener('click', () => void once(() => setBlocked(id, false)));
+      const buttons = element('p', '', button);
+      buttons.className = 'buttons';
+      return element('li', '', title, ...lines, buttons);
+    }),
+  );
+}
+/** Then the list, with what waits now. */
+async function setBlocked(account: string, blocked: boolean): Promise<void> {
+  const answer = await send('POST', '/api/block', { account, blocked });
+  if (!answer.ok) return refused(answer);
+  history.replaceState(null, '', location.pathname);
+  await go(t(blocked ? 'reportsNowBlocked' : 'reportsNowUnblocked'));
+  message.focus();
 }
 
 async function showOne(mine: number, id: string): Promise<void> {
@@ -122,6 +160,9 @@ async function showOne(mine: number, id: string): Promise<void> {
   form.reset();
   form.hidden = !review.mayDecide;
   byId('not-own', HTMLElement).hidden = review.mayDecide;
+  byId('block', HTMLElement).hidden = !review.block;
+  byId('block-question', HTMLElement).textContent = review.person ? t('blockQuestion', { person: foreign(review.person) }) : t('blockQuestionNoName');
+  askBlock(false);
   const [facts, sources] = [byId('facts', HTMLElement), byId('sources', HTMLElement)];
   facts.replaceChildren();
   sources.replaceChildren();
@@ -179,6 +220,20 @@ form.addEventListener('submit', (event) => {
     await go(answer.ok ? t('decided', { name: foreign(review.name), state: t(STATE_TEXT[decision as ReviewState]) }) : t(problem === 'decided' ? 'problemDecided' : 'reviewGone'), answer.ok ? 'good' : 'bad');
     message.focus();
   });
+});
+
+blockStart.addEventListener('click', () => {
+  const asked = blockStart.getAttribute('aria-expanded') !== 'true';
+  askBlock(asked);
+  if (asked) byId('block-no', HTMLButtonElement).focus();
+});
+byId('block-no', HTMLButtonElement).addEventListener('click', () => {
+  askBlock(false);
+  blockStart.focus();
+});
+byId('block-yes', HTMLButtonElement).addEventListener('click', () => {
+  const account = open?.block;
+  if (account) void once(() => setBlocked(account, true));
 });
 
 addEventListener('hashchange', () => {

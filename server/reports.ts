@@ -8,8 +8,8 @@ import { REPORT_LENGTH } from '../src/name-length.ts';
 import { isId } from '../src/object-list.ts';
 import { transaction } from './db.ts';
 import { Refusal } from './http.ts';
-import { REPORT_LIST, REPORTS_SHOWN } from './limits.ts';
-import { atLeast, changeBlocked, type Profile, type Role } from './profiles.ts';
+import { BLOCKED_LIST, REPORT_LIST, REPORTS_SHOWN } from './limits.ts';
+import { atLeast, changeBlocked, MAY_BLOCK, type Profile, type Role } from './profiles.ts';
 import { readReason } from './reviews.ts';
 
 export const REPORT_REASONS = ['rights', 'private', 'place', 'offensive', 'broken', 'other'] as const;
@@ -85,10 +85,10 @@ export interface Reported {
  * Every object that was reported or hidden: the ones with open reports first, then the hidden ones, then the rest. In each
  * part the objects of accounts come first: reports about invented ids cannot push them out of the list.
  */
-export async function reportedObjects(pool: Pool, maintainer: Profile): Promise<Reported[]> {
+export async function reportedObjects(pool: Pool): Promise<Reported[]> {
   const { rows } = await pool.query<Reported>(
     `select s.slug as object, coalesce(c.newest, 0)::float8 as newest, coalesce(c.open, 0)::int as open, h.slug is not null as hidden, v.name, v.kind,
-       case when p.id is not null then json_build_object('id', p.id, 'name', p.name, 'blocked', p.blocked, 'mayBlock', p.user_id is not null and p.role <> 'maintainer' and p.id <> $1) end as author,
+       case when p.id is not null then json_build_object('id', p.id, 'name', p.name, 'blocked', p.blocked, 'mayBlock', ${MAY_BLOCK}) end as author,
        coalesce(l.reports, '[]') as reports
      from (select slug from reports union select slug from hidings) s
        left join (select slug, max(id) as newest, count(*) filter (where closed_at is null) as open from reports group by slug) c on c.slug = s.slug
@@ -98,10 +98,10 @@ export async function reportedObjects(pool: Pool, maintainer: Profile): Promise<
        left join lateral (select a.name, a.kind from versions a join reviews r on r.version_id = a.id where a.object_id = o.id and r.state = 'approved' order by a.number desc limit 1) v on true
        left join lateral (
          select json_agg(json_build_object('reason', n.reason, 'words', n.words, 'createdAt', n.created_at, 'open', n.closed_at is null, 'account', n.profile_id is not null, 'person', w.name) order by n.id desc) as reports
-         from (select * from reports where slug = s.slug order by id desc limit $2) n left join profiles w on w.id = n.profile_id
+         from (select * from reports where slug = s.slug order by id desc limit $1) n left join profiles w on w.id = n.profile_id
        ) l on true
-     order by coalesce(c.open, 0) > 0 desc, h.slug is not null desc, o.slug is not null desc, c.newest desc nulls last, s.slug limit $3`,
-    [maintainer.id, REPORTS_SHOWN, REPORT_LIST],
+     order by coalesce(c.open, 0) > 0 desc, h.slug is not null desc, o.slug is not null desc, c.newest desc nulls last, s.slug limit $2`,
+    [REPORTS_SHOWN, REPORT_LIST],
   );
   return rows;
 }
@@ -132,4 +132,26 @@ export async function blockAuthor(pool: Pool, maintainerId: string, profileId: s
     if (rows[0].role === 'maintainer') throw new Refusal(403, 'maintainer');
     await changeBlocked(db, profileId, blocked, maintainerId);
   });
+}
+
+export interface BlockedAccount {
+  id: string;
+  name: string | null;
+  since: Date;
+  /** The names of a few of its objects that were sent for review, the newest first: many people have no public name. Not of a draft, which nobody else sees. */
+  objects: string[];
+  /** Versions that wait for a review again when the account is let in. */
+  waiting: number;
+}
+/** The blocked accounts that a page can let in again, the last one first. */
+export async function blockedAccounts(pool: Pool): Promise<BlockedAccount[]> {
+  const { rows } = await pool.query<BlockedAccount>(
+    `select p.id, p.name, coalesce(b.since, p.created_at) as since,
+       array(select v.name from objects o join lateral (select a.name, a.created_at from versions a join reviews r on r.version_id = a.id where a.object_id = o.id order by a.number desc limit 1) v on true where o.profile_id = p.id order by v.created_at desc limit 3) as objects,
+       (select count(*) from reviews r join objects o on o.id = r.object_id where o.profile_id = p.id and r.state = 'in-review')::int as waiting
+     from profiles p left join lateral (select max(changed_at) as since from block_changes where profile_id = p.id and blocked) b on true
+     where p.blocked and ${MAY_BLOCK} order by since desc, p.id limit $1`,
+    [BLOCKED_LIST],
+  );
+  return rows;
 }

@@ -5,8 +5,8 @@ import type { Surroundings } from './app.ts';
 export type Problem =
   | 'not-found' | 'method' | 'origin' | 'request' | 'server' | 'wait'
   | 'email' | 'mails' | 'code' | 'signed-out' | 'fresh' | `name-${string}`
-  /** An upload: today there were too many of all; too many drafts; no space left; not there yet; checked at this moment. */
-  | 'uploads' | 'drafts' | 'space' | 'no-file' | 'busy'
+  /** An upload: today there were too many of all; too many drafts; no space left, for the person or for all together; not there yet; checked at this moment. */
+  | 'uploads' | 'drafts' | 'space' | 'full' | 'no-file' | 'busy'
   /**
    * A review: not the newest version; this one was there already; another one waits; an approved object keeps its id;
    * another object has it; somebody decided already; an own object; no text for the author, or a long one. And an
@@ -15,8 +15,8 @@ export type Problem =
   | 'newer' | 'reviewed' | 'in-review' | 'object-id' | 'object-id-taken' | 'decided' | 'own' | 'review-text' | 'approved'
   /** A link to a game: the object has no place yet. */
   | 'no-place'
-  /** A report without a good reason or with a long text; a maintainer cannot be blocked from the page. */
-  | 'report' | 'maintainer';
+  /** A report without a good reason or with a long text; today there were too many without an account; a maintainer cannot be blocked from the page. */
+  | 'report' | 'reports' | 'maintainer';
 
 export const json = (status: number, body: object, headers?: HeadersInit): Response => {
   const answer = new Headers(headers);

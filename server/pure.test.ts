@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp, readEmail } from './app.ts';
-import { clientNetwork, network } from './ip.ts';
+import { clientNetworks, networks } from './ip.ts';
 import { keyed } from './keyed.ts';
 import { RULES, rulesWithMails } from './limits.ts';
 import { readMigrations } from './migrate.ts';
@@ -123,18 +123,22 @@ test('e-mail addresses are read in one way only', () => {
   }
 });
 
-test('the limits count an IPv4 address, or the /64 of an IPv6 address', () => {
+test('the limits count an IPv4 address, or the /64 and the /48 of an IPv6 address', () => {
+  const network = (text: string): string | undefined => networks(text)?.join(' ');
   assert.equal(network('192.0.2.7'), '192.0.2.7');
   assert.equal(network('::ffff:192.0.2.7'), '192.0.2.7');
   assert.equal(network('::ffff:c000:207'), '192.0.2.7');
-  assert.equal(network('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64');
+  assert.equal(network('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64 2001:db8:1::/48');
   assert.equal(network('2001:db8:1:2::1'), network('2001:0DB8:1:2:ffff::9'));
   assert.notEqual(network('2001:db8:1:2::1'), network('2001:db8:1:3::1'));
-  assert.equal(network('::1'), '0:0:0:0::/64');
+  assert.equal(networks('2001:db8:1:2::1')![1], networks('2001:db8:1:3::1')![1]);
+  assert.notEqual(networks('2001:db8:1:2::1')![1], networks('2001:db8:2:2::1')![1]);
+  assert.equal(network('::1'), '0:0:0:0::/64 0:0:0::/48');
   for (const wrong of ['', 'localhost', '192.0.2.7, 192.0.2.8', 'fe80::1%eth0', '1.2.3']) assert.equal(network(wrong), undefined, wrong);
 });
 
 test('a header counts only when the settings name it', () => {
+  const clientNetwork = (...of: Parameters<typeof clientNetworks>): string => clientNetworks(...of).join();
   const request = new Request('http://localhost/', { headers: { 'x-client': '192.0.2.1', 'x-forwarded-for': '192.0.2.2' } });
   assert.equal(clientNetwork(request, '192.0.2.9', undefined), '192.0.2.9');
   assert.equal(clientNetwork(request, '192.0.2.9', 'x-client'), '192.0.2.1');

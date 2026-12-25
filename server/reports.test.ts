@@ -93,6 +93,26 @@ describe('reports', { skip }, () => {
     assert.equal((await site.pool.query('select 1 from reports')).rowCount, max + 2);
   });
 
+  test('reports without an account leave a part of the day for people who have one', async () => {
+    const rules = { ...RULES, reports: [{ max: 4, seconds: 86_400 }], reportsOfVisitors: [{ max: 2, seconds: 86_400 }] };
+    const from = (i: number, cookie = ''): Browser => Object.assign(site.browser({ store, ip: `198.51.100.${i}`, rules }), { cookie });
+    const known = site.browser({ store });
+    await known.signIn(P1);
+    for (const i of [1, 2]) assert.equal((await report(from(i))).status, 201);
+    assert.deepEqual(answer(await report(from(3))), [503, 'reports']);
+    for (const i of [4, 5]) assert.equal((await report(from(i, known.cookie))).status, 201);
+    assert.deepEqual(answer(await report(from(6, known.cookie))), [429, 'wait'], 'the limit of all together');
+    assert.equal((await site.pool.query('select 1 from reports')).rowCount, 4);
+    assert.ok(RULES.reportsOfVisitors[0].max < RULES.reports[0].max);
+  });
+
+  test('many /64 of one /48 cannot use up the reports of a day', async () => {
+    const { max } = RULES.reportsPerNetwork[0];
+    const all = await Promise.all(Array.from({ length: 6 * max }, (_, i) => report(visitor(`2001:db8:1:${i}::1`))));
+    assert.equal(all.filter(({ status }) => status === 201).length, 4 * max);
+    assert.equal((await report(visitor('2001:db8:2:1::1'))).status, 201);
+  });
+
   test('hide, show again, and every step stays in the database', async () => {
     const maintainer = await person(M1, 'maintainer');
     await report(visitor());

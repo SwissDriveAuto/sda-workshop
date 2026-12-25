@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
-import { RULES, type Rules } from './limits.ts';
+import { CODE, RULES, type Rules } from './limits.ts';
 import { MailError } from './mail.ts';
 import { migrate, readMigrations } from './migrate.ts';
 import { accountOf, deleteAccount, forgetBlockedAddress, profileOf, setBlocked, setRole } from './profiles.ts';
@@ -106,16 +106,91 @@ describe('accounts', { skip }, () => {
     assert.equal(await number('sessions'), 1);
   });
 
-  test('one code in a minute, five in an hour, ten in a day for one address', async () => {
-    const ask = async (i: number): Promise<number> => (await browser({ ip: `192.0.2.${i}` }).send('POST', '/api/sign-in/code', { email: P1 })).status;
-    const over = (seconds: number): Promise<unknown> => site.pool.query('update limits set ends_at = now() where key like $1', [`%:${seconds}`]);
-    const same = await Promise.all([1, 2, 3, 4].map(ask));
-    assert.deepEqual(same.sort(), [202, 429, 429, 429]);
-    for (let i = 2; i <= 5; i++) {
+  const over = (seconds: number): Promise<unknown> => site.pool.query('update limits set ends_at = now() where key like $1', [`%:${seconds}`]);
+
+  test('the cookie of a code: random, short, only for the server, and useless with another address', async () => {
+    const [one, two] = [browser(), browser({ ip: '192.0.2.2' })];
+    const cookies = [];
+    for (const [who, email] of [[one, P1], [two, P2]] as const) cookies.push((await who.send('POST', '/api/sign-in/code', { email })).headers.getSetCookie());
+    for (const [cookie, ...more] of cookies) {
+      assert.deepEqual(more, []);
+      assert.match(cookie!, /^__Host-workshop-code=[\w-]{43}; Path=\/; Max-Age=600; HttpOnly; Secure; SameSite=Strict$/);
+    }
+    assert.notEqual(cookies[0]![0], cookies[1]![0]);
+    await Promise.all([one.settled(), two.settled()]);
+    const code = /\d{6}/.exec(site.mails.find((mail) => mail.to === P2)!.text)![0];
+    assert.equal((await one.send('POST', '/api/sign-in', { email: P2, code })).status, 400);
+    assert.equal((await two.send('POST', '/api/sign-in', { email: P2, code })).status, 200);
+    // the database has nothing with which somebody could make the cookie
+    assert.ok(!(await everything()).includes(one.codeCookie.split('=')[1]!));
+  });
+
+  test('a stranger who knows the address does not end the code of the person', async () => {
+    const [person, stranger, other] = [browser(), browser({ ip: '192.0.2.2' }), browser({ ip: '192.0.2.3' })];
+    const code = await person.code(P1);
+    // without a cookie, with an odd one and with the one of an own code: the right code does not work either
+    for (const cookie of ['', '__Host-workshop-code=x', `__Host-workshop-code=${'a'.repeat(43)}`]) {
+      for (let i = 0; i < CODE.tries; i++) assert.equal((await Object.assign(other, { codeCookie: cookie }).send('POST', '/api/sign-in', { email: P1, code: i ? wrong(code) : code })).status, 400);
+    }
+    const theirs = await stranger.code(P1);
+    if (theirs !== code) assert.equal((await stranger.send('POST', '/api/sign-in', { email: P1, code })).status, 400);
+    for (let i = 0; i < CODE.tries; i++) await stranger.send('POST', '/api/sign-in', { email: P1, code: wrong(theirs) });
+    assert.equal((await stranger.send('POST', '/api/sign-in', { email: P1, code: theirs })).status, 400);
+    assert.equal((await person.send('POST', '/api/sign-in', { email: P1, code })).status, 200);
+  });
+
+  test('one stranger cannot take all codes of an address', async () => {
+    const stranger = browser({ ip: '2001:db8:1:1::1' });
+    const statuses = [];
+    for (let i = 0; i < 12; i++) {
+      // each time from another /64 of the same connection
+      statuses.push((await browser({ ip: `2001:db8:1:${i}::1` }).send('POST', '/api/sign-in/code', { email: P1 })).status);
       await over(60);
-      assert.equal(await ask(10 + i), 202, `code ${i}`);
+      await over(3600);
+    }
+    assert.equal(statuses.filter((status) => status === 202).length, RULES.codesPerAddressAndNetwork[2].max);
+    assert.equal((await stranger.send('POST', '/api/sign-in/code', { email: P1 })).status, 429);
+    await browser().signIn(P1);
+  });
+
+  test('all guesses against one address in a day: 50, also with many browsers and networks', async () => {
+    // the library writes a code back after each wrong try, with the number of its tries behind it: this counts them
+    await site.pool.query(`create table compared (tries int);
+      create function note_try() returns trigger language plpgsql as $$ begin insert into compared values (split_part(new.value, ':', 2)::int); return new; end $$;
+      create trigger note_try after insert or update on verifications for each row execute function note_try()`);
+    let asked = 0;
+    for (let i = 0; i < 40; i++) {
+      const guesser = browser({ ip: `198.51.100.${i}` });
+      if ((await guesser.send('POST', '/api/sign-in/code', { email: P1 })).status === 202) {
+        asked++;
+        await guesser.settled();
+      }
+      const own = /\d{6}/.exec(site.mails.at(-1)!.text)![0];
+      // more tries than a code has, some at the same moment, and at the end the right one
+      await Promise.all(Array.from({ length: 4 }, () => guesser.send('POST', '/api/sign-in', { email: P1, code: wrong(own) })));
+      for (let n = 0; n < 6; n++) await guesser.send('POST', '/api/sign-in', { email: P1, code: wrong(own) });
+      assert.equal((await guesser.send('POST', '/api/sign-in', { email: P1, code: own })).status, 400);
+      await over(60);
+      await over(3600);
+    }
+    const guesses = await number('compared where tries > 0');
+    await site.pool.query('drop trigger note_try on verifications; drop function note_try; drop table compared');
+    assert.deepEqual([asked, site.mails.length, guesses], [10, 10, 50]);
+    assert.equal(RULES.codesPerAddress[1].max * CODE.tries, 50);
+    assert.equal(await number('sessions'), 0);
+  });
+
+  test('one code in a minute and three in an hour for one network, five in an hour and ten in a day for one address', async () => {
+    const ask = async (i: number): Promise<number> => (await browser({ ip: `192.0.2.${i}` }).send('POST', '/api/sign-in/code', { email: P1 })).status;
+    const same = await Promise.all([1, 1, 1, 1].map(ask));
+    assert.deepEqual(same.sort(), [202, 429, 429, 429]);
+    for (let i = 2; i <= 3; i++) {
+      await over(60);
+      assert.equal(await ask(1), 202, `code ${i}`);
     }
     await over(60);
+    assert.equal(await ask(1), 429, 'the fourth of this network');
+    for (let i = 4; i <= 5; i++) assert.equal(await ask(10 + i), 202, `code ${i}`);
     assert.equal(await ask(20), 429, 'the sixth in an hour');
     await over(3600);
     for (let i = 6; i <= 10; i++) {
@@ -130,8 +205,11 @@ describe('accounts', { skip }, () => {
   });
 
   test('an address with another end after its + goes to the same inbox, and counts with it', async () => {
-    assert.equal((await site.browser().send('POST', '/api/sign-in/code', { email: P1 })).status, 202);
-    for (const email of ['person-1+a@example.test', 'person-1+b+c@example.test']) assert.equal((await site.browser({ ip: '192.0.2.9' }).send('POST', '/api/sign-in/code', { email })).status, 429, email);
+    const ask = async (i: number, email: string) => (await browser({ ip: `192.0.2.${i}` }).send('POST', '/api/sign-in/code', { email })).status;
+    assert.equal(await ask(1, P1), 202);
+    for (const email of ['person-1+a@example.test', 'person-1+b+c@example.test']) assert.equal(await ask(1, email), 429, email);
+    for (let i = 2; i <= 5; i++) assert.equal(await ask(i, `person-1+${i}@example.test`), 202);
+    assert.equal(await ask(6, 'person-1+6@example.test'), 429, 'the sixth in an hour, for all of them');
     assert.equal((await site.browser().send('POST', '/api/sign-in/code', { email: 'person-2+a@example.test' })).status, 202);
   });
 
@@ -144,6 +222,20 @@ describe('accounts', { skip }, () => {
     for (let i = 0; i < 30; i++) assert.equal((await one.send('POST', '/api/sign-in', { email: P1, code: '000000' })).status, 400);
     assert.equal((await one.send('POST', '/api/sign-in', { email: P1, code: '000000' })).status, 429);
     await Promise.all([one, neighbour].map((b) => b.settled()));
+  });
+
+  test('many /64 of one /48 have four times the limit of one, and other networks go on', async () => {
+    const rules: Rules = { ...RULES, codesPerNetwork: [{ max: 2, seconds: 3600 }], triesPerNetwork: [{ max: 3, seconds: 3600 }] };
+    const from = (net: number, site = 1) => browser({ ip: `2001:db8:${site}:${net.toString(16)}::1`, rules });
+    const ask = async (who: Browser, i: number) => (await who.send('POST', '/api/sign-in/code', { email: `many-${i}@example.test` })).status;
+    const all = await Promise.all(Array.from({ length: 12 }, (_, i) => ask(from(i), i)));
+    assert.equal(all.filter((status) => status === 202).length, 8);
+    assert.equal(all.filter((status) => status === 429).length, 4);
+    assert.equal(await ask(from(1, 2), 20), 202, 'another /48');
+    const tries = await Promise.all(Array.from({ length: 15 }, (_, i) => from(i).send('POST', '/api/sign-in', { email: P1, code: '000000' })));
+    assert.equal(tries.filter(({ status }) => status === 400).length, 12);
+    // an IPv4 address has no network around it
+    for (let i = 0; i < 12; i++) assert.equal(await ask(browser({ ip: `198.51.100.${i}`, rules }), 30 + i), 202);
   });
 
   test('new addresses cannot use up the mails of people with an account', async () => {
@@ -189,7 +281,7 @@ describe('accounts', { skip }, () => {
       });
       const { status, body, headers } = await visitor.send('POST', '/api/sign-in/code', { email });
       assert.equal(site.mails.some((mail) => mail.to === email), false, 'before the mail');
-      answers.push({ status, body, headers: [...headers] });
+      answers.push({ status, body, headers: [...headers].map(([name, value]) => [name, value.replace(/=[\w-]{43};/, '=random;')]) });
       deliver();
       await visitor.settled();
     }

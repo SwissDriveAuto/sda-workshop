@@ -20,7 +20,9 @@ All ways end in the same place, with the same check.
 | Needs changes | As before, with the comments | A reviewer asked for a change |
 | Hidden | The author and maintainers | A maintainer, for example after a report |
 
-**What the site can do so far** (switched off by default): one moderator, a reviewer or a maintainer, decides. Only the author and the moderators see an object in review, and who has its [private link](../README.md#see-a-draft-in-a-game) for a game. See [Review](../README.md#review). Everybody can report an object, and only a maintainer hides one: reports alone do not hide it, however many they are. See [Reports](../README.md#reports).
+**What the site can do so far** (switched off by default): one moderator, a reviewer or a maintainer, decides. Only the author and the moderators see an object in review, and who has its [private link](../README.md#see-a-draft-in-a-game) for a game. See [Review](../README.md#review). Everybody can report an object, also without an account (a part of the reports of a day is kept for people who have one), and only a maintainer hides one: reports alone do not hide it, however many they are. See [Reports](../README.md#reports).
+
+A draft stays until its author deletes it. The space for drafts has a limit, for one person and for all together; approved objects do not count. See [Uploads](../README.md#uploads).
 
 In the first stage there are no accounts. A GitHub issue or pull request takes the place of "In review", and a maintainer approves. An object comes in as a pull request with its folder, or with an issue form and its zip, which a maintainer turns into a pull request (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
@@ -28,7 +30,7 @@ In the first stage there are no accounts. A GitHub issue or pull request takes t
 
 - **Contributor:** everybody with a confirmed e-mail address. Uploads, comments, suggests a new version of any object.
 - **Reviewer:** named by a maintainer after about five approved objects. Approves objects of others, never their own.
-- **Maintainer:** can overrule, hide, block an account and name reviewers.
+- **Maintainer:** can overrule, hide, block an account and name reviewers. Blocking a contributor or a reviewer is possible on the page of a review and on the page of the reports, and can be undone. What a blocked person sent does not wait any more.
 
 ## Checks
 
@@ -45,5 +47,5 @@ In the first stage there are no accounts. A GitHub issue or pull request takes t
 
 ## After the approval
 
-- The object is in the next [object release](../README.md#object-releases), with its author in the credits. A timer can make it: see [Publish the releases](../README.md#publish-the-releases). Each game decides for itself what it takes over, and can stay on an older release.
+- The object is in the next [object release](../README.md#object-releases), with its author in the credits. A timer can make it: see [Publish the releases](../README.md#publish-the-releases). An object that is broken by then is left out, and the person who runs the site is told [what to do](../README.md#an-object-that-was-left-out). Each game decides for itself what it takes over, and can stay on an older release.
 - For a real object you get an invitation, never a duty: add it to OpenStreetMap if it is missing there, and share the model in the [3D Model Repository](https://3dmr.eu). You do this with your own account. The workshop never uploads for you.

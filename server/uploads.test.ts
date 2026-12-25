@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { zipSync, type Zippable } from 'fflate';
 import { CONFIRMATION, CONFIRMATIONS } from './confirmation.ts';
 import { inspectZip } from './inspect.ts';
-import { CLEANING, DRAFTS, RULES, UPLOAD } from './limits.ts';
+import { ALL_DRAFTS, CLEANING, DRAFTS, RULES, UPLOAD } from './limits.ts';
 import { accountOf, deleteAccount, setBlocked } from './profiles.ts';
 import { openStorage, withTimeLimit, type DraftStore } from './storage.ts';
 import { ORIGIN, P1, P2, SECRET, skip, testSite, type Browser, type BrowserOptions } from './test-site.ts';
@@ -318,6 +318,63 @@ describe('uploads', { skip }, () => {
     assert.equal(puts, 0, 'nothing is written first');
     assert.equal(files().length, 3);
     await storageFits();
+  });
+
+  /** A draft of `who` that says to have so many bytes. */
+  const fill = async (who: Browser, bytes: number): Promise<string> => {
+    const { body } = await upload(who);
+    await site.pool.query('update versions set bytes = $2 where object_id = $1', [body.object, bytes]);
+    return body.object as string;
+  };
+
+  test('all drafts together: people who announce at the same moment cannot pass the limit, and nothing was counted for the refused', async () => {
+    const people = await Promise.all(Array.from({ length: 8 }, (_, i) => person(`many-${i}@example.test`, { ip: `192.0.2.${i + 1}` })));
+    const large = 30 * 1024 * 1024;
+    // room for three of them
+    await fill(await person(P1), ALL_DRAFTS.bytes - 3 * large - 1000);
+    const all = await Promise.all(people.map((who) => announce(who, goodZip(), { bytes: large })));
+    const refused = all.filter((a) => a.status !== 201);
+    assert.equal(refused.length, 5);
+    for (const { status, body } of refused) assert.deepEqual([status, body.problem], [503, 'full']);
+    assert.equal(await rows('uploads where bytes > 1000000'), 3);
+    // only the first and the three that got an address
+    assert.equal((await site.pool.query("select used from limits where key = 'uploads:86400'")).rows[0].used, 4);
+
+    // an address that nobody used is over after a while
+    await later('uploads', 'expires_at');
+    assert.equal((await announce(people[0]!, goodZip(), { bytes: large })).status, 201);
+  });
+
+  test('all drafts together: the unpacked files count too, and an approved version takes nothing', async () => {
+    const [one, two] = [await person(P1), await person(P2)];
+    const id = await fill(one, ALL_DRAFTS.bytes - 5000);
+    const zip = packed({ 'source/zeros': new Uint8Array(100_000) });
+    assert.ok(zip.length < 5000);
+    let puts = 0;
+    const counting = again(two, { store: { ...store, put: (...file) => (puts++, store.put(...file)) } });
+    const { status, body } = await upload(counting, zip);
+    assert.equal(status, 422);
+    assert.match(JSON.stringify(body.report), /no space left for new drafts/);
+    assert.equal(puts, 0, 'nothing is written first');
+    await storageFits();
+
+    await site.pool.query("insert into reviews (version_id, object_id, slug, hash, state, decided_at) select id, object_id, 'made-up-bench', 'x', 'approved', now() from versions where object_id = $1", [id]);
+    assert.equal((await upload(two, zip)).status, 200);
+  });
+
+  test('all drafts together: from 80 % on a line in the log, once a day, without a person in it', async () => {
+    const who = await person(P1);
+    const id = await fill(who, Math.floor(ALL_DRAFTS.bytes * 0.79));
+    assert.equal((await announce(who, goodZip(), { object: id })).status, 409, 'the limit of the person is another one');
+    const others = await Promise.all([P2, 'person-3@example.test'].map((email, i) => person(email, { ip: `192.0.2.${i + 5}` })));
+    assert.equal((await announce(others[0]!, goodZip())).status, 201);
+    assert.deepEqual(site.logs, []);
+    await site.pool.query('update versions set bytes = $1', [Math.ceil(ALL_DRAFTS.bytes * 0.83)]);
+    for (const other of others) assert.equal((await announce(other, goodZip())).status, 201);
+    assert.deepEqual(site.logs, ['[uploads] all drafts together use 83 % of 20 GB']);
+    await site.pool.query('update versions set bytes = $1', [ALL_DRAFTS.bytes]);
+    for (const other of others) assert.equal((await announce(other, goodZip())).body.problem, 'full');
+    assert.deepEqual(site.logs.slice(1), ['[uploads] all drafts together use 100 % of 20 GB. An upload was refused, because it did not fit']);
   });
 
   test('the space that another request takes during the check counts, and an upload that is over by then counts once', async () => {

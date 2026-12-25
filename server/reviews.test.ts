@@ -201,6 +201,52 @@ describe('reviews', { skip }, () => {
     assert.equal((await stateOf(author, id))!.state, 'in-review');
   });
 
+  test('block on the page of a review: for a maintainer, with the effect of the command, and back', async () => {
+    const [author, reviewer, maintainer] = [await person(P1), await person(M2, 'reviewer'), await person(M1, 'maintainer')];
+    await draft(author, benchZip({ id: 'secret-draft', name: 'Nobody sees this name' }));
+    const id = await draft(author);
+    await submit(author, id);
+    const review = (await waiting(maintainer))[0]!.id;
+    const see = async (who: Browser) => (await who.send('GET', `/api/review?id=${review}`)).body as { block?: string };
+    const blocked = async (who: Browser) => (await who.send('GET', '/api/reviews')).body.blocked as { id: string; name: string | null; objects: string[]; waiting: number }[] | undefined;
+    const account = (await profile(P1)).id;
+    assert.deepEqual([(await see(maintainer)).block, (await see(reviewer)).block], [account, undefined]);
+    assert.deepEqual([await blocked(maintainer), await blocked(reviewer)], [[], undefined]);
+    assert.deepEqual(answer(await reviewer.send('POST', '/api/block', { account, blocked: true })), [404, 'not-found']);
+
+    assert.equal((await maintainer.send('POST', '/api/block', { account, blocked: true })).status, 200);
+    assert.deepEqual(await waiting(maintainer), [], 'out of the queue');
+    assert.equal((await maintainer.send('GET', `/api/review?id=${review}`)).status, 404);
+    assert.equal((await author.send('GET', '/api/drafts')).status, 401);
+    const [one, ...more] = (await blocked(maintainer))!;
+    assert.deepEqual([one!.id, one!.name, one!.waiting, more.length], [account, null, 1, 0]);
+    assert.equal(one!.objects.length, 1);
+    const said = JSON.stringify((await maintainer.send('GET', '/api/reviews')).body);
+    assert.ok(!said.includes('@') && !said.includes('Nobody sees'), 'no address, and no draft');
+
+    assert.equal((await maintainer.send('POST', '/api/block', { account, blocked: false })).status, 200);
+    assert.deepEqual([(await waiting(maintainer)).map((r) => r.id), await blocked(maintainer)], [[review], []]);
+    const { rows } = await site.pool.query('select blocked, changed_by from block_changes order by id');
+    const by = (await profile(M1)).id;
+    assert.deepEqual(rows, [{ blocked: true, changed_by: by }, { blocked: false, changed_by: by }]);
+  });
+
+  test('block: a reviewer too, but never a maintainer and never the own account', async () => {
+    const [first, second, reviewer] = [await person(M1, 'maintainer'), await person(M2, 'maintainer'), await person(P1, 'reviewer')];
+    const see = async (who: Browser) => {
+      const id = await draft(who, benchZip({ id: `bench-${randomBytes(3).toString('hex')}` }));
+      await submit(who, id);
+      const { rows } = await site.pool.query<{ id: string }>('select id from reviews where object_id = $1', [id]);
+      return (await first.send('GET', `/api/review?id=${rows[0]!.id}`)).body.block;
+    };
+    assert.deepEqual([await see(first), await see(second)], [undefined, undefined]);
+    for (const email of [M1, M2]) assert.deepEqual(answer(await first.send('POST', '/api/block', { account: (await profile(email)).id, blocked: true })), [403, 'maintainer']);
+    const account = await see(reviewer);
+    assert.equal(account, (await profile(P1)).id);
+    assert.equal((await first.send('POST', '/api/block', { account, blocked: true })).status, 200);
+    assert.equal((await reviewer.send('GET', '/api/reviews')).status, 401);
+  });
+
   test('switched off with the uploads', async () => {
     const off = site.browser();
     for (const [method, address] of [['GET', '/api/reviews'], ['GET', '/api/review'], ['POST', '/api/review'], ['POST', '/api/draft/review'], ['DELETE', '/api/draft/review']] as const) assert.equal((await off.send(method, address)).status, 404);
@@ -519,7 +565,7 @@ describe('reviews', { skip }, () => {
       [author, moderator] = [await person(P1), await person(M1, 'maintainer')];
       read = [];
     });
-    const go = (options: Partial<Parameters<typeof publish>[0]> = {}) => publish({ pool: site.pool, drafts: { getBytes: async (key, most) => (read.push(key), store.getBytes(key, most)) }, target, own: [], yes: true, ...options });
+    const go = (options: Partial<Parameters<typeof publish>[0]> = {}) => publish({ pool: site.pool, drafts: { head: store.head, getBytes: async (key, most) => (read.push(key), store.getBytes(key, most)) }, target, own: [], yes: true, ...options });
     const source = () => openSource(target.name);
     const count = async () => (await listReleases(source())).length;
     const list = (key: string) => JSON.parse(readFileSync(path.join(target.name, key), 'utf8')) as { objects: string[]; files: unknown[] };
@@ -597,6 +643,120 @@ describe('reviews', { skip }, () => {
       await assert.rejects(go({ target: during }), /was withdrawn during this run/);
       assert.equal(await count(), 1);
       assert.ok(id);
+    });
+
+    /** The names in the storage of the files of an object. */
+    const keysOf = async (slug: string, file?: string): Promise<string[]> => (await site.pool.query<{ key: string }>('select f.key from files f join reviews r on r.version_id = f.version_id where r.slug = $1 and ($2::text is null or f.path = $2) order by f.path', [slug, file ?? null])).rows.map(({ key }) => key);
+    const listed = () => readFileSync(path.join(target.name, 'releases.json'), 'utf8');
+
+    test('a bad object of an account is left out and named, in each run, and all others go on', async () => {
+      for (const id of ['bench-a', 'bench-b', 'bench-c', 'bench-d', 'bench-e', 'bench-f']) await approved(author, moderator, benchZip({ id }));
+      await go();
+      const lost = await store.getBytes((await keysOf('bench-a', 'model.glb'))[0]!);
+      // a lost file, another one, a larger one, one that the standard does not take any more, and no files at all
+      await store.remove((await keysOf('bench-a', 'model.glb'))[0]!);
+      await store.put((await keysOf('bench-b', 'model.glb'))[0]!, new Uint8Array(model.length), { contentType: 'model/gltf-binary' });
+      await store.put((await keysOf('bench-c', 'object.json'))[0]!, new Uint8Array(5000), { contentType: 'application/json' });
+      const odd = Buffer.from(JSON.stringify({ ...record, id: 'bench-d', kind: 'a kind that is gone' }));
+      const [key] = await keysOf('bench-d', 'object.json');
+      await store.put(key!, odd, { contentType: 'application/json' });
+      await site.pool.query('update files set sha256 = $2, bytes = $3 where key = $1', [key, sha256(odd), odd.length]);
+      const { rows } = await site.pool.query<{ path: string; sha256: string }>("select f.path, f.sha256 from files f join reviews r on r.version_id = f.version_id where r.slug = 'bench-d'");
+      await site.pool.query("update reviews set hash = $1 where slug = 'bench-d'", [versionHash(rows)]);
+      await site.pool.query("delete from files where version_id = (select version_id from reviews where slug = 'bench-e')");
+
+      await approved(author, moderator, benchZip({ id: 'bench-new' }));
+      const dry = await go({ yes: false });
+      const after = await go();
+      assert.deepEqual([after.changes!.new, after.changes!.removed.sort()], [['bench-new'], ['bench-a', 'bench-b', 'bench-c', 'bench-d', 'bench-e']]);
+      assert.deepEqual([dry.bad, dry.changes!.new, dry.changes!.removed], [after.bad, after.changes!.new, after.changes!.removed], 'the dry run says the same');
+      const why = Object.fromEntries(after.bad.map((one) => [one.id, one.why]));
+      assert.deepEqual(Object.keys(why).sort(), ['bench-a', 'bench-b', 'bench-c', 'bench-d', 'bench-e']);
+      for (const [id, text] of [['bench-a', /model\.glb is not the file that was approved, or it is missing/], ['bench-b', /model\.glb is not the file/], ['bench-c', /object\.json is not the file/], ['bench-d', /does not pass the check any more/], ['bench-e', /not the version that was approved/]] as const) assert.match(why[id]!, text);
+
+      const again = await go();
+      assert.deepEqual([again.changed, again.bad.length, await count()], [false, 5, 2], 'it is said again, without another release');
+      // the file is back: so is the object
+      await store.put((await keysOf('bench-a', 'model.glb'))[0]!, lost!, { contentType: 'model/gltf-binary' });
+      const back = await go();
+      assert.deepEqual([back.changes!.new, back.bad.length], [['bench-a'], 4]);
+      // left out by a person: nobody has to look at it any more
+      assert.deepEqual((await go({ without: ['bench-b', 'bench-c', 'bench-d', 'bench-e'] })).bad, []);
+    });
+
+    test('the same id in objects/ and in an account: the one of objects/ goes on, without reading a file', async () => {
+      await approved(author, moderator);
+      await approved(author, moderator, benchZip({ id: 'second-bench' }));
+      const own = (await readApproved(site.pool, store, ['second-bench'])).objects;
+      const first = await go({ own });
+      assert.deepEqual([first.changes!.new, first.bad], [['made-up-bench', 'second-bench'], [{ id: 'made-up-bench', why: 'the same id is in objects/ too' }]]);
+      read = [];
+      const again = await go({ own });
+      assert.deepEqual([again.changed, again.bad.length, read], [false, 1, []]);
+    });
+
+    test('a storage or a database that is down stops everything: no release without its objects', async () => {
+      await approved(author, moderator);
+      const own = (await readApproved(site.pool, store)).objects.map((one) => ({ ...one, object: { ...one.object, id: 'bench-of-git' } }));
+      for (const one of own) one.files = new Map(one.files).set('object.json', Buffer.from(JSON.stringify({ ...record, id: 'bench-of-git' })));
+      await go({ own });
+      const before = listed();
+      await approved(author, moderator, benchZip({ id: 'second-bench' }));
+      const down = async (): Promise<never> => Promise.reject(new Error('the storage did not answer in time'));
+      const [one] = await keysOf('made-up-bench', 'model.glb');
+      const cases: [string, Partial<Parameters<typeof publish>[0]>['drafts'], RegExp][] = [
+        ['no answer at all', { getBytes: down, head: down }, /did not answer in time/],
+        ['no file, only its size', { getBytes: down, head: store.head }, /did not answer in time/],
+        ['down for a moment, for one file only', { getBytes: async (key, most) => (key === one ? down() : store.getBytes(key, most)), head: store.head }, /did not answer in time/],
+        ['the same, and its size is not to be had', { getBytes: async (key, most) => (key === one ? down() : store.getBytes(key, most)), head: down }, /did not answer in time/],
+        ['another bucket, or an empty one', { getBytes: async () => undefined, head: async () => undefined }, /not one of the 6 files.*the storage itself or its settings are wrong/],
+      ];
+      for (const [name, drafts, why] of cases) {
+        for (const yes of [true, false]) await assert.rejects(go({ own, drafts: drafts!, yes }), why, name);
+        assert.equal(listed(), before, name);
+      }
+      await site.pool.query('alter table files rename to files_away');
+      try {
+        await assert.rejects(go({ own }));
+      } finally {
+        await site.pool.query('alter table files_away rename to files');
+      }
+      assert.equal(listed(), before);
+      assert.deepEqual((await go({ own })).changes, { new: ['second-bench'], changed: [], removed: [] });
+    });
+
+    test('the only object is bad: the last release stays', async () => {
+      await approved(author, moderator);
+      await go();
+      await store.remove((await keysOf('made-up-bench', 'model.glb'))[0]!);
+      await site.pool.query("update reviews set object = replace(object, 'made-up-bench', 'other') where slug = 'made-up-bench'");
+      await assert.rejects(go(), /no object is left for a release, so the last one stays\. made-up-bench: model\.glb/);
+      assert.equal(await count(), 1);
+    });
+
+    test('the command: exit code 1 with the name of what was left out, also with --quiet, and the release is made', async (t) => {
+      const saved = { ...process.env };
+      t.after(() => void (process.env = saved));
+      await approved(author, moderator);
+      const schema = (await site.pool.query<{ name: string }>('select current_schema() as name')).rows[0]!.name;
+      const url = new URL(saved.TEST_DATABASE_URL!);
+      url.searchParams.set('options', `-c search_path=${schema}`);
+      const command = async (...args: string[]) => {
+        process.env = { ...saved, DATABASE_URL: url.href, ACCOUNTS_SECRET: SECRET, SITE_ORIGIN: ORIGIN, UPLOADS_STORAGE: `folder:${folder}`, STORAGE: 'local', LOCAL_STORAGE_DIR: target.name };
+        const lines: string[] = [];
+        return [await objectsCommand(['publish', '--yes', '--quiet', '--root', path.dirname(BENCH), ...args], (line) => lines.push(line)), lines.join('\n')] as const;
+      };
+      assert.equal((await command())[0], 0);
+      assert.deepEqual(await command(), [0, '']);
+      await approved(author, moderator, benchZip({ id: 'park-bench' }));
+      await approved(author, moderator, benchZip({ id: 'second-bench' }));
+      const [code, text] = await command();
+      assert.equal(code, 1);
+      assert.match(text, /^Left out: park-bench: the same id is in objects\/ too$/m);
+      assert.match(text, /second-bench/);
+      assert.equal(await count(), 2);
+      const [again, short] = await command();
+      assert.deepEqual([again, short.split('\n').length, /^Left out: park-bench/.test(short)], [1, 2, true]);
     });
 
     test('two runs at once: one works, the other one changes nothing', async () => {

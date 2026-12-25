@@ -34,6 +34,12 @@ export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 export const DRAWING = { ms: 10_000, megabytes: 256, bytes: 1024 * 1024, again: 3 } as const;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
+/**
+ * The space of all drafts together, counted in the same way, and from which part of it on the log says so. Approved
+ * versions do not count: a moderator has looked at each, and their authors cannot delete them, so a workshop with many
+ * good objects would stop itself.
+ */
+export const ALL_DRAFTS = { bytes: 20 * 1024 ** 3, note: 0.8 } as const;
 /** How many reviews the list shows. */
 export const REVIEW_LIST = 200;
 /** How many objects of accounts the gallery shows. */
@@ -41,6 +47,8 @@ export const GALLERY_LIST = 1000;
 /** How many objects the list of the reports shows, and how many reports of each. */
 export const REPORT_LIST = 500;
 export const REPORTS_SHOWN = 20;
+/** How many blocked accounts the page of the review shows. */
+export const BLOCKED_LIST = 200;
 /** How long the address of a file of a draft works. */
 export const FILE_SECONDS = 10 * MINUTE;
 /** How long the link to a game works: enough for a review with a weekend in it. */
@@ -52,10 +60,19 @@ export interface Rule {
   seconds: number;
 }
 export const RULES = {
+  /**
+   * Whoever asks, and from how many browsers: so many mails a stranger can send to somebody. With `CODE.tries` it is also
+   * the end of all guessing: 10 codes with 5 tries are 50 guesses against one address in a day, of a million codes.
+   */
   codesPerAddress: [
-    { max: 1, seconds: MINUTE },
     { max: 5, seconds: HOUR },
     { max: 10, seconds: DAY },
+  ],
+  /** Of them for one network, so that one stranger cannot take them all. */
+  codesPerAddressAndNetwork: [
+    { max: 1, seconds: MINUTE },
+    { max: 3, seconds: HOUR },
+    { max: 5, seconds: DAY },
   ],
   codesPerNetwork: [{ max: 10, seconds: HOUR }],
   triesPerNetwork: [{ max: 30, seconds: HOUR }],
@@ -74,14 +91,24 @@ export const RULES = {
   ],
   /** All reports of a day: a stop when somebody misuses the form. */
   reports: [{ max: 500, seconds: DAY }],
+  /** The part of them for visitors without an account. The rest is kept for people who have one. */
+  reportsOfVisitors: [{ max: 300, seconds: DAY }],
   /** All uploads of a day: a stop when somebody misuses it. */
   uploads: [{ max: 300, seconds: DAY }],
+  /** The line in the log about the space of all drafts. */
+  spaceNotes: [{ max: 1, seconds: DAY }],
   /** Games that ask for the object behind a link: each time that one opens it, also with a wrong key. */
   previewsPerNetwork: [{ max: 60, seconds: HOUR }],
   /** Of all together, with a good key. */
   previews: [{ max: 3000, seconds: DAY }],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Rules = Readonly<Record<keyof typeof RULES, readonly Rule[]>>;
+
+/** How many times the limit of one network the /48 around it has: other people can be in it. */
+const WIDER = 4;
+/** The limits of one kind for the networks of a visitor, the smallest first (`networks` in `ip.ts`). `key`: the name of the counter of each. */
+export const countNetworks = (networks: readonly string[], rules: readonly Rule[], key: (network: string) => string): Count[] =>
+  networks.map((network, i) => ({ key: key(network), rules: i ? rules.map((rule) => ({ ...rule, max: rule.max * WIDER })) : rules }));
 
 /** The part of the mails of a day for `mailsToNew`. */
 const NEW_SHARE = 0.6;

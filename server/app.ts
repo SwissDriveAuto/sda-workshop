@@ -16,7 +16,7 @@ import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Pr
 import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { UPLOADS_PAGE } from '../src/addresses.ts';
-import { reportRoutes } from './report-routes.ts';
+import { publicRoutes } from './public-routes.ts';
 import { reviewRoutes } from './review-routes.ts';
 import { uploadRoutes } from './upload-routes.ts';
 import { cleaner, cleanStorage, cleanWaiting, hasApproved } from './uploads.ts';
@@ -161,7 +161,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, tellAuthor), ...reportRoutes(pool, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, tellAuthor), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport) } : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time

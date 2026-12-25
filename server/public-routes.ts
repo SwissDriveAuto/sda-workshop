@@ -1,9 +1,10 @@
-/** The addresses of the reports: one for everybody, the list of what is hidden, and those of the maintainers. */
-import type { Pool } from 'pg';
+/** The addresses for everybody (the approved objects, the list of what is hidden, a report) and those of the maintainers. */
+import { galleryObject, galleryObjects } from './gallery.ts';
 import { json, Refusal, type Call, type Routes } from './http.ts';
-import type { Profile } from './profiles.ts';
+import { atLeast, type Profile } from './profiles.ts';
 import { act, addReport, blockAuthor, hiddenObjects, isAction, maintainerOrRefuse, objectIn, readReport, reportedObjects } from './reports.ts';
 import { idIn } from './upload-routes.ts';
+import type { Uploads } from './uploads.ts';
 
 interface People {
   /** Who asks, or a refusal. */
@@ -12,8 +13,19 @@ interface People {
   visitorOf(request: Request): Promise<Profile | undefined>;
 }
 /** `limit`: counts a report of this network, or ends the answer. */
-export function reportRoutes(pool: Pool, { personOf, visitorOf }: People, limit: (call: Call) => Promise<void>): Routes {
+export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, limit: (call: Call) => Promise<void>): Routes {
+  const { pool } = uploads;
   return {
+    '/api/objects': {
+      GET: async () => json(200, { objects: await galleryObjects(pool) }),
+    },
+    '/api/object': {
+      GET: async ({ request }) => {
+        const slug = objectIn(new URL(request.url).searchParams.get('id'));
+        const visitor = await visitorOf(request);
+        return json(200, await galleryObject(uploads, slug, !!visitor && atLeast(visitor.role, 'maintainer')));
+      },
+    },
     '/api/report': {
       POST: async (call) => {
         const report = readReport(call.body);

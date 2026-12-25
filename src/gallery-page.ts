@@ -1,6 +1,6 @@
 /** The HTML of the gallery and of the page of an object, written at build time. All words from an object.json are data of a stranger: they go through `foreignHtml`, `foreign` or `escapeHtml`. */
 import { MODEL_GLB, type ModelFacts, type ObjectFile } from 'your-map-your-rules/tools/object-check';
-import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, NEEDS_PAGE, needsWorkForm, objectPage, PICTURE_FILE, WORKSHOP, zipName } from './addresses.ts';
+import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, NEEDS_PAGE, needsWorkForm, objectPage, PICTURE_FILE, SHARED_PAGE, WORKSHOP, zipName } from './addresses.ts';
 import { bytesText } from './bytes.ts';
 import { REASON_TEXT } from './report-text.ts';
 import { REPORT_LENGTH } from './name-length.ts';
@@ -32,14 +32,23 @@ export function select(id: string, label: MessageKey, all: MessageKey, choices: 
   return `<div class="field"><label for="${id}">${text(label)}</label><select id="${id}"><option value="*">${text(all)}</option>${options}</select></div>`;
 }
 
-function card(object: ObjectFile, { width, height }: PictureSize): string {
+type CardObject = Pick<ObjectFile, 'id' | 'kind' | 'name' | 'author' | 'licence' | 'real' | 'place'>;
+/** `picture`: its HTML. */
+function card(object: CardObject, address: string, picture: string): string {
   const { id, kind, name, author, licence } = object;
   const country = countryOf(object);
   const facts = [text(KIND_NAME[kind]), ...(country ? [text(COUNTRY_TEXT[country])] : []), escapeHtml(licenceName(licence))];
   return `<li data-id="${id}" data-name="${attribute(name)}" data-author="${attribute(author)}" data-kind="${kind}" data-country="${country ?? ''}">
-<img src="${objectPage(id)}${PICTURE_FILE}" width="${width}" height="${height}" alt="" loading="lazy" decoding="async" />
-<h2><a href="${objectPage(id)}">${foreignHtml(name)}</a></h2><p>${byAuthor(author)}</p><p>${facts.join(' · ')}</p></li>`;
+${picture}
+<h2><a href="${address}">${foreignHtml(name)}</a></h2><p>${byAuthor(author)}</p><p>${facts.join(' · ')}</p></li>`;
 }
+
+const builtCard = (object: ObjectFile, { width, height }: PictureSize): string => {
+  const address = objectPage(object.id);
+  return card(object, address, `<img src="${address}${PICTURE_FILE}" width="${width}" height="${height}" alt="" loading="lazy" decoding="async" />`);
+};
+/** Of an account. The build makes the pictures, so there is none of it. */
+export const sharedCard = (object: CardObject): string => card(object, `${SHARED_PAGE}#${object.id}`, `<p class="no-picture">${text('cardNoPicture')}</p>`);
 
 /** The words around the author come from the catalog, the author from a file. */
 const byAuthor = (author: string): string => {
@@ -48,8 +57,9 @@ const byAuthor = (author: string): string => {
 };
 
 export function renderGallery(objects: readonly ObjectFile[], size: PictureSize, reports = false): string {
-  const kinds = (Object.keys(KIND_NAME) as (keyof typeof KIND_NAME)[]).filter((kind) => objects.some((o) => o.kind === kind)).map((kind) => [kind, KIND_NAME[kind]] as const);
-  const found = new Set(objects.map(countryOf));
+  // with the objects of accounts, which come later, every choice can fit
+  const kinds = (Object.keys(KIND_NAME) as (keyof typeof KIND_NAME)[]).filter((kind) => (reports && kind !== 'vehicle') || objects.some((o) => o.kind === kind)).map((kind) => [kind, KIND_NAME[kind]] as const);
+  const found = new Set<Country | undefined>(reports ? [...(Object.keys(COUNTRY_TEXT) as Country[]), undefined] : objects.map(countryOf));
   const countries = [
     ...(Object.keys(COUNTRY_TEXT) as Country[]).filter((c) => found.has(c)).map((c) => [c, COUNTRY_TEXT[c]] as const),
     ...(found.has(undefined) ? [['', 'countryNone'] as const] : []),
@@ -58,20 +68,20 @@ export function renderGallery(objects: readonly ObjectFile[], size: PictureSize,
   const list = `<search class="filters"><div class="field"><label for="search">${text('search')}</label><input id="search" type="search" /></div>
 ${select('kind', 'filterKind', 'filterKindAll', kinds)}${select('country', 'filterCountry', 'filterCountryAll', countries)}</search>
 <p id="count" class="status" role="status" data-count="${text('galleryCount', { count: '{count}' })}" data-none="${text('galleryNone')}">${text('galleryCount', { count: objects.length })}</p>
-<ul id="objects" class="gallery"${reports ? ' data-reports=""' : ''}>${sorted.map((object) => card(object, size)).join('\n')}</ul>`;
+<ul id="objects" class="gallery"${reports ? ' data-reports=""' : ''}>${sorted.map((object) => builtCard(object, size)).join('\n')}</ul>`;
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" class="wide" tabindex="-1">
 <nav class="places"><a href="/">${text('home')}</a> <a href="${MAKE_PAGE}">${text('makeLink')}</a> <a href="${NEEDS_PAGE}">${text('needsLink')}</a></nav>
 <header><h1>${text('galleryTitle')}</h1><p>${text('galleryIntro')}</p></header>
-${objects.length ? list : `<p>${text('galleryEmpty')}</p>`}
-<p>${text('inReviewIntro')} <a href="${IN_REVIEW}">${text('inReviewLink')}</a></p>
+${objects.length || reports ? list : `<p>${text('galleryEmpty')}</p>`}
+${reports ? '' : `<p>${text('inReviewIntro')} <a href="${IN_REVIEW}">${text('inReviewLink')}</a></p>`}
 </main>`;
 }
 
 export const objectTitle = ({ name }: ObjectFile): string => t('objectTitle', { name: foreign(name) });
 
 /** Closed at first. For everybody, also without an account. */
-function reportForm(id: string): string {
+export function reportForm(id: string): string {
   const reasons = Object.entries(REASON_TEXT).map(([reason, key]) => `<option value="${reason}">${text(key)}</option>`).join('');
   return `<details id="report"><summary>${text('reportTitle')}</summary>
 <form id="report-form" data-object="${id}"><p>${text('reportIntro')}</p>

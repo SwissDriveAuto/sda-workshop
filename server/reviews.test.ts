@@ -299,6 +299,47 @@ describe('reviews', { skip }, () => {
     assert.ok(DRAFTS.objects > 0);
   });
 
+  test('the gallery shows what a release takes: the newest approved version, never a draft or a hidden one', async () => {
+    const [author, moderator, visitor] = [await person(P1), await person(M1, 'maintainer'), site.browser({ store })];
+    const gallery = async () => (await visitor.send('GET', '/api/objects')).body.objects as Record<string, unknown>[];
+    const shown = (id = 'made-up-bench', who = visitor) => who.send('GET', `/api/object?id=${id}`);
+    const inRelease = async () => (await readApproved(site.pool, store, [], await hiddenObjects(site.pool))).objects.map(({ object: o }) => ({ id: o.id, name: o.name, author: o.author }));
+    const same = async () => {
+      const list = (await gallery()).map(({ id, name, author: by }) => ({ id, name, author: by }));
+      assert.deepEqual(list, await inRelease());
+      return list;
+    };
+    await draft(author);
+    assert.deepEqual(await same(), []);
+    assert.deepEqual(answer(await shown()), [404, 'not-found']);
+
+    const id = await approved(author, moderator, benchZip({ name: 'First', author: 'Made-up Person', real: true, place: { map: 'lv95', at: [2600000, 1200000], heading: 5, height: 500 } }));
+    assert.deepEqual(await same(), [{ id: 'made-up-bench', name: 'First', author: 'Made-up Person' }]);
+    assert.deepEqual((await gallery())[0]!.place, { map: 'lv95', at: [2600000, 1200000], heading: 5 });
+    // a newer version waits, and one that needs changes: the approved one stays
+    await draft(author, benchZip({ name: 'Second' }), id);
+    assert.equal((await submit(author, id, 2)).status, 200);
+    assert.equal((await same())[0]!.name, 'First');
+    const { body } = await shown();
+    assert.equal((body.object as { name: string }).name, 'First');
+    const names = (body.files as { path: string; url: string }[]).map((file) => file.path);
+    assert.deepEqual(names, ['model.glb'], 'neither the notes in source/ nor the object.json with the real author');
+    const file = await visitor.fetch(new Request(`${ORIGIN}${(body.files as { url: string }[])[0]!.url}`));
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), model);
+    await decideAs(moderator, (await waiting(moderator))[0]!.id, 'approved');
+    assert.equal((await same())[0]!.name, 'Second');
+
+    await moderator.send('POST', '/api/reports', { object: 'made-up-bench', action: 'hide', newest: 0 });
+    assert.deepEqual(await same(), []);
+    for (const who of [visitor, author]) assert.deepEqual(answer(await shown(undefined, who)), [404, 'not-found']);
+    assert.equal((await shown(undefined, moderator)).body.hidden, true);
+    await moderator.send('POST', '/api/reports', { object: 'made-up-bench', action: 'show', newest: 0 });
+    assert.equal((await author.send('DELETE', '/api/me')).status, 200);
+    assert.deepEqual(await same(), [{ id: 'made-up-bench', name: 'Second', author: 'Anonymous contributor' }]);
+    assert.doesNotMatch(JSON.stringify((await shown()).body), /Made-up Person/);
+    for (const bad of ['', '../x', id]) assert.equal((await shown(encodeURIComponent(bad))).status, 404, bad);
+  });
+
   test('a hidden object is in no release, and comes back when it is shown again', async () => {
     const [author, moderator] = [await person(P1), await person(M1, 'maintainer')];
     await approved(author, moderator);

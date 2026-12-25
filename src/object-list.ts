@@ -18,6 +18,9 @@ export interface Choice {
 }
 export const ALL: Choice = { objects: 'all', countries: [], kinds: [] };
 
+/** The author of an object whose person has deleted the account and does not want to be named. */
+export const ANONYMOUS = 'Anonymous contributor';
+
 export const isCountry = (value: unknown): value is string => typeof value === 'string' && /^[a-z]{2}$/.test(value);
 export const isId = (value: unknown): value is string => typeof value === 'string' && isSlug(value);
 

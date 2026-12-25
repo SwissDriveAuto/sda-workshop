@@ -1,7 +1,7 @@
 /** The page "Reports": what people reported, and what a maintainer does about it. */
 import type { Action, Reported } from '../server/reports.ts';
 import { problemText, type Answer } from './account-text.ts';
-import { GALLERY, objectPage, WORKSHOP } from './addresses.ts';
+import { GALLERY, objectPage, SHARED_PAGE, WORKSHOP } from './addresses.ts';
 import { byId, element } from './dom.ts';
 import { foreign } from './html.ts';
 import { t } from './i18n.ts';
@@ -55,10 +55,10 @@ async function load(note = ''): Promise<void> {
 function card(one: Reported, built: string | undefined): HTMLElement {
   const { object, hidden, author, open } = one;
   const name = foreign(built ?? one.name ?? object);
-  const title = element(built === undefined ? 'span' : 'a', name);
+  const title = element(built === undefined && !author ? 'span' : 'a', name);
   title.dir = 'auto';
-  // the own page of a hidden object says only that it is hidden
-  if (title instanceof HTMLAnchorElement) title.href = hidden ? `${WORKSHOP}/tree/main/objects/${object}` : objectPage(object);
+  // the own page of a hidden object says only that it is hidden; the one of an account shows it to a maintainer
+  if (title instanceof HTMLAnchorElement) title.href = built === undefined ? `${SHARED_PAGE}#${object}` : hidden ? `${WORKSHOP}/tree/main/objects/${object}` : objectPage(object);
   const lines = [element('p', '', element('code', object)), element('p', t(hidden ? 'reportsStateHidden' : 'reportsStateShown'))];
   if (author) lines.push(element('p', author.name ? t('reportsAuthor', { person: author.name }) : t('reportsAuthorNoName')));
   if (author?.blocked) lines.push(element('p', t('reportsBlocked')));

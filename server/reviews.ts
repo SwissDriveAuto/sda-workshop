@@ -48,7 +48,7 @@ export async function submit({ pool, store, secret, rules }: Uploads, profileId:
   const version = await newestOf(pool, objectId);
   if (version?.number !== number) throw new Refusal(409, 'newer');
   const { rows: files } = await pool.query<{ path: string; key: string; sha256: string }>('select path, key, sha256 from files where version_id = $1', [version.id]);
-  const slug = await slugOf(store, files.find((file) => file.path === OBJECT_JSON));
+  const object = await objectOf(store, files.find((file) => file.path === OBJECT_JSON));
   await transaction(pool, async (db) => {
     await lock(db, profileId);
     await ownObject(db, profileId, objectId);
@@ -56,21 +56,22 @@ export async function submit({ pool, store, secret, rules }: Uploads, profileId:
     const { rows: before } = await db.query<{ versionId: string; state: ReviewState }>('select version_id as "versionId", state from reviews where object_id = $1', [objectId]);
     if (before.some((review) => review.versionId === version.id)) throw new Refusal(409, 'reviewed');
     if (before.some((review) => review.state === 'in-review')) throw new Refusal(409, 'in-review');
+    const slug = String(object.id);
     const { rows: named } = await db.query<{ id: string; slug: string }>('select id, slug from objects where id = $1 or slug = $2', [objectId, slug]);
     // the games know an approved object by this name
     if (named.some((object) => object.id === objectId && object.slug !== null && object.slug !== slug)) throw new Refusal(409, 'object-id');
     if (named.some((object) => object.id !== objectId)) throw new Refusal(409, 'object-id-taken');
     const wait = await countIn(db, [{ key: keyed(secret, 'limit', `reviews ${profileId}`), rules: rules.reviewsPerPerson }]);
     if (wait) throw waitFor(wait);
-    await db.query('insert into reviews (version_id, object_id, slug, hash) values ($1, $2, $3, $4)', [version.id, objectId, slug, versionHash(files)]);
+    await db.query('insert into reviews (version_id, object_id, slug, hash, object) values ($1, $2, $3, $4, $5)', [version.id, objectId, slug, versionHash(files), JSON.stringify(object)]);
   });
 }
 
-/** The id in the object.json of a version. The check took the file, so it is one that the standard allows. */
-async function slugOf(store: Uploads['store'], file: { key: string; sha256: string } | undefined): Promise<string> {
+/** The object.json of a version. The check took the file, so its id is one that the standard allows. */
+async function objectOf(store: Uploads['store'], file: { key: string; sha256: string } | undefined): Promise<{ id: unknown }> {
   const bytes = file && (await store.getBytes(file.key, PACKAGE_LIMITS.bytes));
   if (!bytes || createHash('sha256').update(bytes).digest('hex') !== file.sha256) throw new Error('object.json is not the file that was checked');
-  return String((JSON.parse(Buffer.from(bytes).toString('utf8')) as { id: unknown }).id);
+  return JSON.parse(Buffer.from(bytes).toString('utf8')) as { id: unknown };
 }
 
 /** Back to a draft, as long as nobody has decided. */

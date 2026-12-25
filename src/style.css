@@ -311,6 +311,15 @@ main.wide {
   margin: 0.25rem 0.75rem 0;
 }
 
+.gallery .no-picture {
+  align-items: center;
+  aspect-ratio: 4 / 3;
+  background: var(--picture);
+  display: flex;
+  justify-content: center;
+  margin: 0;
+}
+
 .gallery h2 {
   margin-top: 0.75rem;
   font-size: 1.1rem;

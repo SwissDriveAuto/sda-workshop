@@ -11,6 +11,8 @@ export const UPLOADS_PAGE = '/my-objects.html';
 export const REVIEW_PAGE = '/review.html';
 /** For the maintainers, in the same way. */
 export const REPORTS_PAGE = '/reports.html';
+/** An approved object of an account, with the uploads: `#<id>`. */
+export const SHARED_PAGE = '/shared-object.html';
 export const GALLERY = '/objects/';
 /** The wishes and the objects to improve. */
 export const NEEDS_PAGE = '/needs-work.html';

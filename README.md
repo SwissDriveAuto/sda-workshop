@@ -188,7 +188,21 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 | `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions |
 | `POST /api/review` | `{ id, hash, decision, reason }`. `decision`: `approved`, `needs-changes` or `refused` |
 
-**Not there yet:** a second reviewer, comments, the report of an agent, the place in the game, and approved objects of accounts in the gallery of the site: the gallery shows `objects/` only.
+**Not there yet:** a second reviewer, comments, the report of an agent, and the place in the game.
+
+### Approved objects in the gallery
+
+With the uploads on, the gallery also shows the approved objects of the accounts, and each has the page `shared-object.html#<id>`. They come from the server when somebody opens the page, so no new build is necessary.
+
+- **The gallery shows what the next `release --accounts` takes** (`server/gallery.ts`): the newest approved version of each object, not the hidden ones, and "Anonymous contributor" where the person wanted it. When `objects/` has the same id, the page shows that one. Only `--without` and withdrawn models are not known here.
+- **Drafts cannot be reached here:** an object is asked by the id that its approval gave it, and the answer has the approved version only. A hidden object answers 404, except to a maintainer, who must be able to look at it.
+- **Files:** the model and the text of its licence, as in a release, through addresses that work for 10 minutes. The other files of the author (`source/`) and the `object.json` as it was sent stay private: they can hold a name that the person took back.
+- There is no picture on the card yet: the build makes the pictures, and it does not know these objects.
+
+| Address | What it does |
+|---|---|
+| `GET /api/objects` | For everybody: what a card of the gallery needs, for at most 1000 objects |
+| `GET /api/object?id=…` | For everybody: one object with its fields and the addresses of its files |
 
 ## Reports
 

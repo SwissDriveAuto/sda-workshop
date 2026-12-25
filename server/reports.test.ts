@@ -187,6 +187,6 @@ describe('reports', { skip }, () => {
 
   test('switched off with the uploads', async () => {
     const off = site.browser();
-    for (const [method, path] of [['POST', '/api/report'], ['GET', '/api/hidden'], ['GET', '/api/reports'], ['POST', '/api/block']] as const) assert.deepEqual(answer(await off.send(method, path)), [404, 'not-found'], path);
+    for (const [method, path] of [['POST', '/api/report'], ['GET', '/api/hidden'], ['GET', '/api/objects'], ['GET', '/api/object'], ['GET', '/api/reports'], ['POST', '/api/block']] as const) assert.deepEqual(answer(await off.send(method, path)), [404, 'not-found'], path);
   });
 });

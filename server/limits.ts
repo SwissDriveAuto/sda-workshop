@@ -30,6 +30,8 @@ export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
 /** How many reviews the list shows. */
 export const REVIEW_LIST = 200;
+/** How many objects of accounts the gallery shows. */
+export const GALLERY_LIST = 1000;
 /** How many objects the list of the reports shows, and how many reports of each. */
 export const REPORT_LIST = 500;
 export const REPORTS_SHOWN = 20;

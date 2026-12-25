@@ -1,6 +1,6 @@
 /** What the pages "Your account" and "My objects" say about an answer of the server. */
 import { t, type MessageKey } from './i18n.ts';
-import { NAME_LENGTH } from './name-length.ts';
+import { NAME_LENGTH, REVIEW_LENGTH } from './name-length.ts';
 
 export interface Answer {
   ok: boolean;
@@ -25,6 +25,15 @@ export const PROBLEMS: Readonly<Record<string, MessageKey>> = {
   space: 'problemSpace',
   'no-file': 'problemStorage',
   busy: 'problemBusy',
+  newer: 'problemNewer',
+  reviewed: 'problemReviewed',
+  'in-review': 'problemInReview',
+  'object-id': 'problemObjectId',
+  'object-id-taken': 'problemObjectIdTaken',
+  decided: 'problemDecided',
+  own: 'problemOwn',
+  'review-text': 'problemReviewText',
+  approved: 'problemApproved',
   offline: 'problemOffline',
   storage: 'problemStorage',
   unreadable: 'checkUnreadable',
@@ -36,5 +45,5 @@ export function problemText({ body, wait = 60 }: Answer): string {
     if (wait <= 90) return t('problemWaitMinute');
     return wait < 5400 ? t('problemWaitMinutes', { minutes: Math.ceil(wait / 60) }) : t('problemWaitHours', { hours: Math.ceil(wait / 3600) });
   }
-  return t(Object.hasOwn(PROBLEMS, problem) ? PROBLEMS[problem]! : 'problemOther', NAME_LENGTH);
+  return t(Object.hasOwn(PROBLEMS, problem) ? PROBLEMS[problem]! : 'problemOther', { ...NAME_LENGTH, letters: REVIEW_LENGTH });
 }

@@ -10,12 +10,15 @@ import type { Inspect } from './inspect.ts';
 import { clientNetwork } from './ip.ts';
 import { keyed, sameText } from './keyed.ts';
 import { CLEANING, CODE, count, deleteOld, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
-import { codeMail, type SendMail } from './mail.ts';
+import { codeMail, decisionMail, type SendMail } from './mail.ts';
+import type { Decided, Decision } from './reviews.ts';
 import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
 import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
+import { UPLOADS_PAGE } from '../src/addresses.ts';
+import { reviewRoutes } from './review-routes.ts';
 import { uploadRoutes } from './upload-routes.ts';
-import { cleaner, cleanStorage, cleanWaiting } from './uploads.ts';
+import { cleaner, cleanStorage, cleanWaiting, hasApproved } from './uploads.ts';
 
 export interface Surroundings {
   /** The address of the connection, where the server knows it. */
@@ -122,6 +125,18 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
     await deleteOld(pool);
   }
 
+  const profileOrRefuse = async (request: Request): Promise<Profile> => (await signedInOrRefuse(auth, pool, request)).profile;
+
+  /** A mail after a review, as long as the mails of the day last. The page of the author says the same. */
+  function tellAuthor({ around }: Call, { email, object, ...version }: Decided, decision: Decision, reason: string): void {
+    if (!email) return;
+    const send = async (): Promise<void> => {
+      if (await count(pool, [{ key: 'mails', rules: rules.mails }, { key: 'mails-to-new', rules: rules.mailsToNew }])) return;
+      await sendMail(decisionMail(email, version, decision, reason, `${origin}${UPLOADS_PAGE}#${object}`));
+    };
+    around.after(send().catch((error: unknown) => logError('sending a mail', error)));
+  }
+
   async function signIn(email: string, code: string): Promise<{ headers: Headers; profile: Profile } | undefined> {
     let result: { headers: Headers; response: { user: { id: string } } };
     try {
@@ -139,7 +154,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
   }
 
   return {
-    ...(store ? uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await signedInOrRefuse(auth, pool, request)).profile.id, cleanAfter) : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, tellAuthor) } : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time
@@ -185,13 +200,13 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
     '/api/me': {
       GET: async ({ request }) => {
         const person = await signedIn(auth, pool, request);
-        return json(200, person ? { signedIn: true, email: person.email, name: person.profile.name, role: person.profile.role, fresh: person.fresh } : { signedIn: false });
+        return json(200, person ? { signedIn: true, email: person.email, name: person.profile.name, role: person.profile.role, approved: await hasApproved(pool, person.profile.id), fresh: person.fresh } : { signedIn: false });
       },
-      DELETE: async ({ request, around }) => {
+      DELETE: async ({ request, around, body }) => {
         const person = await signedInOrRefuse(auth, pool, request);
         if (!person.fresh) return refuse(403, 'fresh');
         const headers = await endSession(auth, request);
-        await deleteAccount(pool, secret, person.userId);
+        await deleteAccount(pool, secret, person.userId, body.keepName === true);
         await forgetCounts(pool, addressKey(person.email), rules.codesPerAddress);
         cleanAfter({ around });
         return json(200, {}, headers);

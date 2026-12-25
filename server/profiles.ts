@@ -5,7 +5,7 @@ import { transaction } from './db.ts';
 import { keyed } from './keyed.ts';
 import { BLOCKED_SECONDS } from './limits.ts';
 import { checkName, type NameProblem } from './names.ts';
-import { releaseAllFiles } from './uploads.ts';
+import { deleteAllDrafts } from './uploads.ts';
 
 export const ROLES = ['contributor', 'reviewer', 'maintainer'] as const;
 export type Role = (typeof ROLES)[number];
@@ -81,18 +81,23 @@ export async function forgetBlockedAddress(pool: Pool, secret: string, email: st
 /**
  * Deletes an account with everything of it: address, sessions, open code, name and role. Only of a blocked one a hash
  * of the address stays for a year, so that the person cannot come back at once. The drafts go too, with their files.
- * There are no approved objects of accounts yet. When there are (#15), only the drafts go: the profile and the approved
- * versions stay without the user, and the person chooses if the name stays or becomes "Anonymous contributor".
+ * Approved versions stay, with a profile without its user. `keepName`: their credits stay as they are, and so does the
+ * public name; else the releases name an "Anonymous contributor".
  */
-export async function deleteAccount(pool: Pool, secret: string, userId: string): Promise<void> {
+export async function deleteAccount(pool: Pool, secret: string, userId: string, keepName = false): Promise<void> {
   await transaction(pool, async (db) => {
-    const { rows: own } = await db.query<{ id: string }>('select id from profiles where user_id = $1 for update', [userId]);
-    if (own[0]) await releaseAllFiles(db, own[0].id);
-    const { rows: profiles } = await db.query<{ blocked: boolean }>('delete from profiles where user_id = $1 returning blocked', [userId]);
+    const { rows: own } = await db.query<{ id: string; blocked: boolean }>('select id, blocked from profiles where user_id = $1 for update', [userId]);
+    if (own[0]) {
+      const { id } = own[0];
+      if (await deleteAllDrafts(db, id)) {
+        await db.query("update profiles set user_id = null, role = 'contributor', blocked = false, anonymous = not $2, name = case when $2 then name end, name_key = case when $2 then name_key end where id = $1", [id, keepName]);
+        await db.query('delete from role_changes where profile_id = $1', [id]);
+      } else await db.query('delete from profiles where id = $1', [id]);
+    }
     const { rows } = await db.query<{ email: string }>('delete from users where id = $1 returning email', [userId]);
     if (!rows[0]) return;
     await db.query('delete from verifications where identifier = $1', [storedIdentifier(secret, rows[0].email)]);
-    if (profiles[0]?.blocked)
+    if (own[0]?.blocked)
       await db.query('insert into blocked_addresses (address, ends_at) values ($1, now() + make_interval(secs => $2)) on conflict (address) do update set ends_at = excluded.ends_at', [
         keyed(secret, 'blocked', rows[0].email),
         BLOCKED_SECONDS,

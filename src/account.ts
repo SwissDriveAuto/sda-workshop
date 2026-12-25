@@ -9,6 +9,8 @@ interface Me {
   email: string;
   name: string | null;
   role: 'contributor' | 'reviewer' | 'maintainer';
+  /** Something of the person is approved, and stays. */
+  approved: boolean;
   /** Signed in a few minutes ago: only then the account can be deleted. */
   fresh: boolean;
 }
@@ -20,6 +22,7 @@ const email = byId('email', HTMLInputElement);
 const code = byId('code', HTMLInputElement);
 const name = byId('name', HTMLInputElement);
 const confirm = byId('confirm', HTMLElement);
+const keepName = byId('keep-name', HTMLInputElement);
 const deleteButton = byId('delete', HTMLButtonElement);
 
 /** The address that the last code went to. It stays in this page: never in its address or in the browser's storage. */
@@ -51,6 +54,10 @@ function showAccount(me: Me, focus = false): void {
   byId('own-email', HTMLElement).textContent = me.email;
   byId('own-role', HTMLElement).textContent = t(ROLES[me.role]);
   name.value = me.name ?? '';
+  const moderate = document.getElementById('moderate');
+  if (moderate) moderate.hidden = me.role === 'contributor';
+  byId('keep', HTMLElement).hidden = !me.approved;
+  keepName.checked = false;
   show('account', focus ? (me.name ? message : name) : undefined);
 }
 
@@ -123,7 +130,7 @@ byId('delete-no', HTMLButtonElement).addEventListener('click', () => {
 });
 byId('delete-yes', HTMLButtonElement).addEventListener('click', () => {
   void once(async () => {
-    const answer = await send('DELETE', '/api/me');
+    const answer = await send('DELETE', '/api/me', { keepName: keepName.checked });
     if (answer.body.problem === 'fresh') {
       // signed in long ago: somebody else could sit at this computer
       email.value = byId('own-email', HTMLElement).textContent ?? '';

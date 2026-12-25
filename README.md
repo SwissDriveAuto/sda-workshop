@@ -151,15 +151,44 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **The storage** is a folder on your own computer, or a private bucket of its own (`UPLOADS_S3_…` in `.env.example`). Do not use the bucket of the releases: that one is public. The bucket needs a CORS rule for `PUT` and `GET` from the address of the site, with the headers `content-type` and `x-amz-checksum-sha256`. Its key needs the right to read, write, delete and list, in this bucket only. The daily cleaning also needs the right to list the bucket. A rule of the bucket that deletes everything under `waiting/` after one day is a good extra, but not necessary.
 
-**The database** needs the migration `0003_objects.sql` also while the uploads are off: deleting an account looks into its tables. Run `npm run accounts -- migrate` before you put a new version online.
+**The database** needs all migrations also while the uploads are off: the page of the account looks into the tables of the objects and the reviews. Run `npm run accounts -- migrate` before you put a new version online.
 
-**A deleted account** takes its drafts and their files with it. When objects can be approved (#15), an approved version stays: the profile stays without its user, and the person chooses if the name stays or becomes "Anonymous contributor".
+**A deleted account** takes its drafts and their files with it. Approved versions stay, with a profile without its user. The person chooses: the credits stay as they are, or the author becomes "Anonymous contributor" from the next release on. Releases that exist do not change.
 
 **Tests** of the accounts and the uploads need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
 
 ```sh
 TEST_DATABASE_URL=postgresql://localhost/workshop_test npm run check
 ```
+
+## Review
+
+One moderator decides about a version: a reviewer or a maintainer. **It is switched on and off together with the uploads.**
+
+| State of a version | How it gets there |
+|---|---|
+| Draft | An upload, or the author takes it back from the review |
+| In review | The author sends the newest version. Only one version of an object waits at a time |
+| Needs changes, Refused | A moderator, with a text for the author |
+| Approved | A moderator. The next object release has it |
+
+- **A decision is for one version and never changes.** It belongs to the hash of all its files (`versionHash` in `server/reviews.ts`), which the moderator's page sends back. A corrected object is a new version with a review of its own; the approved one before stays in the releases until then.
+- **Nobody decides about an own object.** One exception: a maintainer, while there is no other maintainer who could.
+- Two moderators at the same time: the first one counts, and the second one reads that somebody has decided already.
+- The first approval keeps the `id` of the object: later versions must have the same one, and no other object gets it. The page also warns when an object in `objects/` has it.
+- The author gets a mail in plain text, as long as the mails of the day last (`mailsToNew` in `server/limits.ts`, so that enough stay for the sign-in). The page "My objects" shows the same.
+- Approved versions take no space of the author, and the author cannot delete them. To take one out, see [Withdraw an object](#withdraw-an-object).
+- One person can send 10 versions a day.
+
+| Address | What it does |
+|---|---|
+| `POST /api/draft/review` | `{ id, version }`. Sends the newest version of an own draft |
+| `DELETE /api/draft/review` | `{ id }`. Takes it back, as long as nobody has decided |
+| `GET /api/reviews` | For moderators: what waits, the oldest first. For all others the next ones answer 404, too |
+| `GET /api/review?id=…` | One version with its files, its report and the decisions about earlier versions |
+| `POST /api/review` | `{ id, hash, decision, reason }`. `decision`: `approved`, `needs-changes` or `refused` |
+
+**Not there yet:** a second reviewer, comments, the report of an agent, the place in the game, and approved objects of accounts in the gallery of the site: the gallery shows `objects/` only.
 
 ## Objects
 
@@ -193,6 +222,7 @@ A release is all approved objects at one moment, as plain files. Everything in `
 
 ```sh
 npm run objects -- release <folder>              # write a release of objects/ into the folder, after those in it
+npm run objects -- release <folder> --accounts   # the same with the approved objects of the accounts
 npm run objects -- compare <from>                # what is new, changed and removed in the newest one
 npm run objects -- compare <from> <older> <newer>
 npm run objects -- download <from> <folder>      # the newest one, checked; again: only what changed
@@ -212,6 +242,7 @@ npm run objects -- download <from> <folder> --release <id>
 | `.meta/` | Content type and cache time of each file, for the storage code of the engine. A web server does not need it |
 
 - **The id of a release is the SHA-256 of its index**, and the index has the hash of every other file. So a game that keeps the full id can trust what it gets. The same objects always give the same bytes and the same id: no time and no path is in a release.
+- **Objects of accounts:** with `--accounts`, the release takes the newest approved version of each object from the database and the storage of `.env`, and puts it beside those of `objects/`. It compares every file with the hash of the approval and runs the check of the standard again; when something is wrong, it writes nothing. It only reads there. The same `id` in `objects/` and in an account is an error, and `--without <id>` leaves out the one of the account.
 - **Old releases stay.** `release` never removes a file, and an index never changes. Only a withdrawn model goes, also from old releases. To stay on a release, or to go back, use `--release <id>`; the folder then ends with that one.
 - **Two licences.** `ymyr-object-places` is map data under the ODbL (`id`, `country` when it is known, `place`). The models keep their own licences. So they are separate files.
 - **The credits** are plain text to show to players, in UTF-8. The names in it are words of strangers: show it as text, never as HTML.
@@ -244,7 +275,7 @@ npm run objects -- withdraw --storage <object id>         # in the object storag
 
 1. Run the command without `--yes` and read what it shows.
 2. Run it with `--yes` for every place that has the releases: the folder in which you make them, and the storage. Do not make or upload a release at the same time. Never replace a `withdrawn.json` by a shorter one.
-3. Take the object out of `objects/` with a pull request, and build the site again. Until then `release` refuses the object. It knows only the exact file: a changed model has another hash.
+3. Take the object out of `objects/` with a pull request, and build the site again. For one of an account, make the next releases with `--without <id>`. Until then `release` refuses the object. It knows only the exact file: a changed model has another hash.
 4. Empty the cache in front of the files, if there is one. The files are sent as `immutable` for a year, so a cache can give a deleted file for a long time.
 5. If the storage keeps old versions of files, delete those too. Until then it still has the file.
 

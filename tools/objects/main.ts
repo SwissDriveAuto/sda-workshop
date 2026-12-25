@@ -5,7 +5,7 @@ import { bytesText } from '../../src/bytes.ts';
 import { ALL, checkChoice, LIST_LIMITS, parseList, type Choice } from '../../src/object-list.ts';
 import { changedEntries, checkEntries, entries, folderBytes, OBJECTS_FOLDER, sizeNote } from './check.ts';
 import { fromIssue } from './from-issue.ts';
-import { readObjects } from './index.ts';
+import { readObjects, type CheckedObject } from './index.ts';
 import { isReason, modelKey, WITHDRAWN_KEY, WITHDRAWN_REASONS, type Changes } from './release-format.ts';
 import { openSource } from './release-source.ts';
 import { folderToChange, storageToChange } from './release-store.ts';
@@ -15,7 +15,7 @@ import { planWithdrawal, withdraw, type Withdrawal } from './withdraw.ts';
 
 const USAGE = `Usage: npm run objects -- check [ids…]
        npm run objects -- from-issue <number> [--open]
-       npm run objects -- release <folder>
+       npm run objects -- release <folder> [--accounts]
        npm run objects -- compare <folder or address> [<older> [<newer>]]
        npm run objects -- download <folder or address> <folder>
        npm run objects -- withdraw <folder> <object id>
@@ -32,6 +32,8 @@ from-issue: makes the branch of the object in an issue. Nothing is sent.
 
 release: writes a release of all objects into the folder, after the releases that are in it. Nothing is sent.
   --root <folder>    Take the objects of this folder instead of objects/.
+  --accounts         Also the approved objects of the accounts, from the database and the storage of .env. It changes nothing there.
+  --without <id>     Leave out this object of an account. Can be given more than once.
 
 compare: shows what is new, changed and removed. Without ids: the newest release and the one before it.
 
@@ -122,18 +124,51 @@ async function choiceOf({ list, object, country, kind }: { list?: string | undef
   return parseList(await readFile(list));
 }
 
+/** Two objects with one id cannot be in a release. */
+export function joined(own: readonly CheckedObject[], others: readonly CheckedObject[]): CheckedObject[] {
+  const ids = new Set(own.map(({ object }) => object.id));
+  const twice = others.filter(({ object }) => ids.has(object.id)).map(({ object }) => object.id);
+  if (twice.length) throw new Error(`in objects/ and in an account: ${twice.join(', ')}. Nothing was written. Leave out the one of the account with --without <id>.`);
+  return [...own, ...others];
+}
+
+/** Only this command needs the database, so its code loads here. */
+async function approvedObjects(without: string[] | undefined, log: (line: string) => void): Promise<CheckedObject[]> {
+  try {
+    process.loadEnvFile('.env');
+  } catch {
+    // no such file: only the environment counts
+  }
+  const [{ readApproved }, { openDatabase }, { readSecret, readStorage }, { openStorage }] = await Promise.all([import('./approved.ts'), import('../../server/db.ts'), import('../../server/settings.ts'), import('../../server/storage.ts')]);
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL is not set');
+  const store = openStorage(readStorage(process.env), readSecret(process.env));
+  const pool = openDatabase(url);
+  try {
+    const { objects, notes } = await readApproved(pool, store, without);
+    for (const note of notes) log(`Note: ${note}`);
+    log(`Approved objects of accounts: ${objects.length}`);
+    return objects;
+  } finally {
+    await pool.end();
+  }
+}
+
 export async function run(argv: string[], log: (line: string) => void = console.log): Promise<number> {
   try {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, open: { type: 'boolean' }, release: { type: 'string' }, list: { type: 'string' }, object: { type: 'string', multiple: true }, country: { type: 'string', multiple: true }, kind: { type: 'string', multiple: true }, file: { type: 'string' }, reason: { type: 'string' }, storage: { type: 'boolean' }, yes: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+      options: { root: { type: 'string' }, base: { type: 'string' }, result: { type: 'string' }, json: { type: 'boolean' }, open: { type: 'boolean' }, release: { type: 'string' }, list: { type: 'string' }, object: { type: 'string', multiple: true }, country: { type: 'string', multiple: true }, kind: { type: 'string', multiple: true }, file: { type: 'string' }, reason: { type: 'string' }, storage: { type: 'boolean' }, yes: { type: 'boolean' }, accounts: { type: 'boolean' }, without: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' } },
     });
     const [command, ...ids] = positionals;
     if (!values.help && command === 'from-issue' && ids.length === 1) return await fromIssue(ids[0]!, values.open === true, log);
     if (!values.help && command === 'release' && ids.length === 1) {
       const root = values.root ?? OBJECTS_FOLDER;
-      for (const line of savedLines(await writeRelease(ids[0]!, await readObjects(root)))) log(line);
+      if (values.without && !values.accounts) throw new Error('--without needs --accounts');
+      const own = await readObjects(root);
+      const others = values.accounts ? await approvedObjects(values.without, log) : [];
+      for (const line of savedLines(await writeRelease(ids[0]!, joined(own, others)))) log(line);
       return 0;
     }
     if (!values.help && command === 'compare' && ids.length >= 1 && ids.length <= 3) {

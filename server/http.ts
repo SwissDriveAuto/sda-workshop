@@ -6,7 +6,13 @@ export type Problem =
   | 'not-found' | 'method' | 'origin' | 'request' | 'server' | 'wait'
   | 'email' | 'mails' | 'code' | 'signed-out' | 'fresh' | `name-${string}`
   /** An upload: today there were too many of all; too many drafts; no space left; not there yet; checked at this moment. */
-  | 'uploads' | 'drafts' | 'space' | 'no-file' | 'busy';
+  | 'uploads' | 'drafts' | 'space' | 'no-file' | 'busy'
+  /**
+   * A review: not the newest version; this one was there already; another one waits; an approved object keeps its id;
+   * another object has it; somebody decided already; an own object; no text for the author, or a long one. And an
+   * approved version cannot be deleted.
+   */
+  | 'newer' | 'reviewed' | 'in-review' | 'object-id' | 'object-id-taken' | 'decided' | 'own' | 'review-text' | 'approved';
 
 export const json = (status: number, body: object, headers?: HeadersInit): Response => {
   const answer = new Headers(headers);

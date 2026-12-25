@@ -29,7 +29,7 @@ describe('accounts', { skip }, () => {
     assert.equal(answer.headers.get('cache-control'), 'private, no-store');
 
     assert.deepEqual((await person.send('PUT', '/api/me/name', { name: ' Person  One ' })).body, { name: 'Person One' });
-    assert.deepEqual((await person.send('GET', '/api/me')).body, { signedIn: true, email: P1, name: 'Person One', role: 'contributor', fresh: true });
+    assert.deepEqual((await person.send('GET', '/api/me')).body, { signedIn: true, email: P1, name: 'Person One', role: 'contributor', approved: false, fresh: true });
     const old = person.cookie;
     assert.equal((await person.send('POST', '/api/sign-out')).status, 200);
     assert.equal(person.cookie, '');

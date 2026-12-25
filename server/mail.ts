@@ -2,7 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { foreign } from '../src/html.ts';
 import { MAIL_MS } from './limits.ts';
+import type { Decision } from './reviews.ts';
 
 export interface Mail {
   to: string;
@@ -71,6 +73,23 @@ async function post(service: Service, { key, from }: { key: string; from: string
   await response.body?.cancel().catch(() => undefined);
   if (!response.ok) throw new MailError(`mail-http-${response.status}`);
 }
+
+const DECISION_TEXT: Readonly<Record<Decision, string>> = {
+  approved: 'It is approved, and it will be in the next object release. Thank you!',
+  'needs-changes': 'It needs changes before it can be approved. Correct it, and send a new version for review.',
+  refused: 'The workshop does not take this version.',
+};
+/** After a review. The name and the reason are words of others: this mail is plain text, and the name stays on its line. */
+export const decisionMail = (to: string, { name, number }: { name: string; number: number }, decision: Decision, reason: string, link: string): Mail => ({
+  to,
+  subject: 'Your object in the SDA Workshop was reviewed',
+  text: `Your object: ${foreign(name)} (version ${number})
+
+${DECISION_TEXT[decision]}
+${reason ? `\nThe reviewer wrote:\n\n${reason.replace(/^/gm, '> ')}\n` : ''}
+See it here: ${link}
+`,
+});
 
 export const codeMail = (to: string, code: string, minutes: number): Mail => ({
   to,

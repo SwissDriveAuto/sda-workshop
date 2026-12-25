@@ -7,6 +7,8 @@ export const LICENCES = '/licences.txt';
 export const ACCOUNT_PAGE = '/account.html';
 /** Only there when the uploads are switched on. */
 export const UPLOADS_PAGE = '/my-objects.html';
+/** For the moderators, with the uploads. Everybody can open it, and only a moderator sees something there. */
+export const REVIEW_PAGE = '/review.html';
 export const GALLERY = '/objects/';
 /** The wishes and the objects to improve. */
 export const NEEDS_PAGE = '/needs-work.html';

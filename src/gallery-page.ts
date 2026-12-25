@@ -1,11 +1,12 @@
 /** The HTML of the gallery and of the page of an object, written at build time. All words from an object.json are data of a stranger: they go through `foreignHtml`, `foreign` or `escapeHtml`. */
-import { LICENCES as OPEN_LICENCES, MODEL_GLB, type ModelFacts, type ObjectFile, type ObjectSource } from 'your-map-your-rules/tools/object-check';
+import { MODEL_GLB, type ModelFacts, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { BESIDE_FILE, GALLERY, IN_REVIEW, LICENCES, MAKE_PAGE, NEEDS_PAGE, needsWorkForm, objectPage, PICTURE_FILE, WORKSHOP, zipName } from './addresses.ts';
 import { bytesText } from './bytes.ts';
 import { countryOf, type Country } from './country.ts';
 import { escapeHtml, foreign, foreignHtml, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
-import { KIND_NAME, KIND_TEXT } from './kinds.ts';
+import { KIND_NAME } from './kinds.ts';
+import { COUNTRY_TEXT, factsHtml, licenceName, objectFacts, sourcesHtml } from './object-facts.ts';
 import { viewHtml } from './view-html.ts';
 
 /** Of both pictures, in pixels. */
@@ -18,8 +19,6 @@ export interface ObjectPageData {
   model: ModelFacts;
   zipBytes: number;
 }
-
-const COUNTRY_TEXT: Readonly<Record<Country, MessageKey>> = { ch: 'countrySwitzerland' };
 
 /** What the script of the gallery compares (filter.ts). */
 const attribute = (value: string): string => escapeHtml(foreign(value));
@@ -67,59 +66,13 @@ ${objects.length ? list : `<p>${text('galleryEmpty')}</p>`}
 </main>`;
 }
 
-const licenceName = (id: string): string => (Object.hasOwn(OPEN_LICENCES, id) ? OPEN_LICENCES[id]!.name : id);
-const licenceLink = (id: string): string => `<a href="https://spdx.org/licenses/${encodeURIComponent(id)}.html" rel="noopener noreferrer">${escapeHtml(licenceName(id))}</a>`;
-
-/** An address from an object.json. It shows itself as it is, also when the letters only look like others, and without a name in front of the real server. */
-export function foreignLink(address: string): string {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return '';
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
-  [url.username, url.password] = ['', ''];
-  const shown = escapeHtml(url.href);
-  return `<a href="${shown}" rel="nofollow noopener noreferrer">${shown}</a>`;
-}
-
-const SOURCE_TEXT: Readonly<Record<ObjectSource['use'], MessageKey>> = { model: 'sourceModel', texture: 'sourceTexture', measure: 'sourceMeasure' };
-function source({ use, title, author, url, licence }: ObjectSource): string {
-  const lines = [
-    text(SOURCE_TEXT[use], { title: foreign(title) }),
-    // (the check asks for these fields only when a part of the source is in the model)
-    ...(typeof author === 'string' ? [text('sourceAuthor', { author: foreign(author) })] : []),
-    ...(typeof licence === 'string' ? [text('sourceLicence', { licence: foreign(licenceName(licence)) })] : []),
-    ...(typeof url === 'string' ? [foreignLink(url)] : []),
-  ];
-  return `<li>${lines.filter(Boolean).join('<br />')}</li>`;
-}
-
-/** Only of a real object. */
-function place({ real, place: at }: ObjectFile): string | undefined {
-  if (!real || !at) return undefined;
-  const [east, north] = at.at.map((v) => Math.round(v));
-  if (at.map !== 'lv95') return text('placeOther', { east: east!, north: north!, map: at.map });
-  return `<a href="https://map.geo.admin.ch/#/map?lang=en&amp;center=${east},${north}&amp;z=11&amp;crosshair=marker,${east},${north}" rel="noopener noreferrer">${text('placeLink')}</a>`;
-}
-
 export const objectTitle = ({ name }: ObjectFile): string => t('objectTitle', { name: foreign(name) });
 
 export function renderObjectPage({ object, model, zipBytes }: ObjectPageData, picture: PictureSize): string {
-  const { id, kind, name, author, licence, sources, real } = object;
-  const { width, length, height } = object.size;
+  const { id, name, sources } = object;
   const home = objectPage(id);
-  const country = countryOf(object);
-  const where = place(object);
   const facts: [MessageKey, string][] = [
-    ['factKind', text(KIND_TEXT[kind])],
-    ['factSize', text('factSizeValue', { width, length, height })],
-    ['factAuthor', foreignHtml(author)],
-    ['factLicence', licenceLink(licence)],
-    ['factReal', text(real ? 'realYes' : 'realNo')],
-    ...(country ? [['factCountry', text(COUNTRY_TEXT[country])] as [MessageKey, string]] : []),
-    ...(where ? [['factPlace', where] as [MessageKey, string]] : []),
+    ...objectFacts(object),
     ['factTriangles', String(model.triangles)],
     ['factMaterials', String(model.materials)],
     ['factImages', String(model.images.length)],
@@ -134,11 +87,11 @@ export function renderObjectPage({ object, model, zipBytes }: ObjectPageData, pi
 ${viewHtml(` data-model="${home}${MODEL_GLB}" data-label="${text('previewLabel', { name: foreign(name) })}"`, `<img src="${home}${BESIDE_FILE}" width="${picture.width}" height="${picture.height}" alt="${text('besideAlt', { name: foreign(name) })}" />`)}
 </div>
 <div>
-<section aria-labelledby="facts"><h2 id="facts">${text('factsTitle')}</h2><dl>${facts.map(([key, value]) => `<dt>${text(key)}</dt><dd>${value}</dd>`).join('')}</dl></section>
+<section aria-labelledby="facts"><h2 id="facts">${text('factsTitle')}</h2>${factsHtml(facts)}</section>
 <section aria-labelledby="download"><h2 id="download">${text('downloadTitle')}</h2>
 <ul class="links"><li><a href="${home}${zipName(id)}" download>${text('downloadZip', { size: bytesText(zipBytes) })}</a></li><li><a href="${home}${MODEL_GLB}" download="${id}.glb">${text('downloadModel', { size: bytesText(model.bytes) })}</a></li>
 <li><a href="${WORKSHOP}/tree/main/objects/${id}">${text('sourceFolder')}</a></li></ul><p class="hint">${text('downloadNote')}</p><p><a href="${escapeHtml(needsWorkForm(id))}">${text('objectNeedsWork')}</a></p></section>
-<section aria-labelledby="sources"><h2 id="sources">${text('sourcesUsedTitle')}</h2>${sources.length ? `<ul class="links">${sources.map(source).join('')}</ul>` : `<p>${text('sourcesNone')}</p>`}</section>
+<section aria-labelledby="sources"><h2 id="sources">${text('sourcesUsedTitle')}</h2>${sourcesHtml(sources)}</section>
 </div></div>
 <p class="hint"><a href="${LICENCES}">${text('licences')}</a></p>
 </main>`;

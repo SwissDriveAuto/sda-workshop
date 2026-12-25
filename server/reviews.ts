@@ -180,7 +180,7 @@ export async function decide({ pool }: Uploads, moderatorId: string, reviewId: s
       const { slug, author, email, ...object } = rows[0];
       if (author === moderator.id && !(await mayDecideOwn(db, moderator))) throw new Refusal(403, 'own');
       if (decision === 'approved') await db.query('update objects set slug = $2 where id = $1', [object.object, slug]);
-      await db.query('update reviews set state = $2, reason = $3, decided_at = now(), decided_by = $4 where id = $1', [reviewId, decision, decision === 'approved' ? '' : reason, moderator.id]);
+      await db.query('update reviews set state = $2, reason = $3, decided_at = now(), decided_by = $4, release_told_at = null where id = $1', [reviewId, decision, decision === 'approved' ? '' : reason, moderator.id]);
       return { review: reviewId, ...object, email: email ?? undefined };
     });
   } catch (error) {

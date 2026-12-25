@@ -16,7 +16,9 @@ import { readApproved } from '../tools/objects/approved.ts';
 import { openSource } from '../tools/objects/release-source.ts';
 import { CONFIRMATION } from './confirmation.ts';
 import { DRAFTS, DRAWING, RULES } from './limits.ts';
+import { openDatabase } from './db.ts';
 import { decisionMail } from './mail.ts';
+import { migrate, readMigrations } from './migrate.ts';
 import { accountOf, deleteAccount, profileOf, setBlocked, setRole, type Role } from './profiles.ts';
 import { drawAlone } from '../tools/pictures/object.ts';
 import { ownVersionText } from '../src/review-text.ts';
@@ -1012,13 +1014,28 @@ describe('reviews', { skip }, () => {
     });
   });
 
-  test('versions that were approved before the mark existed get no mail about it', async () => {
-    const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
-    await approved(author, moderator);
-    const sql = readFileSync(path.join(import.meta.dirname, 'migrations', '0010_in_the_games.sql'), 'utf8');
-    await site.pool.query(/^update reviews .*$/m.exec(sql)![0]);
-    await publish({ pool: site.pool, drafts: store, target: folderToChange(mkdtempSync(path.join(root, 'releases-'))), own: [], yes: true });
-    assert.deepEqual((await site.pool.query('select release is not null as marked, release_told_at is not null as told from reviews')).rows, [{ marked: true, told: true }]);
+  test('versions that were approved before the mark existed get no mail about it, and a migration with a smaller number can come later', async () => {
+    const schema = `test_before_${randomBytes(6).toString('hex')}`;
+    await site.pool.query(`create schema ${schema}`);
+    const url = new URL(process.env.TEST_DATABASE_URL!);
+    url.searchParams.set('options', `-c search_path=${schema}`);
+    const pool = openDatabase(url.href);
+    try {
+      const all = await readMigrations();
+      const before = all.filter(({ name }) => name < '0009');
+      await migrate(pool, before);
+      await pool.query(`with p as (insert into profiles default values returning id), o as (insert into objects (profile_id) select id from p returning id),
+        v as (insert into versions (id, object_id, number, name, kind, bytes, report, confirmation, confirmed_at) select gen_random_uuid(), id, 1, 'x', 'bench', 1, '{}', 1, now() from o returning id, object_id)
+        insert into reviews (version_id, object_id, slug, hash, state, decided_at) select id, object_id, 'x', 'x', 'approved', now() from v`);
+      const mine = all.filter(({ name }) => name < '0009' || name.startsWith('0010'));
+      assert.deepEqual(await migrate(pool, mine), ['0010_in_the_games.sql']);
+      assert.deepEqual((await pool.query('select release, release_told_at is not null as told from reviews')).rows, [{ release: null, told: true }]);
+      const late = { name: '0009_made_up.sql', sql: 'create table made_up (id integer)' };
+      assert.deepEqual(await migrate(pool, [...before, late, ...mine.slice(before.length)]), [late.name]);
+    } finally {
+      await pool.end();
+      await site.pool.query(`drop schema ${schema} cascade`);
+    }
   });
 
   test('the command publish: which settings, and no change without a clear word', async (t) => {

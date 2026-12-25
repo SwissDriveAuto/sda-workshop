@@ -417,7 +417,7 @@ npm run objects -- publish --production --yes      # with the settings of .env
 
 - **After a release is saved,** the command notes in the database, for each version of an account that is in it, the start of the id of the release and the time (`release` and `released_at` in the table `reviews`). Only the first release counts. "My objects" then says "In the objects for the games since" that day.
 - **When this fails,** the release stays as it is. The command says so and ends with 1, and the next run notes what is missing. It does so for the releases from before this existed too; their day is then the day of that run.
-- **The mail to the author** comes from the server, with the next daily cleaning (`/api/clean`), because the command has no settings for mails. Without this timer there is no mail; the page says the same. Each version gets one, without another try. Versions that were approved before this existed get none.
+- **The mail to the author** comes from the server, with the next daily cleaning (`/api/clean`), because the command has no settings for mails. Without this timer there is no mail; the page says the same. Each version gets one, without another try. Versions that were sent and approved before this existed get none.
 - The page does not know a [withdrawal](#withdraw-an-object): hide the object too, then its author reads that.
 
 #### An object that was left out

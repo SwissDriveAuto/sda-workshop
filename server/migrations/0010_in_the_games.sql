@@ -2,8 +2,9 @@
 alter table reviews add column release text;
 alter table reviews add column released_at timestamptz;
 alter table reviews add check ((release is null) = (released_at is null));
--- the mail about it to the author. Versions that were approved before this get none: their release can be long ago
-alter table reviews add column release_told_at timestamptz;
-update reviews set release_told_at = now() where state = 'approved';
+-- the mail about it to the author. Every version that is here already counts as told, because its release can be
+-- long ago; an approval from now on empties it
+alter table reviews add column release_told_at timestamptz default now();
+alter table reviews alter column release_told_at set default null;
 -- a moderator gets a mail when an object waits for a review, at most one a day
 alter table profiles add column review_mails boolean not null default true;

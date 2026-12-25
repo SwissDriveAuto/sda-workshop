@@ -40,7 +40,7 @@ The build reads the list of the page ["Needs work"](#needs-work) from GitHub; wi
 |---|---|
 | `/make-an-object.html` | For people: writes the prompt for a chat AI or a coding agent, and checks the finished zip. The file never leaves the browser |
 | `/object-guide.md` | For AIs: the whole standard, a script that builds a model, and the sources. Enough on its own |
-| `/llms.txt` | The short list of links for AIs ([llmstxt.org](https://llmstxt.org)) |
+| `/llms.txt` | The short list of links for AIs ([llmstxt.org](https://llmstxt.org)). It also says if one can send an object on the site |
 
 The guide is written in `guide/`: `object-guide.md` is the text and `make.py` the example in it. The build fills the places in `{{ }}` with the numbers, kinds and licences of the engine's standard (`src/guide.ts`). Never write such a number by hand.
 
@@ -127,7 +127,7 @@ npm run accounts -- delete <address>     # for a person who asks for it
 
 A signed-in person sends the zip of an object, and it becomes a draft that only they can see. **It is switched off by default,** with a switch of its own (`UPLOADS=on`) that needs the accounts.
 
-**The page** is `my-objects.html`: the own drafts with the space that they use, one draft (`#<id>`) with its 3D view, its versions, a new version and deleting, and the field for a zip. The browser checks the zip first (`src/zip-check.ts`, the same check as on "Make an object"), then the person confirms the points of `server/confirmation.ts`, then it is sent. **The place of a real object:** the author pastes the position that the copy icon of the game gives. The page reads it (`src/position.ts`), writes `place` and `"real": true` into a copy of the files, and sends that copy as a new version, with the same check and the same confirmation as any zip. With a bucket, the build lets the pages of the site talk to the address of the bucket too (`connect-src`), and to no other.
+**The page** is `my-objects.html`: the own drafts with the space that they use, one draft (`#<id>`) with its 3D view, its versions, a new version and deleting, and the field for a zip. The browser checks the zip first (`src/zip-check.ts`, the same check as on "Make an object"), then the person confirms the points of `server/confirmation.ts`, then it is sent. **The place of a real object:** the author pastes the position that the copy icon of the game gives, with the direction of the front, or the two LV95 numbers that map.geo.admin.ch shows after a right click, and then chooses one of 8 directions. The page reads it (`src/position.ts`), writes `place` and `"real": true` into a copy of the files, and sends that copy as a new version, with the same check and the same confirmation as any zip. With a bucket, the build lets the pages of the site talk to the address of the bucket too (`connect-src`), and to no other.
 
 | Address | What it does |
 |---|---|

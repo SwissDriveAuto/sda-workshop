@@ -12,7 +12,7 @@ OBJECT = {
     "author": "Swiss Drive Auto",
     "licence": "CC0-1.0",
     "sources": [],
-    "real": False,
+    "real": False,  # ask the person: True when one like it really stands at a public place
     "collision": [
         {"shape": "box", "at": [0, 0], "width": 1.8, "length": 0.5, "height": 0.46},
         {"shape": "box", "at": [0, -0.28], "width": 1.8, "length": 0.15, "height": 0.85},

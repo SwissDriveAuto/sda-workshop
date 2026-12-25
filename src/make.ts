@@ -1,7 +1,8 @@
 /** The page "Make an object": writes the prompts, copies them, and shows what the check says about a zip. */
-import { GUIDE } from './addresses.ts';
+import { GUIDE, UPLOADS_PAGE } from './addresses.ts';
 import { byId, element, onZip } from './dom.ts';
 import { t } from './i18n.ts';
+import { keepZip } from './kept-zip.ts';
 import { isKindName } from './kinds.ts';
 import { agentPrompt, chatPrompt, chatPromptWithGuide, reportText, type Wish } from './prompt.ts';
 import { checkZipFile, resultParts } from './zip-check.ts';
@@ -79,6 +80,13 @@ onClick('copy-report', () => copy(reportBox.value, reportBox));
 const checkStatus = byId('check-status', HTMLElement);
 const details = byId('check-details', HTMLElement);
 const report = byId('report-box', HTMLElement);
+/** Only there when the uploads are switched on. */
+const goOn = document.getElementById('go-on');
+let good: File | undefined;
+document.getElementById('send-on')?.addEventListener('click', () => {
+  // without room in the browser, the person chooses the file again there
+  void (good ? keepZip(good).catch(() => undefined) : Promise.resolve()).then(() => location.assign(UPLOADS_PAGE));
+});
 
 function say(message: string, state: 'good' | 'bad' | '' = ''): void {
   checkStatus.textContent = message;
@@ -88,6 +96,7 @@ function say(message: string, state: 'good' | 'bad' | '' = ''): void {
 onZip((files) => {
   details.replaceChildren();
   report.hidden = true;
+  if (goOn) goOn.hidden = true;
   byId('report-status', HTMLElement).textContent = '';
   say(t('checking'));
   checkZipFile(files, (result) => {
@@ -96,7 +105,9 @@ onZip((files) => {
     details.append(...(problems.length ? [] : [element('p', t('checkLook'))]), ...resultParts(result));
     report.hidden = !problems.length && !notes.length;
     reportBox.value = report.hidden ? '' : reportText(problems, notes);
-    if (problems.length) say(t('checkBad', { count: problems.length }), 'bad');
-    else say(t('checkGood'), 'good');
+    if (problems.length) return say(t('checkBad', { count: problems.length }), 'bad');
+    say(t('checkGood'), 'good');
+    good = files[0];
+    if (goOn) goOn.hidden = false;
   });
 });

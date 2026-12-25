@@ -2,11 +2,16 @@ import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
 import { ACCOUNT_PAGE } from './addresses.ts';
 import { gameLinkHtml } from './game-link-html.ts';
 import { escapeHtml, text } from './html.ts';
+import type { MessageKey } from './i18n.ts';
 import { viewHtml } from './view-html.ts';
+
+/** Clockwise from north, 45 degrees each. */
+const DIRECTIONS: readonly MessageKey[] = ['north', 'northEast', 'east', 'southEast', 'south', 'southWest', 'west', 'northWest'];
 
 /** The body of the page "My objects". Its script shows the list of the drafts, or one draft (`#<id>`), and under it the upload. */
 export function renderUploadsPage(): string {
   const confirmations = CONFIRMATIONS[CONFIRMATION]!.map((line) => `<li>${escapeHtml(line)}</li>`).join('');
+  const directions = DIRECTIONS.map((key, i) => `<option value="${i * 45}">${text(key)}</option>`).join('');
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" class="wide" tabindex="-1">
 <nav class="places"><a href="/">${text('home')}</a> <a href="${ACCOUNT_PAGE}">${text('accountLink')}</a></nav>
@@ -27,9 +32,11 @@ ${viewHtml()}
 <div class="field"><label for="version">${text('versionLabel')}</label><select id="version" autocomplete="off"></select></div>
 <div id="facts"></div>
 <div class="state"><p id="review-state"></p><blockquote id="reason" class="words" dir="auto" hidden></blockquote>
+<p id="in-gallery" hidden><a>${text('seeInGallery')}</a></p>
 <p class="buttons"><button type="button" id="submit" hidden>${text('reviewSend')}</button><button type="button" id="take-back" hidden>${text('reviewTakeBack')}</button></p></div>
 <form id="place" hidden><h3>${text('placeTitle')}</h3><p id="place-now"></p>
-<div class="field"><label for="place-text">${text('placeLabel')}</label><input id="place-text" type="text" required maxlength="500" autocomplete="off" aria-describedby="place-hint" /><p class="hint" id="place-hint">${text('placeHint')} ${text('placeNoHouse')}</p></div>
+<div class="field"><label for="place-text">${text('placeLabel')}</label><input id="place-text" type="text" required maxlength="500" autocomplete="off" aria-describedby="place-hint" /><p class="hint" id="place-hint">${text('placeHint')} ${text('placeNoHouse')}</p><p class="hint"><a href="https://map.geo.admin.ch/#/map?lang=en" target="_blank" rel="noopener noreferrer">${text('placeMap')}</a></p></div>
+<div id="front-field" class="field" hidden><label for="front">${text('placeFront')}</label><select id="front" required disabled autocomplete="off"><option value="">${text('reportChoose')}</option>${directions}</select></div>
 <p id="place-status" class="status" role="status"></p>
 <p class="buttons"><button type="submit">${text('placeSet')}</button></p></form>
 ${gameLinkHtml()}

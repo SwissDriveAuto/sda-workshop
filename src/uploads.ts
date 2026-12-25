@@ -2,13 +2,15 @@
 import { problemText, type Answer } from './account-text.ts';
 import { bytesText } from './bytes.ts';
 import type { CheckResult } from './check.ts';
+import { SHARED_PAGE } from './addresses.ts';
 import { byId, element, onZip } from './dom.ts';
 import { hideGameLink, showGameLink } from './game-link.ts';
 import { foreign, text } from './html.ts';
 import { t, type MessageKey } from './i18n.ts';
+import { forgetZip, keptZip } from './kept-zip.ts';
 import { isKindName, KIND_NAME } from './kinds.ts';
 import { placeHtml } from './object-facts.ts';
-import { readPosition, zipWithPlace } from './position.ts';
+import { readCoordinates, readPosition, zipWithPlace, type Position } from './position.ts';
 import { once, send } from './request.ts';
 import { sendZip, type Sent } from './upload.ts';
 import { REVIEW_TEXT, STATE_TEXT, type ReviewState } from './review-text.ts';
@@ -56,6 +58,8 @@ const question = byId('confirm', HTMLElement);
 const deleteButton = byId('delete', HTMLButtonElement);
 const placeForm = byId('place', HTMLFormElement);
 const placeText = byId('place-text', HTMLInputElement);
+const inGallery = byId('in-gallery', HTMLElement);
+const front = byId('front', HTMLSelectElement);
 const placeStatus = byId('place-status', HTMLElement);
 const placeNow = byId('place-now', HTMLElement);
 const submitButton = byId('submit', HTMLButtonElement);
@@ -113,7 +117,7 @@ async function showList(mine: number): Promise<void> {
   if (!answer.ok) {
     if (answer.body.problem !== 'signed-out') return refused(answer);
     show('signed-out');
-    return say(message, t('uploadsSignedOut'));
+    return say(message, t((await keptZip()) ? 'uploadsKept' : 'uploadsSignedOut'));
   }
   const { drafts, used, limits } = answer.body as unknown as Drafts;
   byId('none', HTMLElement).hidden = drafts.length > 0;
@@ -127,6 +131,12 @@ async function showList(mine: number): Promise<void> {
   );
   byId('space', HTMLElement).textContent = t('draftsSpace', { drafts: used.drafts, most: limits.objects, used: bytesText(used.bytes), space: bytesText(limits.bytes) });
   show('list');
+  // from "Make an object": chosen already, and sent only when the person confirms
+  const kept = await keptZip();
+  if (!kept || mine !== place) return;
+  void forgetZip();
+  useZip([kept]);
+  byId('sending-title', HTMLElement).scrollIntoView();
 }
 
 /** `wanted`: a version; undefined for the newest. */
@@ -161,14 +171,17 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   showReview(draft);
   showModel(draft.name, draft.files);
   placeForm.hidden = true;
+  inGallery.hidden = true;
   hideGameLink();
   placeForm.reset();
+  askFront();
   placeNow.replaceChildren();
-  say(placeStatus, '');
   // the facts are in the file of the object; without them the rest of the page works
   const object = await readObject(draft.files);
   if (!object || open !== draft) return;
   facts.replaceChildren(...resultParts({ ...draft.report, object }));
+  inGallery.hidden = draft.state !== 'approved' || draft.hidden;
+  inGallery.querySelector('a')!.href = `${SHARED_PAGE}#${object.id}`;
   placeNow.innerHTML = placeHtml(object) ?? text('placeNone');
   // the standard has no place for a vehicle, and only the newest version can become a new one
   placeForm.hidden = object.kind === 'vehicle' || draft.versions[0]?.number !== draft.number;
@@ -224,13 +237,28 @@ function useZip(files: readonly File[]): void {
 }
 onZip(useZip);
 
+/** The game says where the front looks; the map does not, so then the page asks. */
+function askFront(): void {
+  front.disabled = !Array.isArray(readCoordinates(placeText.value));
+  byId('front-field', HTMLElement).hidden = front.disabled;
+  say(placeStatus, '');
+}
+placeText.addEventListener('input', askFront);
+const WRONG_PLACE = { outside: 'placeOutside', system: 'placeSystem', unreadable: 'placeUnreadable' } as const;
+function chosenPlace(): Position | keyof typeof WRONG_PLACE {
+  const position = readPosition(placeText.value);
+  if (position !== 'unreadable') return position;
+  const at = readCoordinates(placeText.value);
+  return typeof at === 'string' ? at : { at, heading: Number(front.value) };
+}
+
 // a new place is a new version like any other: the same check, the same confirmation, the same way
 placeForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const draft = open;
   if (!draft) return;
-  const position = readPosition(placeText.value);
-  if (typeof position === 'string') return say(placeStatus, t(position === 'outside' ? 'placeOutside' : 'placeUnreadable'), 'bad');
+  const position = chosenPlace();
+  if (typeof position === 'string') return say(placeStatus, t(WRONG_PLACE[position]), 'bad');
   void once(async () => {
     say(placeStatus, t('checking'));
     const files = await readFiles(draft.files);

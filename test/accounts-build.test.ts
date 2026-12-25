@@ -15,6 +15,8 @@ import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
 import { inspectZip } from '../server/inspect.ts';
 import { drawPicture, isPicture } from '../server/pictures.ts';
 import { storageOrigin } from '../server/storage.ts';
+import { text } from '../src/html.ts';
+import { t } from '../src/i18n.ts';
 import { outputConfig, writeOutput } from '../tools/hosting/output.ts';
 
 const root = path.join(import.meta.dirname, '..');
@@ -47,8 +49,23 @@ test('the page of the uploads is there, linked, and shows the wording that the s
   for (const from of ['index.html', 'account.html']) assert.match(await readFile(path.join(site, from), 'utf8'), /href="\/my-objects\.html"/, from);
   const html = await readFile(path.join(site, 'my-objects.html'), 'utf8');
   assert.match(html, new RegExp(`data-confirmation="${CONFIRMATION}"`));
+  assert.deepEqual([...html.matchAll(/<option value="(\d+)">([^<]+)<\/option>/g)].map((match) => `${match[1]} ${match[2]}`), ['0 North', '45 North-east', '90 East', '135 South-east', '180 South', '225 South-west', '270 West', '315 North-west']);
+  assert.match(html, /<div id="front-field" class="field" hidden>/);
   for (const line of CONFIRMATIONS[CONFIRMATION]!) assert.ok(html.includes(`<li>${line}</li>`), line);
   assert.doesNotMatch(html, /\s(on[a-z]+|style)\s*=\s*"|<style\b|%title%/i);
+});
+
+test('the pages and llms.txt say that one sends an object on the site, and GitHub is the second way', async () => {
+  const site = path.join(folder, 'output', 'static');
+  const [start, make, llms] = await Promise.all(['index.html', 'make-an-object.html', 'llms.txt'].map((name) => readFile(path.join(site, name), 'utf8')));
+  assert.ok(start!.includes(text('stateOn')) && make!.includes(text('makeStateOn')) && llms!.includes(t('llmsSendOn')));
+  for (const html of [start!, make!]) {
+    assert.ok(html.indexOf('href="/my-objects.html"') < html.indexOf('template=new-object.yml'));
+    for (const old of ['state', 'makeState', 'waysIntro', 'sendLink'] as const) assert.ok(!html.includes(text(old)), old);
+  }
+  assert.match(make!, /<button type="button" id="send-on">/);
+  assert.doesNotMatch(llms!, /\{\{/);
+  assert.ok(!llms!.includes(t('llmsSendOff')));
 });
 
 test('the form for a report is on the page of an object, and the gallery asks what is hidden', async () => {

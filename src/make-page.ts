@@ -1,6 +1,6 @@
 /** The HTML of the page "Make an object", written at build time. make.ts brings it to life. */
 import { MAX_SIDE } from 'your-map-your-rules/tools/object-check';
-import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, SEND } from './addresses.ts';
+import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, SEND, UPLOADS_PAGE } from './addresses.ts';
 import { text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { KIND_TEXT, OFFERED_KINDS } from './kinds.ts';
@@ -15,12 +15,16 @@ const copyBox = (id: string, label: MessageKey, buttons: readonly (readonly [str
 <div class="buttons">${buttons.map(([button, name]) => `<button type="button" id="${button}">${text(name)}</button>`).join('')}</div>
 <p id="${id}-status" class="status" role="status"></p>`;
 
-export function renderMakePage(): string {
+/** `uploads`: one sends the object on the site, and GitHub is the second way. */
+export function renderMakePage({ uploads } = { uploads: false }): string {
   const kinds = OFFERED_KINDS.map((kind) => `<option value="${kind}">${text(KIND_TEXT[kind])}</option>`).join('');
+  const state = uploads
+    ? `<p><strong>${text('makeStateOn')}</strong></p><p><a href="${UPLOADS_PAGE}">${text('uploadsTitle')}</a></p><p><a href="${SEND}">${text('sendLinkOn')}</a></p>`
+    : `<p><strong>${text('makeState')}</strong></p><p><a href="${SEND}">${text('sendLink')}</a></p>`;
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" tabindex="-1">
 <nav class="places"><a href="/">${text('home')}</a> <a href="${GALLERY}">${text('galleryLink')}</a></nav>
-<header><h1>${text('makeTitle')}</h1><p>${text('makeIntro')}</p><p><strong>${text('makeState')}</strong></p><p><a href="${SEND}">${text('sendLink')}</a></p></header>
+<header><h1>${text('makeTitle')}</h1><p>${text('makeIntro')}</p>${state}</header>
 <noscript><p class="state">${text('noScript')}</p></noscript>
 
 <section aria-labelledby="wish-title"><h2 id="wish-title">${text('wishTitle')}</h2><p>${text('wishIntro')}</p><p><a href="${NEEDS_PAGE}">${text('needsIdeas')}</a></p>
@@ -42,6 +46,7 @@ ${copyBox('agent-prompt', 'agentPromptLabel', [['copy-agent-prompt', 'copyAgentP
 <section aria-labelledby="check-title"><h2 id="check-title">${text('checkTitle')}</h2>
 <div id="drop" class="drop"><p>${text('checkIntro')}</p><div class="field"><label for="zip">${text('checkLabel')}</label><input id="zip" type="file" accept=".zip,application/zip" /></div></div>
 <p id="check-status" class="status" role="status"></p>
+${uploads ? `<p id="go-on" class="buttons" hidden><button type="button" id="send-on">${text('makeSend')}</button></p>` : ''}
 <div id="check-details"></div>
 <div id="report-box" hidden>${copyBox('report', 'reportLabel', [['copy-report', 'copyReport']])}</div>
 </section>

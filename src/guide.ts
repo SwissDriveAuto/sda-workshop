@@ -1,4 +1,4 @@
-/** Writes the guide for AIs (guide/) with the numbers of the engine's standard. Runs in the build and in the tests, not on the page. */
+/** Writes the guide for AIs and llms.txt (guide/), the guide with the numbers of the engine's standard. Runs in the build and in the tests, not on the page. */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -71,4 +71,6 @@ const fill = (template: string): string =>
     return slot();
   });
 
+/** The short list of links for AIs (llmstxt.org). `uploads`: people can send an object on the site. */
+export const renderLlms = (uploads: boolean): string => readFileSync(path.join(GUIDE_FOLDER, 'llms.txt'), 'utf8').replace('{{sending}}', () => t(uploads ? 'llmsSendOn' : 'llmsSendOff'));
 export const renderGuide = (): string => fill(readFileSync(path.join(GUIDE_FOLDER, 'object-guide.md'), 'utf8'));

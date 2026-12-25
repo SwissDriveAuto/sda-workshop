@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, type Connect, type Plugin, type ViteDevServer } from 'vite';
-import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, objectPage } from './src/addresses.ts';
+import { GALLERY, GUIDE, LICENCES, LLMS, NEEDS_PAGE, objectPage } from './src/addresses.ts';
 import { objectTitle, renderGallery, renderObjectPage } from './src/gallery-page.ts';
-import { renderGuide } from './src/guide.ts';
+import { renderGuide, renderLlms } from './src/guide.ts';
 import { renderNeedsPage, type NeedList } from './src/needs-page.ts';
 import { t } from './src/i18n.ts';
 import { fillPage, PAGES, pagesOf, type Features } from './src/page.ts';
@@ -38,16 +38,21 @@ const pages: Plugin = {
   },
 };
 
-/** The guide for AIs, with the numbers of the engine's standard. */
+/** The guide for AIs, with the numbers of the engine's standard, and llms.txt, which says how an object is sent today. */
 const guide: Plugin = {
   name: 'workshop-guide',
   generateBundle() {
     this.emitFile({ type: 'asset', fileName: GUIDE.slice(1), source: renderGuide() });
+    this.emitFile({ type: 'asset', fileName: LLMS.slice(1), source: renderLlms(features.uploads) });
   },
   configureServer(server) {
     server.middlewares.use(GUIDE, (_, response) => {
       response.setHeader('Content-Type', 'text/markdown; charset=utf-8');
       response.end(renderGuide());
+    });
+    server.middlewares.use(LLMS, (_, response) => {
+      response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      response.end(renderLlms(features.uploads));
     });
   },
 };

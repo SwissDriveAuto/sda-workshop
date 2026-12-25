@@ -75,7 +75,7 @@ async function post(service: Service, { key, from }: { key: string; from: string
 }
 
 const DECISION_TEXT: Readonly<Record<Decision, string>> = {
-  approved: 'It is approved, and it will be in the next object release. Thank you!',
+  approved: 'It is approved, and everybody can see it in the gallery. The games get it with the next object release. Thank you!',
   'needs-changes': 'It needs changes before it can be approved. Correct it, and send a new version for review.',
   refused: 'The workshop does not take this version.',
 };

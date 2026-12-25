@@ -11,7 +11,7 @@ import { PAGES, pagesOf } from '../src/page.ts';
 /** Every page, as its file in the built site. */
 const GALLERY_PAGE = '/objects/index.html';
 const OBJECT_PAGE = '/objects/park-bench/index.html';
-const OFF = { accounts: false, uploads: false };
+const OFF = { accounts: false, uploads: false, games: false };
 const ADDRESSES = [...pagesOf(OFF), NEEDS_PAGE, GALLERY_PAGE, OBJECT_PAGE];
 
 const root = path.join(import.meta.dirname, '..');

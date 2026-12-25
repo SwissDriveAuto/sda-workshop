@@ -9,6 +9,7 @@ import { INSPECT_PROCESS } from '../../server/inspect.ts';
 import { PICTURE_PROCESS } from '../../server/pictures.ts';
 import { readSettings } from '../../server/settings.ts';
 import { storageOrigin } from '../../server/storage.ts';
+import { CONNECT, CONNECT_PAGE } from '../../src/addresses.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 
@@ -30,6 +31,7 @@ export function outputConfig(rules: readonly HeaderRule[], storage?: string, cle
       ...rules.map(({ source, headers }) => ({ src: `^${source}$`, headers: Object.fromEntries(headers.map(({ key, value }) => [key, key === 'Content-Security-Policy' ? withStorage(value, storage) : value])), continue: true })),
       // the function gets the whole address, and answers 404 itself
       { src: '^/api(?:/.*)?$', dest: '/api' },
+      { src: `^${CONNECT}$`, dest: CONNECT_PAGE },
       { handle: 'filesystem' },
     ],
   };

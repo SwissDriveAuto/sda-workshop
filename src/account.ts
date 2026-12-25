@@ -1,6 +1,7 @@
 /** The page "Your account": sign in with a code, choose a public name, sign out, delete the account. */
 import { problemText, type Answer } from './account-text.ts';
-import { byId } from './dom.ts';
+import { CONNECT } from './addresses.ts';
+import { byId, element } from './dom.ts';
 import { t, type MessageKey } from './i18n.ts';
 import { once, send } from './request.ts';
 
@@ -63,6 +64,40 @@ function showAccount(me: Me, focus = false): void {
   show('account', focus ? (me.name ? message : name) : undefined);
 }
 
+interface Connection {
+  id: string;
+  game: string;
+  createdAt: string;
+  usedAt: string;
+}
+const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' });
+/** The connected games, where the site has this part. */
+async function showGames(): Promise<void> {
+  const list = document.getElementById('games-list');
+  if (!list) return;
+  const answer = await send('GET', '/api/connections');
+  if (!answer.ok) return refused(answer);
+  const connections = answer.body.connections as Connection[];
+  byId('games-none', HTMLElement).hidden = connections.length > 0;
+  list.replaceChildren(
+    ...connections.map(({ id, game, createdAt, usedAt }) => {
+      const end = element('button', t('gamesEnd')) as HTMLButtonElement;
+      end.type = 'button';
+      end.setAttribute('aria-label', t('gamesEndOf', { game }));
+      end.addEventListener('click', () => {
+        void once(async () => {
+          const ended = await send('DELETE', '/api/connections', { id });
+          if (!ended.ok) return refused(ended);
+          await showGames();
+          say(t('gamesEnded', { game }), 'good');
+          message.focus();
+        });
+      });
+      return element('li', '', element('h3', game), element('p', t('gamesDays', { day: day.format(new Date(createdAt)), used: day.format(new Date(usedAt)) })), element('p', '', end));
+    }),
+  );
+}
+
 async function load(afterSignIn = false): Promise<void> {
   const answer = await send('GET', '/api/me');
   if (!answer.ok) return refused(answer);
@@ -71,8 +106,11 @@ async function load(afterSignIn = false): Promise<void> {
     say('');
     return show('ask');
   }
+  // a game asked to be connected (`connect.ts`): back to its question, on this site only
+  if (afterSignIn && new URLSearchParams(location.search).has('client_id')) return location.replace(`${CONNECT}${location.search}`);
   say(me.name ? (afterSignIn ? t('signedInAs', { name: me.name }) : '') : t('nameMissing'), me.name ? 'good' : undefined);
   showAccount(me, afterSignIn);
+  await showGames();
 }
 
 async function askCode(address: string): Promise<void> {

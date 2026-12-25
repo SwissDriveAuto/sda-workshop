@@ -7,7 +7,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { setImmediate as breathe } from 'node:timers/promises';
 import type { Pool, PoolClient } from 'pg';
-import { MODEL_GLB, OBJECT_JSON, PACKAGE_LIMITS } from 'your-map-your-rules/tools/object-check';
+import { MODEL_GLB, OBJECT_JSON, PACKAGE_LIMITS, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { CONFIRMATION } from './confirmation.ts';
 import { transaction } from './db.ts';
 import { Refusal, waitFor } from './http.ts';
@@ -235,6 +235,9 @@ async function finish(db: Pool | PoolClient, uploadId: string, lease: string, st
   return !!rowCount;
 }
 
+/** The object.json that the check took, as the check reads it: some programs write a mark before the text (BOM), which JSON.parse does not take. */
+export const readRecord = (bytes: Uint8Array): ObjectFile => JSON.parse(new TextDecoder().decode(bytes)) as ObjectFile;
+
 /** Only names that the server chose, and only types that no browser shows as a page. */
 function storedAs(folder: string, path: string, index: number): { key: string; contentType: string } {
   if (path === OBJECT_JSON) return { key: `${folder}/object.json`, contentType: 'application/json' };
@@ -268,6 +271,7 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
   const versionId = randomUUID();
   const stored = files.map((file, i) => ({ ...file, ...storedAs(`drafts/${objectId}/${versionId}`, file.path, i) }));
   const keys = stored.map(({ key }) => key);
+  const record = files.find((file) => file.path === OBJECT_JSON);
   const bytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   const checkRoom = async (db: Pool | PoolClient): Promise<void> => {
     if ((await used(db, profileId, upload.id)).bytes + bytes > DRAFTS.bytes) throw new NoRoom(NO_ROOM);
@@ -291,9 +295,9 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
       if (rowCount !== keys.length) throw new Refusal(409, 'busy');
       if (!upload.objectId) await db.query('insert into objects (id, profile_id) values ($1, $2)', [objectId, profileId]);
       const { rowCount: added } = await db.query(
-        `insert into versions (id, object_id, number, name, kind, bytes, report, confirmation, confirmed_at)
-         select $1, $2, (select coalesce(max(number), 0) + 1 from versions where object_id = $2), $3, $4, $5, $6, u.confirmation, u.confirmed_at from uploads u where u.id = $7`,
-        [versionId, objectId, name, kind, bytes, JSON.stringify(report), upload.id],
+        `insert into versions (id, object_id, number, name, kind, bytes, report, object, confirmation, confirmed_at)
+         select $1, $2, (select coalesce(max(number), 0) + 1 from versions where object_id = $2), $3, $4, $5, $6, $7, u.confirmation, u.confirmed_at from uploads u where u.id = $8`,
+        [versionId, objectId, name, kind, bytes, JSON.stringify(report), record && JSON.stringify(readRecord(record.bytes)), upload.id],
       );
       if (!added) throw new Refusal(404, 'not-found');
       await db.query('insert into files (version_id, path, key, bytes, sha256) select $1, * from unnest($2::text[], $3::text[], $4::bigint[], $5::text[])', [versionId, stored.map((f) => f.path), keys, stored.map((f) => f.bytes.byteLength), stored.map((f) => f.sha256)]);
@@ -327,7 +331,7 @@ export interface Draft {
   hidden: boolean;
 }
 /** Of an object `o`. */
-const HIDDEN = 'exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null)';
+export const HIDDEN = 'exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null)';
 export async function draftsOf({ pool }: Uploads, profileId: string): Promise<{ drafts: Draft[]; used: Used; limits: typeof DRAFTS }> {
   const { rows } = await pool.query<Draft>(
     `select distinct on (o.id) o.id, v.name, v.kind, v.number as version, v.created_at as "changedAt", r.state,

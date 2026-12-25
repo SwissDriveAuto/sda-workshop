@@ -1,5 +1,6 @@
 import { renderAccountPage } from './account-page.ts';
-import { ACCOUNT_PAGE, GALLERY, MAKE_PAGE, NEEDS_PAGE, REPORTS_PAGE, REVIEW_PAGE, SEND, SHARED_PAGE, UPLOADS_PAGE, WORKSHOP } from './addresses.ts';
+import { ACCOUNT_PAGE, CONNECT_PAGE, GALLERY, MAKE_PAGE, NEEDS_PAGE, REPORTS_PAGE, REVIEW_PAGE, SEND, SHARED_PAGE, UPLOADS_PAGE, WORKSHOP } from './addresses.ts';
+import { renderConnectPage } from './connect-page.ts';
 import { escapeHtml, text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { renderMakePage } from './make-page.ts';
@@ -25,12 +26,14 @@ const WAYS: readonly (readonly [MessageKey, MessageKey])[] = [
   ['toolsTitle', 'toolsText'],
 ];
 
-/** What is switched on. The uploads need the accounts. */
+/** What is switched on. The uploads need the accounts, and the games need the uploads. */
 export interface Features {
   accounts: boolean;
   uploads: boolean;
+  /** People can connect a game. */
+  games: boolean;
 }
-const NONE: Features = { accounts: false, uploads: false };
+const NONE: Features = { accounts: false, uploads: false, games: false };
 
 /** The body of the start page, with links to what is switched on. */
 export function renderPage({ accounts, uploads }: Features = NONE): string {
@@ -51,7 +54,8 @@ export function renderPage({ accounts, uploads }: Features = NONE): string {
 export const PAGES: Readonly<Record<string, { title: MessageKey; body: (on?: Features) => string }>> = {
   '/index.html': { title: 'title', body: renderPage },
   [MAKE_PAGE]: { title: 'makeTitle', body: renderMakePage },
-  [ACCOUNT_PAGE]: { title: 'accountTitle', body: (on = NONE) => renderAccountPage(on.uploads) },
+  [ACCOUNT_PAGE]: { title: 'accountTitle', body: (on = NONE) => renderAccountPage(on.uploads, on.games) },
+  [CONNECT_PAGE]: { title: 'connectTitle', body: renderConnectPage },
   [UPLOADS_PAGE]: { title: 'uploadsTitle', body: renderUploadsPage },
   [REVIEW_PAGE]: { title: 'reviewTitle', body: renderReviewPage },
   [SHARED_PAGE]: { title: 'sharedTitle', body: renderSharedPage },
@@ -59,4 +63,4 @@ export const PAGES: Readonly<Record<string, { title: MessageKey; body: (on?: Fea
 };
 const WITH_UPLOADS: readonly string[] = [UPLOADS_PAGE, REVIEW_PAGE, REPORTS_PAGE, SHARED_PAGE];
 /** The pages that the site has, without those of what is switched off. */
-export const pagesOf = ({ accounts, uploads }: Features): string[] => Object.keys(PAGES).filter((address) => (accounts || address !== ACCOUNT_PAGE) && (uploads || !WITH_UPLOADS.includes(address)));
+export const pagesOf = ({ accounts, uploads, games }: Features): string[] => Object.keys(PAGES).filter((address) => (accounts || address !== ACCOUNT_PAGE) && (games || address !== CONNECT_PAGE) && (uploads || !WITH_UPLOADS.includes(address)));

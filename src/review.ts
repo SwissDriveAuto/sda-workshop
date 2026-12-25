@@ -37,6 +37,7 @@ const parts = { 'signed-out': byId('signed-out', HTMLElement), list: byId('list'
 const form = byId('decide', HTMLFormElement);
 const reason = byId('reason', HTMLTextAreaElement);
 const title = byId('one-title', HTMLElement);
+const approve = form.querySelector<HTMLInputElement>('input[value=approved]')!;
 const sameId = byId('same-id', HTMLElement);
 const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -124,6 +125,7 @@ async function showOne(mine: number, id: string): Promise<void> {
   facts.replaceChildren();
   sources.replaceChildren();
   sameId.hidden = true;
+  approve.disabled = false;
   showModel(review.name, review.files);
   void checkId(review);
   const object = await readObject(review.files);
@@ -145,6 +147,8 @@ async function checkId(review: Review): Promise<void> {
     if (open !== review || !objects.some(({ id }) => id === review.slug)) return;
     sameId.textContent = t('reviewSameId', { id: review.slug });
     sameId.hidden = false;
+    approve.disabled = true;
+    approve.checked = false;
   } catch {
     // the release looks again
   }

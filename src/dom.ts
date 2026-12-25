@@ -12,12 +12,12 @@ export function element(tag: string, text = '', ...children: HTMLElement[]): HTM
   return made;
 }
 
-/** The field for one zip: chosen, or dropped on its box. */
-export function onZip(use: (files: ArrayLike<File> | null | undefined) => void): void {
+/** The field for one zip: chosen, or dropped on its box. The list is a copy: the browser empties its own one. */
+export function onZip(use: (files: readonly File[]) => void): void {
   const zip = byId('zip', HTMLInputElement);
   const drop = byId('drop', HTMLElement);
   zip.addEventListener('change', () => {
-    if (zip.files?.length) use(zip.files);
+    if (zip.files?.length) use([...zip.files]);
     // the same file can be chosen again after it was corrected
     zip.value = '';
   });
@@ -27,6 +27,6 @@ export function onZip(use: (files: ArrayLike<File> | null | undefined) => void):
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (event) => {
     drop.classList.remove('over');
-    use(event.dataTransfer?.files);
+    use([...(event.dataTransfer?.files ?? [])]);
   });
 }

@@ -16,9 +16,9 @@ let stopLast = (): void => {};
 export const stopCheck = (): void => stopLast();
 
 /** Checks one file beside the page; a text when it cannot be checked. A new check ends the one before. */
-export function checkZipFile(files: ArrayLike<File> | null | undefined, answer: (result: CheckResult | string) => void): void {
+export function checkZipFile(files: readonly File[], answer: (result: CheckResult | string) => void): void {
   stopLast();
-  const file = files?.[0];
+  const file = files[0];
   if (!file || files.length !== 1) return answer(t('checkOneFile'));
   const worker = new Worker(new URL('./check-worker.ts', import.meta.url), { type: 'module' });
   const stop = (): void => {

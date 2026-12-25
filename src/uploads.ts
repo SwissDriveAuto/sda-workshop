@@ -118,8 +118,8 @@ async function showDraft(mine: number, id: string, wanted?: number): Promise<voi
   if (mine !== place) return;
   if (!answer.ok) {
     if (answer.body.problem !== 'not-found') return refused(answer);
-    location.replace('#');
-    return say(message, t('draftGone'), 'bad');
+    history.replaceState(null, '', location.pathname);
+    return go(t('draftGone'), 'bad');
   }
   const draft = answer.body as unknown as Draft;
   closeView();
@@ -158,10 +158,10 @@ async function readObject(draft: Draft): Promise<CheckResult['object'] | undefin
 }
 
 /** Shows what the address names. */
-async function go(note = '', wanted?: number): Promise<void> {
+async function go(note = '', state: 'good' | 'bad' = 'good', wanted?: number): Promise<void> {
   const mine = ++place;
   clearFile();
-  say(message, note, note ? 'good' : '');
+  say(message, note, note ? state : '');
   const id = location.hash.slice(1);
   await (id && id !== 'content' ? showDraft(mine, id, wanted) : showList(mine));
 }
@@ -173,7 +173,7 @@ onZip((files) => {
     if (typeof result === 'string') return say(checkStatus, result, 'bad');
     details.replaceChildren(...resultParts(result));
     if (result.problems.length) return say(checkStatus, t('uploadBad', { count: result.problems.length }), 'bad');
-    chosen = files![0];
+    chosen = files[0];
     form.hidden = false;
     say(checkStatus, t('checkGood'), 'good');
   });
@@ -203,7 +203,7 @@ form.addEventListener('submit', (event) => {
   });
 });
 
-version.addEventListener('change', () => void go('', Number(version.value)));
+version.addEventListener('change', () => void go('', undefined, Number(version.value)));
 deleteButton.addEventListener('click', () => {
   askDelete(question.hidden === true);
   if (!question.hidden) byId('delete-no', HTMLButtonElement).focus();

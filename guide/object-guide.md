@@ -6,7 +6,7 @@ The limits, kinds and licences below are taken from the standard of the game. Th
 
 ## 1. How to work
 
-1. **Ask first, but little.** What you do not know yet: What is it? Does one like it really stand somewhere? How large is it (one measured side is enough)? Which name may the credits show (public, it can be an invented one)? Suggest an answer to each question. When the person does not know the size, use the usual size of such a thing and say which.
+1. **Ask first, but little.** What you do not know yet: What is it? Does it, or one like it, really stand at a public place? Then set `real`. How large is it (one measured side is enough)? Which name may the credits show (public, it can be an invented one)? Suggest an answer to each question. When the person does not know the size, use the usual size of such a thing and say which.
 2. **Change the script in section 4** to build the object: section 1 of the script says what it is, section 3 builds it. Keep the front to +z.
 3. **Run it.** It checks the most important rules and writes the zip. Correct what it says.
 4. **Look at the result** when you can draw a picture: from the front, from the side and from above. Compare it with the photos or the wish. Does something float or stick out?
@@ -59,9 +59,9 @@ These are the largest values, not a goal. A good bench has 100 to 700 triangles.
 | `author` | The name for the credits, at most {{maxAuthor}} characters. Ask the person |
 | `licence` | For own work: {{ownWork}}. For a changed model of others: see below |
 | `sources` | A list of what you used, `[]` for nothing |
-| `real` | `true` when it looks like one that really stands somewhere, `false` when it is invented. The workshop will take real things only; invented ones are for the person's own map |
+| `real` | **Ask the person, never guess.** `true` when it looks like one that really stands at a public place, `false` when it is invented. The workshop takes real things only: before each upload the person confirms that it is one. The check does not refuse `false`, but the person who reviews the object sees "An invented thing" and can refuse it. With `false`, a `place` is a problem of the check. Invented objects are for the person's own map |
 | `place` | Optional, only with `"real": true` and when the object exists once: `{ "map": "lv95", "at": [east, north], "heading": 90 }`. Swiss coordinates (LV95) in metres: east from {{lv95East}}, north from {{lv95North}}. `heading`: where the front looks, in degrees from north, clockwise. Leave it out when you do not know it. Never guess |
-| `collision` | What stops a car: `"none"`, `"box"` (a box of the whole size), or a list of at most {{maxShapes}} shapes: `{ "shape": "box", "at": [x, z], "width": 2, "length": 1, "height": 1 }` or `{ "shape": "cylinder", "at": [x, z], "radius": 0.5, "height": 1 }`. They stand on the ground |
+| `collision` | What stops a car. For something flat or soft that a car can go over, such as a flower bed or low plants, write `"none"`. The values: `"none"`, `"box"` (a box of the whole size), or a list of at most {{maxShapes}} shapes: `{ "shape": "box", "at": [x, z], "width": 2, "length": 1, "height": 1 }` or `{ "shape": "cylinder", "at": [x, z], "radius": 0.5, "height": 1 }`. They stand on the ground |
 
 Each source is `{ "use": "...", "title": "...", "author": "...", "url": "https://...", "licence": "..." }`. `use` is one of {{sourceUses}}. `model` and `texture` mean that a part of that work is in your model: then all fields are necessary. For `measure` (you only measured there or looked at it), `title` is enough, for example "My own photos".
 
@@ -85,7 +85,7 @@ Each source is `{ "use": "...", "title": "...", "author": "...", "url": "https:/
 
 ## 4. A complete example
 
-This script needs only Python 3.8 or newer. It makes a park bench: `park-bench.zip` in the current folder. Save it as `make.py`, change sections 1 and 3, and run it.
+This script needs only Python 3.8 or newer. It makes an invented park bench: `park-bench.zip` in the current folder. Save it as `make.py`, change sections 1 and 3, and run it.
 
 ```python
 {{script}}

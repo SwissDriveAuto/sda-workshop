@@ -95,12 +95,9 @@ export function moderatorOrRefuse<T extends Moderator>(person: T): T {
   if (!atLeast(person.role, 'reviewer')) throw new Refusal(404, 'not-found');
   return person;
 }
-/** Nobody decides about an own object, except a maintainer while there is no other one who could. */
-async function mayDecideOwn(db: Pool | PoolClient, { id, role }: Moderator): Promise<boolean> {
-  if (role !== 'maintainer') return false;
-  const { rowCount } = await db.query("select 1 from profiles where role = 'maintainer' and id <> $1 and user_id is not null and not blocked limit 1", [id]);
-  return !rowCount;
-}
+/** Of a profile `m`. Nobody decides about an own object, except a maintainer while there is no other one who could. */
+export const MAY_DECIDE_OWN = "(m.role = 'maintainer' and not exists (select 1 from profiles x where x.role = 'maintainer' and x.id <> m.id and x.user_id is not null and not x.blocked))";
+const mayDecideOwn = async (db: Pool | PoolClient, { id }: Moderator): Promise<boolean> => !!(await db.query(`select 1 from profiles m where m.id = $1 and ${MAY_DECIDE_OWN}`, [id])).rowCount;
 
 export const WAITING = "r.state = 'in-review' and not p.blocked";
 export const JOINED = 'reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id';

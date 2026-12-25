@@ -1000,6 +1000,67 @@ describe('reviews', { skip }, () => {
       assert.deepEqual(site.mails, []);
     });
 
+    /** The daily timer of the server. */
+    const remind = async (options: Parameters<typeof site.browser>[0] = {}) => {
+      const secret = 'made-up-secret-of-the-timer';
+      const browser = site.browser({ store, cleaning: { secret, store }, ...options });
+      const { status } = await browser.send('GET', '/api/clean', undefined, { authorization: `Bearer ${secret}` });
+      await browser.settled();
+      return status;
+    };
+
+    test('the reminder of the timer: what waits and the person may decide, and it never fails the cleaning', async () => {
+      const [author, off, only] = [await person(P1, 'reviewer'), await person(M1, 'reviewer'), await person(M2, 'maintainer')];
+      await noReviewMails();
+      await submit(author, await draft(author));
+      await author.settled();
+      await site.pool.query('update profiles set review_mails = true');
+      await off.send('PUT', '/api/reviews/mails', { on: false });
+      assert.equal(await remind({ rules: { ...RULES, mailsToNew: [{ max: 0, seconds: 86_400 }] } }), 200);
+      assert.equal(site.mails.length, 0, 'no mails are left for today');
+      assert.equal(await remind(), 200);
+      assert.deepEqual(site.mails.map(({ to, subject }) => [to, subject.slice(0, 14)]), [[M2, '1 object waits']], 'not to the author, who may not decide it');
+
+      // the only maintainer may decide an own object; with a second maintainer nobody hears of the own one
+      await author.send('DELETE', '/api/draft/review', { id: (await waitingObject()) });
+      await submit(only, await draft(only, benchZip({ id: 'second-bench' })));
+      await only.settled();
+      for (const [others, expected] of [['reviewer', [P1, M2]], ['maintainer', [P1]]] as const) {
+        await setRole(site.pool, (await profile(P1)).id, others, null);
+        await site.pool.query('delete from limits');
+        site.mails = [];
+        await remind();
+        assert.deepEqual(site.mails.map(({ to }) => to).sort(), [...expected].sort(), others);
+      }
+
+      await site.pool.query('delete from limits');
+      site.logs = [];
+      assert.equal(await remind({ sendMail: () => Promise.reject(new Error(P1)) }), 200);
+      assert.deepEqual([site.logs.length > 0, site.logs.join().includes('@')], [true, false]);
+    });
+    const waitingObject = async () => (await site.pool.query<{ id: string }>("select object_id as id from reviews where state = 'in-review'")).rows[0]!.id;
+
+    test('an object that comes just after the mail of the day: the timer of the next day tells it, also some minutes early', async () => {
+      const author = await person(P1);
+      await person(M1, 'reviewer');
+      await submit(author, await draft(author));
+      await submit(author, await draft(author, benchZip({ id: 'second-bench' })));
+      await author.settled();
+      assert.equal(site.mails.length, 1);
+      const pass = (time: string) => site.pool.query('update limits set ends_at = ends_at - $1::interval', [time]);
+      await pass('19 hours');
+      await remind();
+      assert.equal(site.mails.length, 1, 'the mail of the day is out');
+      await pass('4 hours 30 minutes');
+      await remind();
+      assert.equal(site.mails.length, 2);
+      assert.match(site.mails[1]!.subject, /^2 objects wait/);
+      // from timer to timer
+      await pass('23 hours 30 minutes');
+      await remind();
+      assert.equal(site.mails.length, 3);
+    });
+
     test('the answer does not wait for the mail', async () => {
       let send = (): void => undefined;
       const author = await person(P1);

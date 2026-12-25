@@ -6,5 +6,5 @@ alter table reviews add check ((release is null) = (released_at is null));
 -- long ago; an approval from now on empties it
 alter table reviews add column release_told_at timestamptz default now();
 alter table reviews alter column release_told_at set default null;
--- a moderator gets a mail when an object waits for a review, at most one a day
+-- a moderator gets a mail when an object waits for a review, about one a day at most
 alter table profiles add column review_mails boolean not null default true;

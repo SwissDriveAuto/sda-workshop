@@ -6,7 +6,7 @@ import { Refusal, waitFor } from './http.ts';
 import { keyed } from './keyed.ts';
 import { count, countIn, noticeCounts, type Rules } from './limits.ts';
 import { releasedMail, waitingMail, type SendMail } from './mail.ts';
-import { JOINED, WAITING } from './reviews.ts';
+import { JOINED, MAY_DECIDE_OWN, WAITING } from './reviews.ts';
 import { HIDDEN } from './uploads.ts';
 
 export interface Notices {
@@ -20,16 +20,20 @@ export interface Notices {
   logError(where: string, error: unknown): void;
 }
 
-/** After `submitter` has sent a version: one mail a day to each moderator who wants it. It names nobody. */
-export async function tellModerators({ pool, secret, rules, origin, sendMail, logError }: Notices, submitter: string): Promise<void> {
+/**
+ * To each moderator who wants it, one mail a day while something waits that this person may decide. It names nobody.
+ * `submitter`: who has just sent a version, and gets none; without one it is the reminder of the daily timer, for what came
+ * after the last mail. It begins nothing new after `until` (on the clock of `performance`).
+ */
+export async function tellModerators({ pool, secret, rules, origin, sendMail, logError }: Notices, { submitter, until = Infinity }: { submitter?: string; until?: number }): Promise<void> {
   const { rows } = await pool.query<{ id: string; email: string; waiting: number }>(
-    `select m.id, u.email, (select count(*) from ${JOINED} where ${WAITING})::int as waiting from profiles m join users u on u.id = m.user_id
-     where m.role in ('reviewer', 'maintainer') and m.review_mails and not m.blocked and m.id <> $1`,
-    [submitter],
+    `select m.id, u.email, (select count(*) from ${JOINED} where ${WAITING} and (p.id <> m.id or ${MAY_DECIDE_OWN}))::int as waiting from profiles m join users u on u.id = m.user_id
+     where m.role in ('reviewer', 'maintainer') and m.review_mails and not m.blocked and m.id is distinct from $1::uuid`,
+    [submitter ?? null],
   );
   for (const { id, email, waiting } of rows) {
-    // taken back already
-    if (!waiting) return;
+    if (performance.now() >= until) return;
+    if (!waiting) continue;
     if (await count(pool, [{ key: keyed(secret, 'limit', `review mails ${id}`), rules: rules.reviewMailsPerPerson }, ...noticeCounts(rules)])) continue;
     await sendMail(waitingMail(email, waiting, `${origin}${REVIEW_PAGE}`, `${origin}${ACCOUNT_PAGE}`)).catch((error: unknown) => logError('sending a mail', error));
   }

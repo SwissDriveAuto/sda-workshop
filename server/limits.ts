@@ -90,8 +90,8 @@ export const RULES = {
     { max: 30, seconds: DAY },
   ],
   reviewsPerPerson: [{ max: 10, seconds: DAY }],
-  /** Mails to one moderator that objects wait. */
-  reviewMailsPerPerson: [{ max: 1, seconds: DAY }],
+  /** Mails to one moderator that objects wait. Shorter than a day: the daily timer can come some minutes earlier than the day before, and must not miss its turn. */
+  reviewMailsPerPerson: [{ max: 1, seconds: 20 * HOUR }],
   reportsPerNetwork: [
     { max: 5, seconds: HOUR },
     { max: 10, seconds: DAY },

@@ -445,7 +445,7 @@ export const en = {
   roleContributor: 'Contributor',
   roleReviewer: 'Reviewer',
   roleMaintainer: 'Maintainer',
-  mailsLabel: 'Send me an e-mail when objects wait for a review, at most once a day',
+  mailsLabel: 'Send me an e-mail when objects wait for a review, about once a day at most',
   mailsOn: 'Saved. You get an e-mail when objects wait for a review.',
   mailsOff: 'Saved. You get no more e-mails about objects that wait.',
   signOut: 'Sign out',

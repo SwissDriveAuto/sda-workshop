@@ -29,7 +29,7 @@ interface Release extends Contents {
 
 // ---- making the files ----
 
-const licenceText = (id: string): string => (Object.hasOwn(LICENCES, id) ? `${LICENCES[id]!.name} (https://spdx.org/licenses/${id}.html)` : id);
+const licenceText = (id: string): string => (Object.hasOwn(LICENCES, id) ? `${LICENCES[id]!.name}${LICENCES[id]!.data ? '' : ` (https://spdx.org/licenses/${id}.html)`}` : id);
 const USED: Readonly<Record<ObjectSource['use'], string>> = { model: 'Made from', texture: 'Texture from', measure: 'Measured with' };
 
 /** Plain text for the players. The names are words of strangers: each stays on its line (the standard allows no line break in them). */

@@ -1,9 +1,9 @@
 /** The HTML of the page "Make an object", written at build time. make.ts brings it to life. */
-import { KINDS, MAX_SIDE } from 'your-map-your-rules/tools/object-check';
+import { MAX_SIDE } from 'your-map-your-rules/tools/object-check';
 import { GALLERY, GUIDE, LICENCES, NEEDS_PAGE, SEND } from './addresses.ts';
 import { text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
-import { isKindName, KIND_TEXT } from './kinds.ts';
+import { KIND_TEXT, OFFERED_KINDS } from './kinds.ts';
 import { MAX_WISH } from './prompt.ts';
 
 const list = (keys: readonly MessageKey[]): string => `<ul class="links">${keys.map((key) => `<li>${text(key)}</li>`).join('')}</ul>`;
@@ -16,10 +16,7 @@ const copyBox = (id: string, label: MessageKey, buttons: readonly (readonly [str
 <p id="${id}-status" class="status" role="status"></p>`;
 
 export function renderMakePage(): string {
-  const kinds = Object.keys(KINDS)
-    .filter(isKindName)
-    .map((kind) => `<option value="${kind}">${text(KIND_TEXT[kind])}</option>`)
-    .join('');
+  const kinds = OFFERED_KINDS.map((kind) => `<option value="${kind}">${text(KIND_TEXT[kind])}</option>`).join('');
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" tabindex="-1">
 <nav class="places"><a href="/">${text('home')}</a> <a href="${GALLERY}">${text('galleryLink')}</a></nav>

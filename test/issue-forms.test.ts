@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 import { LICENCES, OWN_WORK } from 'your-map-your-rules/tools/object-check';
 import { SHOWN_LABEL } from '../src/addresses.ts';
 import { t } from '../src/i18n.ts';
-import { KIND_TEXT } from '../src/kinds.ts';
+import { KIND_TEXT, OFFERED_KINDS } from '../src/kinds.ts';
 import { LEVEL_TEXT } from '../src/needs-page.ts';
 import { CONFIRMATIONS, FIELDS, NEED_CONFIRMATIONS, NEED_FIELDS, REAL_NO, REAL_YES, type Field } from '../tools/objects/issue-form.ts';
 
@@ -46,8 +46,8 @@ for (const [file, fields] of forms) test(`${file} is a valid form with the field
   assert.deepEqual([...byId.keys()], fields);
   for (const field of fields) assert.equal(byId.get(field).attributes.label, FIELDS[field]);
   assert.equal(byId.get('zip').validations.accept, '.zip');
-  // every licence of the standard, first those for own work
-  assert.deepEqual(byId.get('licence').attributes.options, [...new Set([...OWN_WORK, ...Object.keys(LICENCES)])].map((id) => LICENCES[id]!.name));
+  // every licence that a model may have, first those for own work
+  assert.deepEqual(byId.get('licence').attributes.options, [...new Set([...OWN_WORK, ...Object.keys(LICENCES)])].filter((id) => !LICENCES[id]!.data).map((id) => LICENCES[id]!.name));
   for (const id of OWN_WORK) assert.ok(byId.get('licence').attributes.description.includes(LICENCES[id]!.name), id);
   assert.deepEqual(byId.get('real').attributes.options, [REAL_YES, REAL_NO]);
   assert.deepEqual(byId.get('confirm').attributes.options, CONFIRMATIONS.map((label) => ({ label, required: true })));
@@ -67,7 +67,7 @@ for (const [file, label] of [['wish.yml', 'wish'], ['needs-work.yml', 'improve']
   const inputs = form.body.filter((e: any) => e.type !== 'markdown');
   assert.deepEqual(inputs.map((e: any) => [e.id, e.attributes.label]), Object.entries(NEED_FIELDS));
   const byId = new Map<string, any>(inputs.map((e: any) => [e.id, e]));
-  assert.deepEqual(byId.get('kind').attributes.options, Object.values(KIND_TEXT).map((key) => t(key)));
+  assert.deepEqual(byId.get('kind').attributes.options, OFFERED_KINDS.map((kind) => t(KIND_TEXT[kind])));
   assert.deepEqual(byId.get('level').attributes.options, Object.values(LEVEL_TEXT).map((key) => t(key)));
   assert.deepEqual(byId.get('confirm').attributes.options, NEED_CONFIRMATIONS.map((option) => ({ label: option, required: true })));
 });

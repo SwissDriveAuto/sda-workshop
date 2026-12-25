@@ -194,7 +194,7 @@ One moderator decides about a version: a reviewer or a maintainer. **It is switc
 
 With the uploads on, the gallery also shows the approved objects of the accounts, and each has the page `shared-object.html#<id>`. They come from the server when somebody opens the page, so no new build is necessary.
 
-- **The gallery shows what the next `release --accounts` takes** (`server/gallery.ts`): the newest approved version of each object, not the hidden ones, and "Anonymous contributor" where the person wanted it. When `objects/` has the same id, the page shows that one. Only `--without` and withdrawn models are not known here.
+- **The gallery shows what the next `release --accounts` takes** (`server/gallery.ts`): the newest approved version of each object, not the hidden ones, and "Anonymous contributor" where the person wanted it. When `objects/` has the same id, the page shows that one. Only `--without`, withdrawn models and blocked accounts are not known here.
 - **Drafts cannot be reached here:** an object is asked by the id that its approval gave it, and the answer has the approved version only. A hidden object answers 404, except to a maintainer, who must be able to look at it.
 - **Files:** the model and the text of its licence, as in a release, through addresses that work for 10 minutes. The other files of the author (`source/`) and the `object.json` as it was sent stay private: they can hold a name that the person took back.
 - **The picture** (`server/pictures.ts`): the server draws it after the approval, with the code of the build, from the model that was approved. No browser sends one. It runs in a process of its own, like the check of a zip, with 10 seconds and little memory, and the server keeps the result only when it is a PNG of the right size. The largest object of the standard needs about 1 second and 175 MB. The approval does not wait for it: without a picture the card has a text. The daily cleaning tries up to 3 missing ones again while the uploads are on, and `npm run accounts -- pictures` all of them. A hidden object gives no address of its picture; one that a browser got before works for 10 minutes at most, like those of the files.
@@ -274,18 +274,18 @@ Everybody can report an object, also without an account. A maintainer reads the 
 | | Hide | [Withdraw](#withdraw-an-object) |
 |---|---|---|
 | Gallery and page of the object | Gone at once, in the browser | Gone after the next build without its folder |
-| Next release (`release --accounts`) | Without it | Without it |
+| Next release (`publish`, `release --accounts`) | Without it | Without it |
 | Releases that exist | Still have it | Its model is deleted |
-| A game that has the object already | **Keeps it.** It can see that a new release is without it | Takes it out, because `withdrawn.json` names the model |
-| Can be undone | Yes, at once | No |
+| A game that has the object already | Does not show it after its next look at `hidden.json`, which the next `publish` writes | Takes it out, because `withdrawn.json` names the model |
+| Can be undone | Yes, at once here, and with the next `publish` in the games | No |
 
-So hide first, then look. When the object must go from the games too, withdraw it.
+So hide first, then look. When nobody may ever get the file again, withdraw it.
 
 - **An object of `objects/`** is a file of the built site. While it is hidden, its page shows nothing, but somebody who knows the address of a file can still load it. Take its folder out with a pull request to end that.
 - **`release` without `--accounts`** does not ask the database, so it does not know what is hidden. Once the reports are on, always use `--accounts`.
 - Reports alone hide nothing, however many they are.
 - **Nothing is deleted.** The tables `reports`, `hidings` and `block_changes` keep every step with its time and who did it. An object that somebody has looked at stays on the page, so it can be hidden again.
-- **Block:** the author is signed out and cannot sign in. The approved objects of the person stay: hide them too when it is necessary. A maintainer cannot be blocked on the page, only with the command.
+- **Block:** the author is signed out and cannot sign in. The approved objects of the person stay in the gallery and in the games that have them, but no new release takes them. Hide them when they must go. When a blocked account is deleted, its approved objects are in the releases again: hide them first. A maintainer cannot be blocked on the page, only with the command.
 - **Of a visitor, only the reason and the text are stored.** Who is signed in is stored with the report, until the account is deleted. The network is counted as for the sign-in: a hash with the key of the server, for a day at most.
 - Limits: 5 reports in an hour and 10 in a day for one network, and 500 a day for all together.
 
@@ -332,6 +332,7 @@ A release is all approved objects at one moment, as plain files. Everything in `
 ```sh
 npm run objects -- release <folder>              # write a release of objects/ into the folder, after those in it
 npm run objects -- release <folder> --accounts   # the same with the approved objects of the accounts
+npm run objects -- publish                       # the releases in the object storage: see "Publish the releases"
 npm run objects -- compare <from>                # what is new, changed and removed in the newest one
 npm run objects -- compare <from> <older> <newer>
 npm run objects -- download <from> <folder>      # the newest one, checked; again: only what changed
@@ -340,24 +341,45 @@ npm run objects -- download <from> <folder> --list my-list.json
 npm run objects -- download <from> <folder> --release <id>
 ```
 
-`<from>` is a folder or an address (`https://…`). None of these commands sends anything. No key and no account is needed for a download.
+`<from>` is a folder or an address (`https://…`). None of these commands sends anything, except `publish --yes`. No key and no account is needed for a download.
 
 | File | Contents |
 |---|---|
 | `releases.json` | `ymyr-object-releases`: the releases, oldest first, each with its `id` and the ids of the `new`, `changed` and `removed` objects since the one before. A new release changes it |
 | `withdrawn.json` | `ymyr-object-withdrawn`: the models that no release gives any more (see [Withdraw an object](#withdraw-an-object)). Only when there is one |
+| `hidden.json` | `ymyr-object-hidden`: the ids of the objects that are [hidden](#reports) at the moment. It changes in both directions. `publish` and `release --accounts` write it |
 | `releases/<id>.json` | `ymyr-object-release`: the index. `credits`, `places` (when an object has a place) and `objects`, sorted by id: the fields of their `object.json` without the place, and `files` with `sha256` and `size` of `model.glb` and `LICENSE.txt` |
 | `files/<aa>/<sha256>.<ext>` | Every other file, named by its hash: `.glb` a model, `.txt` a licence text or the credits, `.json` the places |
 | `.meta/` | Content type and cache time of each file, for the storage code of the engine. A web server does not need it |
 
 - **The id of a release is the SHA-256 of its index**, and the index has the hash of every other file. So a game that keeps the full id can trust what it gets. The same objects always give the same bytes and the same id: no time and no path is in a release.
-- **Objects of accounts:** with `--accounts`, the release takes the newest approved version of each object from the database and the storage of `.env`, and puts it beside those of `objects/`. It compares every file with the hash of the approval and runs the check of the standard again; when something is wrong, it writes nothing. It only reads there. The same `id` in `objects/` and in an account is an error, and `--without <id>` leaves out the one of the account. Objects that are [hidden](#reports) are left out, also those of `objects/`.
+- **Objects of accounts:** with `--accounts`, the release takes the newest approved version of each object from the database and the storage of `.env`, and puts it beside those of `objects/`. It compares every file with the hash of the approval and runs the check of the standard again; when something is wrong, it writes nothing. It only reads there. The same `id` in `objects/` and in an account is an error, and `--without <id>` leaves out the one of the account. Objects that are [hidden](#reports) are left out, also those of `objects/`, and so are those of an account that is blocked.
 - **Old releases stay.** `release` never removes a file, and an index never changes. Only a withdrawn model goes, also from old releases. To stay on a release, or to go back, use `--release <id>`; the folder then ends with that one.
 - **Two licences.** `ymyr-object-places` is map data under the ODbL (`id`, `country` when it is known, `place`). The models keep their own licences. So they are separate files.
 - **The credits** are plain text to show to players, in UTF-8. The names in it are words of strangers: show it as text, never as HTML.
 - **A choice** becomes a release of its own in the folder, with its own credits and places.
 - **Nothing is trusted** in a download: every size and hash is compared, and the engine checks each object again. When something is wrong, the command says what, and the folder still ends with the release that it had. An address must be `https://` (`http://` only for this computer) and may not lead to another one.
 - `source/` is not in a release.
+
+### Publish the releases
+
+One command brings the releases in the object storage up to what is approved, hidden and withdrawn at this moment. It is made for a timer.
+
+```sh
+npm run objects -- publish --test                  # shows what it would do, with the settings of .env.test
+npm run objects -- publish --test --yes            # does it
+npm run objects -- publish --test --yes --quiet    # for a timer: no word when nothing changed
+npm run objects -- publish --production --yes      # with the settings of .env
+```
+
+- **It always takes the objects of the accounts,** like `release --accounts`, and leaves out what is hidden, what is withdrawn (also without `--without`) and what is of a blocked account. A note names the last two.
+- **A new release only when something changed.** To find that out it asks the database, and reads the three lists of the storage and `objects/`. It reads no model.
+- **First what takes away:** `hidden.json` is written before the release, so it counts also when the release fails. It also writes an empty `withdrawn.json` when there is none: many storages answer 403 and not 404 for a file that does not exist, and a game that cannot read the list takes nothing.
+- **Safe to repeat, and safe when two run at once:** the second one changes nothing and ends with 1. The list of the releases is written last. When somebody withdraws an object in the middle of a run, the run stops, and the model does not come back.
+- **One bad object stops the release:** a file that is not the approved one, an object that does not pass the check any more, or the same id in `objects/` and in an account. The message names it. Correct it, hide it, or use `--without <id>`. Until then the games keep the last release.
+- **Exit code:** 0 it is done, also when nothing changed; 1 it stopped; 2 the settings are wrong. In a timer, look at the code and at the text: without a change there is none.
+- **Settings:** those of the accounts and of the storage of the uploads, which it only reads, and the storage of the releases with `S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…` (`.env.example`). That one must give single files to everybody without a key, so never use the one of the uploads: the command refuses it. `STORAGE=local` with `LOCAL_STORAGE_DIR` takes a folder on this computer.
+- A list has at most 1000 releases. From 900 on, a note says so.
 
 ### Withdraw an object
 
@@ -384,7 +406,7 @@ npm run objects -- withdraw --storage <object id>         # in the object storag
 
 1. Run the command without `--yes` and read what it shows.
 2. Run it with `--yes` for every place that has the releases: the folder in which you make them, and the storage. Do not make or upload a release at the same time. Never replace a `withdrawn.json` by a shorter one.
-3. Take the object out of `objects/` with a pull request, and build the site again. For one of an account, make the next releases with `--without <id>`. Until then `release` refuses the object. It knows only the exact file: a changed model has another hash.
+3. Take the object out of `objects/` with a pull request, and build the site again. [Hide](#reports) one of an account, because the gallery does not know what is withdrawn. `publish` leaves it out by itself; for `release --accounts` use `--without <id>`, else it refuses the object. Both know only the exact file: a changed model has another hash.
 4. Empty the cache in front of the files, if there is one. The files are sent as `immutable` for a year, so a cache can give a deleted file for a long time.
 5. If the storage keeps old versions of files, delete those too. Until then it still has the file.
 
@@ -396,6 +418,7 @@ The command reads all releases, writes the list, reads it back, and only then de
 2. Leave out each object whose `model.glb` is on the list, by its `sha256`, not by its id: a new version of the object can be fine.
 3. Delete the withdrawn models that it already has, and do not show them. Never keep one as "the version from before".
 4. Remember the list and only add to it. Use it only to take away, never to add or replace something: it has no signature.
+5. Read `hidden.json` too, and do not show the objects that it names, by their id, also when the release still has them. When an id is not in it any more, the object may be shown again. "Not found" says nothing about any object: leave everything as it is.
 
 `download` does the same: it takes over the list into the folder, deletes the withdrawn models there and says what it left out. Without them the result is a release of its own, as with a choice. The server of the files must answer 404 for a file that does not exist.
 

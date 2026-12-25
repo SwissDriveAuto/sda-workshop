@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { checkKey, contentTypeFor, immutableCacheControl, storeFromEnv, type LocalStore, type ObjectStore, type ObjectWriter, type S3Store } from 'your-map-your-rules/tools/storage';
-import { RELEASES_KEY, WITHDRAWN_KEY } from './release-format.ts';
+import { HIDDEN_KEY, RELEASES_KEY, WITHDRAWN_KEY } from './release-format.ts';
 import { folderStore } from './release-source.ts';
 
 export interface ReleaseStore extends ObjectWriter {
@@ -16,7 +16,7 @@ export interface ReleaseStore extends ObjectWriter {
   remove(key: string): Promise<void>;
 }
 
-const CHANGING: readonly string[] = [RELEASES_KEY, WITHDRAWN_KEY];
+const CHANGING: readonly string[] = [RELEASES_KEY, WITHDRAWN_KEY, HIDDEN_KEY];
 /** Writes a file of a release with its content type and cache time. */
 export const putFile = (store: ObjectWriter, key: string, body: Uint8Array): Promise<void> =>
   store.put(key, body, { contentType: key.endsWith('.txt') ? 'text/plain; charset=utf-8' : contentTypeFor(key), cacheControl: CHANGING.includes(key) ? 'no-cache' : immutableCacheControl(false) });

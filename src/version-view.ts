@@ -19,6 +19,20 @@ export function showModel(name: string, files: readonly VersionFile[]): void {
   void openView();
 }
 
+/** Undefined when one of them cannot be read. */
+export async function readFiles(files: readonly VersionFile[]): Promise<Map<string, Uint8Array> | undefined> {
+  try {
+    const read = await Promise.all(files.map(async ({ path, url }) => {
+      const answer = await fetch(url);
+      if (!answer.ok) throw new Error(path);
+      return [path, new Uint8Array(await answer.arrayBuffer())] as const;
+    }));
+    return new Map(read);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Undefined when it cannot be read: the rest of a page works without it. */
 export async function readObject(files: readonly VersionFile[]): Promise<ObjectFile | undefined> {
   try {

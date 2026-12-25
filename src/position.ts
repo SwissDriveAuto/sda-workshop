@@ -1,0 +1,30 @@
+/** The place of a real object, from the text that the game copies, as a new object.json in the zip. */
+import { zipSync } from 'fflate';
+import { LV95, MODEL_GLB, OBJECT_JSON, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+
+export interface Position {
+  at: readonly [east: number, north: number];
+  /** Degrees from north, clockwise. */
+  heading: number;
+}
+const between = (value: number, [min, max]: readonly [number, number]): boolean => value >= min && value <= max;
+
+/** The link of the game (`?at=east,north,height,heading`), alone or in the text that its copy icon gives. `outside`: a place, but not in Switzerland. */
+export function readPosition(text: string): Position | 'unreadable' | 'outside' {
+  const link = /[?&]at=([^&#\s]*)/i.exec(text)?.[1];
+  // (URLSearchParams never throws, also when the text is no good encoding)
+  const parts = (new URLSearchParams(`at=${link ?? ''}`).get('at') ?? '').split(',');
+  if (parts.length < 2 || parts.length > 4 || !parts.every((part) => /^-?\d{1,9}(\.\d{1,9})?$/.test(part))) return 'unreadable';
+  const [east, north, , heading = 0] = parts.map(Number) as [number, number, number?, number?];
+  if (!between(east, LV95.e) || !between(north, LV95.n)) return 'outside';
+  return { at: [Math.round(east * 100) / 100, Math.round(north * 100) / 100], heading: ((heading % 360) + 360) % 360 };
+}
+
+/** The same files with the place in object.json. Everything else in the file stays, also what a landmark says about buildings. */
+export function zipWithPlace(files: ReadonlyMap<string, Uint8Array>, { at, heading }: Position): Uint8Array<ArrayBuffer> {
+  const object = JSON.parse(new TextDecoder().decode(files.get(OBJECT_JSON))) as ObjectFile;
+  const placed: ObjectFile = { ...object, real: true, place: { ...object.place, map: 'lv95', at, heading } };
+  const all = new Map([...files, [OBJECT_JSON, new TextEncoder().encode(`${JSON.stringify(placed, null, 2)}\n`)]]);
+  // a script can be packed well, a model hardly
+  return zipSync(Object.fromEntries([...all].map(([path, bytes]) => [path, [bytes, { level: path === MODEL_GLB ? 1 : 6 }] as const])) as Parameters<typeof zipSync>[0]);
+}

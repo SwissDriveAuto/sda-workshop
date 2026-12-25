@@ -15,7 +15,7 @@ import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Pr
 import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { uploadRoutes } from './upload-routes.ts';
-import { cleanStorage } from './uploads.ts';
+import { cleaner } from './uploads.ts';
 
 export interface Surroundings {
   /** The address of the connection, where the server knows it. */
@@ -90,6 +90,11 @@ async function readChange(request: Request, origin: string): Promise<Fields> {
 }
 
 function accountRoutes({ settings, pool, sendMail, store, inspect }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
+  const clean = store && cleaner({ pool, store });
+  /** After the answer: nobody waits for the storage. */
+  const cleanAfter = ({ around }: Pick<Call, 'around'>): void => {
+    if (clean) around.after(clean().then(() => undefined, (error: unknown) => logError('cleaning the storage', error)));
+  };
   const { secret, origin, ipHeader } = settings;
   const auth = createAuth({ pool, secret, origin, sendCode: (email, code) => sendMail(codeMail(email, code, CODE.seconds / 60)) });
   const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email}`);
@@ -131,7 +136,7 @@ function accountRoutes({ settings, pool, sendMail, store, inspect }: NonNullable
   }
 
   return {
-    ...(store ? uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await signedInOrRefuse(auth, pool, request)).profile.id, logError) : {}),
+    ...(store ? uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await signedInOrRefuse(auth, pool, request)).profile.id, cleanAfter) : {}),
     '/api/sign-in/code': {
       POST: async (call) => {
         const email = readEmail(call.body.email);
@@ -173,7 +178,7 @@ function accountRoutes({ settings, pool, sendMail, store, inspect }: NonNullable
         const headers = await endSession(auth, request);
         await deleteAccount(pool, secret, person.userId);
         await forgetCounts(pool, addressKey(person.email), rules.codesPerAddress);
-        if (store) around.after(cleanStorage({ pool, store }).then(() => undefined, (error: unknown) => logError('cleaning the storage', error)));
+        cleanAfter({ around });
         return json(200, {}, headers);
       },
     },

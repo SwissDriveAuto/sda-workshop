@@ -6,7 +6,7 @@ import { keyed } from './keyed.ts';
 import { readMigrations } from './migrate.ts';
 import { checkName, nameKey } from './names.ts';
 import { atLeast } from './profiles.ts';
-import { readSettings } from './settings.ts';
+import { readSettings, readStorage } from './settings.ts';
 import { startApp } from './start.ts';
 
 const ON = { ACCOUNTS: 'on', ACCOUNTS_SECRET: 'x'.repeat(32), SITE_ORIGIN: 'http://localhost:5173', MAIL: 'console', DATABASE_URL: 'postgresql://localhost/never' };
@@ -27,6 +27,7 @@ test('the uploads have a switch of their own, and a folder only on this computer
   assert.equal(readSettings(ON)?.uploads, undefined);
   assert.equal(readSettings({ ...ON, UPLOADS: 'off', UPLOADS_STORAGE: 'folder:x' })?.uploads, undefined);
   assert.ok('folder' in readSettings({ ...ON, UPLOADS: 'on', UPLOADS_STORAGE: 'folder:x' })!.uploads!);
+  assert.ok('folder' in readStorage({ ...ON, ACCOUNTS: 'off', UPLOADS: 'off', UPLOADS_STORAGE: 'folder:x' }), 'the cleaning works on when they are switched off');
   const s3 = { ...ON, UPLOADS: 'on', UPLOADS_STORAGE: 's3', UPLOADS_S3_ENDPOINT: 'https://s3.example.test', UPLOADS_S3_BUCKET: 'drafts', UPLOADS_S3_ACCESS_KEY_ID: 'id', UPLOADS_S3_SECRET_ACCESS_KEY: 'key' };
   assert.deepEqual(readSettings(s3)?.uploads, { endpoint: 'https://s3.example.test', region: 'us-east-1', bucket: 'drafts', accessKeyId: 'id', secretAccessKey: 'key', forcePathStyle: true });
   for (const [change, name] of [

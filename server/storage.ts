@@ -1,5 +1,6 @@
 /** The private storage of the uploads: a bucket of its own, or a folder on this computer. */
 import { createLocalStore, createS3Store, receiveLocalObject, serveLocalObject, type LocalStore, type ObjectStore, type ObjectUploads, type S3Config } from 'your-map-your-rules/tools/storage';
+import { STORAGE } from './limits.ts';
 import { removeFromFolder, removeFromS3 } from '../tools/objects/release-store.ts';
 
 export type UploadStorage = { folder: string } | S3Config;
@@ -20,10 +21,26 @@ export const FILES = '/api/files/';
 export function openStorage(settings: UploadStorage, secret: string): DraftStore {
   if (!('folder' in settings)) {
     const store = createS3Store(settings);
-    return { ...store, remove: (key) => removeFromS3(store, key) };
+    return withTimeLimit({ ...store, remove: (key) => removeFromS3(store, key) });
   }
   const store = createLocalStore({ dir: settings.folder, secret, urlPrefix: FILES });
   return { ...store, remove: (key) => removeFromFolder(settings.folder, key), serve: (request) => serveFolder(request, store) };
+}
+
+/** A storage that does not answer gives an error in time. The request itself goes on: a file can still be written after that. */
+export function withTimeLimit(store: DraftStore, ms: number = STORAGE.ms): DraftStore {
+  const inTime =
+    <A extends unknown[], T>(call: (...args: A) => Promise<T>) =>
+    async (...args: A): Promise<T> => {
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('the storage did not answer in time')), ms)));
+      try {
+        return await Promise.race([call(...args), late]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+  return { ...store, head: inTime(store.head), put: inTime(store.put), getBytes: inTime(store.getBytes), remove: inTime(store.remove) };
 }
 
 async function serveFolder(request: Request, store: LocalStore): Promise<Response> {

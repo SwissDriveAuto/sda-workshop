@@ -5,14 +5,16 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, describe, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { zipSync, type Zippable } from 'fflate';
 import { CONFIRMATION, CONFIRMATIONS } from './confirmation.ts';
 import { inspectZip } from './inspect.ts';
-import { DRAFTS, RULES } from './limits.ts';
+import { CLEANING, DRAFTS, RULES, UPLOAD } from './limits.ts';
 import { accountOf, deleteAccount, setBlocked } from './profiles.ts';
-import { openStorage, type DraftStore } from './storage.ts';
+import { openStorage, withTimeLimit, type DraftStore } from './storage.ts';
 import { ORIGIN, P1, P2, SECRET, skip, testSite, type Browser, type BrowserOptions } from './test-site.ts';
+import { limited } from './time-limit.ts';
 import { cleanStorage } from './uploads.ts';
 
 const BENCH = path.join(import.meta.dirname, '..', 'objects', 'park-bench');
@@ -90,7 +92,7 @@ describe('the check of a zip in its process', () => {
     const folder = mkdtempSync(path.join(tmpdir(), 'workshop-inspect-'));
     const run = (code: string, ms = 20_000): ReturnType<typeof inspectZip> => {
       const file = path.join(folder, `${randomBytes(4).toString('hex')}.mjs`);
-      writeFileSync(file, `import { writeFileSync } from 'node:fs'; process.once('message', (zip) => { ${code} });`);
+      writeFileSync(file, `import { readFileSync, writeFileSync } from 'node:fs'; process.once('message', (zip) => { ${code} });`);
       return inspectZip(new Uint8Array([7]), { ms, megabytes: 32 }, pathToFileURL(file));
     };
     try {
@@ -101,6 +103,7 @@ describe('the check of a zip in its process', () => {
       assert.equal(await run('throw new Error()'), undefined);
       assert.equal(await inspectZip(new Uint8Array(1), { ms: 20_000, megabytes: 32 }, pathToFileURL(path.join(folder, 'none.mjs'))), undefined);
       assert.deepEqual(await run('process.send([zip[0], Object.keys(process.env).filter((name) => !name.startsWith("NODE_"))])'), [7, []], 'no setting of the server');
+      for (const secret of ['`/proc/${process.ppid}/environ`', JSON.stringify(path.join(BENCH, 'object.json'))]) assert.equal(await run(`readFileSync(${secret}); process.send(1)`), undefined, 'it reads only its own code');
       const file = path.join(folder, 'written');
       assert.equal(await run(`writeFileSync(${JSON.stringify(file)}, ''); process.send(1)`), undefined, 'it cannot write');
       assert.equal(existsSync(file), false);
@@ -108,6 +111,11 @@ describe('the check of a zip in its process', () => {
       rmSync(folder, { recursive: true });
     }
   });
+});
+
+test('the check ends by itself, too, when the server is gone', () => {
+  assert.equal(limited(() => 7, 1000), 7);
+  assert.throws(() => limited(() => { for (;;); }, 50), /timed out/);
 });
 
 test('a wording that was used does not change', () => {
@@ -298,11 +306,48 @@ describe('uploads', { skip }, () => {
     await site.pool.query('update versions set bytes = $1', [DRAFTS.bytes - 5000]);
     const zip = packed({ 'source/zeros': new Uint8Array(100_000) });
     assert.ok(zip.length < 5000, 'the zip itself has room');
-    const full = await upload(who, zip, { object: body.object });
-    assert.deepEqual([full.status, full.body.problem], [409, 'space']);
-    await cleanStorage({ pool: site.pool, store });
+    let puts = 0;
+    const counting = again(who, { store: { ...store, put: (...file) => (puts++, store.put(...file)) } });
+    const { body: sent } = await announce(counting, zip, { object: body.object });
+    await put(counting, sent, zip);
+    const check = () => counting.send('POST', '/api/uploads/check', { id: sent.id });
+    const full = await check();
+    assert.equal(full.status, 422);
+    assert.match(JSON.stringify(full.body.report), /do not fit/);
+    assert.deepEqual((await check()).body, full.body, 'it is over, and not checked again');
+    assert.equal(puts, 0, 'nothing is written first');
+    assert.equal(files().length, 3);
     await storageFits();
-    assert.equal(files().filter((name) => name.startsWith('drafts/')).length, 3);
+  });
+
+  test('the space that another request takes during the check counts, and an upload that is over by then counts once', async () => {
+    const who = await person(P1);
+    const { body } = await upload(who);
+    const during = (work: string, ...values: unknown[]): Browser => again(who, { inspect: async (zip) => (await site.pool.query(work, values), inspectZip(zip)) });
+    // the zip is no longer on its way when its check ends: nothing may be subtracted for it
+    await site.pool.query('update versions set bytes = $1', [DRAFTS.bytes - 100_000]);
+    const zip = packed({ 'source/noise': randomBytes(60_000), 'source/zeros': new Uint8Array(50_000) });
+    const late = await upload(during("update uploads set expires_at = now() - interval '2 hours' where state = 'open'"), zip, { object: body.object });
+    assert.equal(late.status, 422);
+    const taken = await upload(during('update versions set bytes = $1', DRAFTS.bytes), goodZip(), { object: body.object }).catch((error: unknown) => assert.fail(String(error)));
+    assert.equal(taken.status, 422);
+    assert.equal(await rows('versions'), 1);
+  });
+
+  test('an upload has a few checks only; one that did not begin does not count', async () => {
+    const who = await person(P1);
+    let checks = 0;
+    const breaks = again(who, { inspect: async () => (checks++, Promise.reject(new Error())) });
+    const zip = goodZip();
+    const { body } = await announce(breaks, zip);
+    const check = () => breaks.send('POST', '/api/uploads/check', { id: body.id });
+    for (let i = 0; i < UPLOAD.checks + 2; i++) assert.equal((await check()).body.problem, 'no-file');
+    await put(breaks, body, zip);
+    for (let i = 0; i < UPLOAD.checks; i++) assert.equal((await check()).status, 500);
+    assert.equal((await check()).status, 422);
+    assert.equal((await check()).status, 422);
+    assert.equal(checks, UPLOAD.checks);
+    assert.deepEqual(files(), []);
   });
 
   test('one check at a time, and two at the same moment make one version', async () => {
@@ -354,6 +399,10 @@ describe('uploads', { skip }, () => {
     assert.doesNotMatch(site.logs.join(), /address of/);
     await storageFits();
 
+    // a write that has no clear end can still come: its row stays for a while
+    assert.deepEqual((await site.pool.query("select 1 from removals where key like 'drafts/%' and not_before < now() + interval '50 minutes'")).rows, []);
+    await site.pool.query("update removals set not_before = now()");
+
     const refuses: DraftStore = { ...store, remove: () => Promise.reject(new Error()) };
     const { failed: refused } = await cleanStorage({ pool: site.pool, store: refuses });
     assert.ok(refused > 0);
@@ -362,6 +411,56 @@ describe('uploads', { skip }, () => {
     await later('removals', 'not_before');
     await cleanStorage({ pool: site.pool, store });
     assert.deepEqual(files(), []);
+  });
+
+  test('one write fails while others are on their way: they end first, no new one begins, and none is forgotten', async () => {
+    const who = await person(P1);
+    let [begun, ended] = [0, 0];
+    const slow: DraftStore = {
+      ...store,
+      put: async (...file) => {
+        if (++begun === 3) throw new Error();
+        await sleep(50);
+        await store.put(...file);
+        ended++;
+      },
+    };
+    const zip = packed(Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`source/${i}`, randomBytes(10)])));
+    assert.equal((await upload(again(who, { store: slow }), zip)).status, 500);
+    assert.deepEqual([begun, ended], [6, 5], 'the answer comes after the last write');
+    await storageFits();
+    await later('removals', 'not_before');
+    await cleanStorage({ pool: site.pool, store });
+    await sleep(100);
+    assert.deepEqual(files(), []);
+  });
+
+  test('a storage that does not answer: the sign-in works on, one cleaning runs, and it stops after a few files', async () => {
+    const who = await person(P1);
+    await site.pool.query("insert into removals (key, not_before) select 'waiting/' || n, now() from generate_series(1, 40) as n");
+    let [waiting, most, asked] = [0, 0, 0];
+    const silent = withTimeLimit({ ...store, remove: async () => { asked++; most = Math.max(most, ++waiting); await sleep(300); waiting--; } }, 100);
+    const site2 = again(who, { store: silent, rules: { ...RULES, uploadsPerPerson: [{ max: 1000, seconds: 60 }] } });
+    // more of them than the database has connections
+    for (let i = 0; i < 10; i++) assert.equal((await announce(site2, goodZip())).status, 201);
+    const started = performance.now();
+    assert.equal((await site2.send('GET', '/api/me')).status, 200);
+    assert.ok(performance.now() - started < 90, 'it does not wait for the storage');
+    assert.equal(site.pool.waitingCount, 0);
+    await site2.settled();
+    assert.ok(asked >= CLEANING.failures && asked <= 2 * CLEANING.failures, String(asked));
+    // a request that was given up goes on for a while
+    assert.ok(most <= 4, String(most));
+  });
+
+  test('a file that must be deleted once more later, set during its deletion, stays in the list', async () => {
+    const who = await person(P1);
+    await announce(who, goodZip());
+    await who.settled();
+    await site.pool.query('update removals set not_before = now()');
+    const meanwhile: DraftStore = { ...store, remove: async (key) => void (await site.pool.query("update removals set not_before = now() + interval '5 minutes', taken = null where key = $1", [key])) };
+    assert.deepEqual(await cleanStorage({ pool: site.pool, store: meanwhile }), { removed: 1, failed: 0 });
+    assert.equal(await rows('removals'), 1);
   });
 
   test('a draft or an account that is deleted during the check stays deleted', async () => {

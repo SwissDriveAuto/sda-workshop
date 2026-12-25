@@ -81,6 +81,13 @@ test('the accounts are off: no page, no link and no word of them', async () => {
   for (const [address, html] of pages) assert.doesNotMatch(html, /account\.html|my-objects|review\.html|reports\.html|report-form|data-reports/, address);
 });
 
+test('the uploads are off: the pages and llms.txt say that one sends an object on GitHub', async () => {
+  assert.ok(pages.get('/index.html')?.includes(en.state) && pages.get('/index.html')?.includes(en.waysIntro));
+  assert.ok(pages.get('/make-an-object.html')?.includes(en.makeState));
+  for (const address of ['/index.html', '/make-an-object.html']) assert.ok(pages.get(address)?.includes(en.sendLink), address);
+  assert.ok((await readFile(path.join(out, 'llms.txt'), 'utf8')).includes(en.llmsSendOff));
+});
+
 test('the start page has no script', () => {
   assert.doesNotMatch(pages.get('/index.html') ?? '', /<script\b/i);
 });

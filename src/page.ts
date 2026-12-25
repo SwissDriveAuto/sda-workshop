@@ -36,12 +36,13 @@ const NONE: Features = { accounts: false, uploads: false };
 export function renderPage({ accounts, uploads }: Features = NONE): string {
   const account = `${uploads ? `<p><a href="${UPLOADS_PAGE}">${text('uploadsTitle')}</a></p>` : ''}${accounts ? `<p><a href="${ACCOUNT_PAGE}">${text('accountLink')}</a></p>` : ''}`;
   const ways = WAYS.map(([title, body]) => `<li><h3>${text(title)}</h3><p>${text(body)}</p></li>`).join('');
+  const [stateTitle, stateText, sendLink, waysIntro] = uploads ? (['stateTitleOn', 'stateOn', 'sendLinkOn', 'waysIntroOn'] as const) : (['stateTitle', 'state', 'sendLink', 'waysIntro'] as const);
   const links = LINKS.map(([label, href]) => `<li><a href="${href}">${text(label)}</a></li>`).join('');
   return `<a class="skip" href="#content">${text('skipToContent')}</a>
 <main id="content" tabindex="-1">
 <header><h1>${text('title')}</h1><p>${text('intro')}</p><p>${text('examples')}</p></header>
-<section class="state" aria-labelledby="state"><h2 id="state">${text('stateTitle')}</h2><p>${text('state')}</p><p><a href="${GALLERY}">${text('galleryLink')}</a></p><p><a href="${MAKE_PAGE}">${text('makeLink')}</a></p><p><a href="${NEEDS_PAGE}">${text('needsLink')}</a></p><p><a href="${SEND}">${text('sendLink')}</a></p>${account}</section>
-<section aria-labelledby="ways"><h2 id="ways">${text('waysTitle')}</h2><p>${text('waysIntro')}</p><ul class="ways">${ways}</ul></section>
+<section class="state" aria-labelledby="state"><h2 id="state">${text(stateTitle)}</h2><p>${text(stateText)}</p><p><a href="${GALLERY}">${text('galleryLink')}</a></p><p><a href="${MAKE_PAGE}">${text('makeLink')}</a></p><p><a href="${NEEDS_PAGE}">${text('needsLink')}</a></p>${uploads ? account : ''}<p><a href="${SEND}">${text(sendLink)}</a></p>${uploads ? '' : account}</section>
+<section aria-labelledby="ways"><h2 id="ways">${text('waysTitle')}</h2><p>${text(waysIntro)}</p><ul class="ways">${ways}</ul></section>
 <nav aria-labelledby="links"><h2 id="links">${text('linksTitle')}</h2><ul class="links">${links}</ul></nav>
 </main>`;
 }

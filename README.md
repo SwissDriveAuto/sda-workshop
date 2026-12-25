@@ -40,7 +40,7 @@ The build reads the list of the page ["Needs work"](#needs-work) from GitHub; wi
 |---|---|
 | `/make-an-object.html` | For people: writes the prompt for a chat AI or a coding agent, and checks the finished zip. The file never leaves the browser |
 | `/object-guide.md` | For AIs: the whole standard, a script that builds a model, and the sources. Enough on its own |
-| `/llms.txt` | The short list of links for AIs ([llmstxt.org](https://llmstxt.org)) |
+| `/llms.txt` | The short list of links for AIs ([llmstxt.org](https://llmstxt.org)). It also says if one can send an object on the site |
 
 The guide is written in `guide/`: `object-guide.md` is the text and `make.py` the example in it. The build fills the places in `{{ }}` with the numbers, kinds and licences of the engine's standard (`src/guide.ts`). Never write such a number by hand.
 

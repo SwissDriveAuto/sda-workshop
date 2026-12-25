@@ -7,11 +7,16 @@ export const en = {
   examples: 'A fountain, a bench, a church tower: made with Blender, with a coding agent, or with only a chat AI.',
   stateTitle: 'In planning',
   state: 'The workshop is being planned and built. This site has no upload yet. But you can already make an object, check it and send it on GitHub.',
+  stateTitleOn: 'You can take part',
+  stateOn:
+    'Make an object with your AI, check it and send it on this site. You need only an e-mail address. A person looks at each object. When it is approved, it is in the gallery, and the games can take it.',
   sendLink: 'Send an object on GitHub',
+  sendLinkOn: 'You prefer GitHub? Send an object there',
   makeLink: 'Make an object with your AI',
   galleryLink: 'Look at the objects',
   waysTitle: 'Three ways to contribute',
   waysIntro: 'This is the plan. All ways end in the same place, with the same check.',
+  waysIntroOn: 'All ways end in the same place, with the same check.',
   chatTitle: 'Chat AI',
   chatText:
     'You have ChatGPT, Claude or similar, and nothing installed. Copy a prompt from this site. The AI makes a zip file. You send it.',
@@ -29,6 +34,7 @@ export const en = {
   makeIntro:
     'You need no knowledge of 3D. Say what you want, copy a text (a "prompt") into your AI, and answer its questions. The AI makes a zip file. Then you check the file here.',
   makeState: 'This site has no upload yet. Keep your zip file and send it with a form on GitHub. You need a free account, and what you send is public.',
+  makeStateOn: 'When the check is good, send the object on the page "My objects". You need only an e-mail address. At first only you see it.',
   home: 'Start page',
   noScript: 'This page needs JavaScript to write your prompt and to check your file. The guide works without it: give it to your AI.',
 
@@ -445,6 +451,10 @@ export const en = {
   problemNameTaken: 'This name, or one that looks almost the same, is taken. Please choose another one.',
   problemOffline: 'The site does not answer. Look at your connection and try again.',
   problemOther: 'Something went wrong. Please try again later.',
+
+  // in llms.txt, for an AI
+  llmsSendOff: 'Nothing can be sent to the workshop yet.',
+  llmsSendOn: 'The person sends the zip on the page "My objects" of this site, after a sign-in with an e-mail address. An AI does not send it.',
 
   // the prompts
   promptChat: 'Make a 3D object for the map of the game "Swiss Drive Auto" and give me one zip file.',

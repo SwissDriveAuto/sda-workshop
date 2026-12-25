@@ -2,7 +2,7 @@
 
 > The workshop of the game "Swiss Drive Auto". People make 3D objects for its map (a bench, a fountain, a church) with an AI, and check them here. The result is one zip file with a GLB model and an `object.json`.
 
-To make an object for a person, read the guide completely and follow it. It holds the standard with all limits, a script that builds a model with Python alone, and the rules for sources. You need no other page. Nothing can be sent to the workshop yet.
+To make an object for a person, read the guide completely and follow it. It holds the standard with all limits, a script that builds a model with Python alone, and the rules for sources. You need no other page. {{sending}}
 
 ## Make an object
 

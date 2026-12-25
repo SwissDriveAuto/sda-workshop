@@ -17,7 +17,7 @@ export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, 
   const { pool } = uploads;
   return {
     '/api/objects': {
-      GET: async () => json(200, { objects: await galleryObjects(pool) }),
+      GET: async () => json(200, { objects: await galleryObjects(uploads) }),
     },
     '/api/object': {
       GET: async ({ request }) => {

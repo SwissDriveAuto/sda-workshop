@@ -17,10 +17,11 @@ import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { UPLOADS_PAGE } from '../src/addresses.ts';
 import { previewRoutes } from './preview-routes.ts';
+import { keepPicture } from './pictures.ts';
 import { publicRoutes } from './public-routes.ts';
 import { reviewRoutes } from './review-routes.ts';
 import { uploadRoutes } from './upload-routes.ts';
-import { cleaner, cleanStorage, cleanWaiting, hasApproved } from './uploads.ts';
+import { cleaner, cleanStorage, cleanWaiting, hasApproved, type Uploads } from './uploads.ts';
 
 export interface Surroundings {
   /** The address of the connection, where the server knows it. */
@@ -32,7 +33,7 @@ export type App = (request: Request, around: Surroundings) => Promise<Response>;
 
 export interface AppOptions {
   /** Undefined: the accounts are switched off. */
-  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** Undefined: `/api/clean` is not there. */ cleaning?: { secret: string; store: DraftStore } | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined } | undefined;
+  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** Undefined: `/api/clean` is not there. */ cleaning?: { secret: string; store: DraftStore } | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined; /** For the tests: another way to draw a picture. */ draw?: Uploads['draw'] } | undefined;
   rules?: Rules;
   /** A refused sign-in takes at least so long, ms: the time does not tell if there was a code. */
   refusalMs?: number;
@@ -95,7 +96,7 @@ async function readChange(request: Request, origin: string): Promise<Fields> {
   throw new Refusal(400, 'request');
 }
 
-function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
+function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, draw }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void): Routes {
   const clean = store && cleaner({ pool, store });
   /** After the answer: nobody waits for the storage. */
   const cleanAfter = ({ around }: Pick<Call, 'around'>): void => {
@@ -130,13 +131,19 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
   const profileOrRefuse = async (request: Request): Promise<Profile> => (await signedInOrRefuse(auth, pool, request)).profile;
 
   /** A mail after a review, as long as the mails of the day last. The page of the author says the same. */
-  function tellAuthor({ around }: Call, { email, object, ...version }: Decided, decision: Decision, reason: string): void {
+  function tellAuthor({ around }: Call, { email, object, name, number }: Decided, decision: Decision, reason: string): void {
     if (!email) return;
     const send = async (): Promise<void> => {
       if (await count(pool, [{ key: 'mails', rules: rules.mails }, { key: 'mails-to-new', rules: rules.mailsToNew }])) return;
-      await sendMail(decisionMail(email, version, decision, reason, `${origin}${UPLOADS_PAGE}#${object}`));
+      await sendMail(decisionMail(email, { name, number }, decision, reason, `${origin}${UPLOADS_PAGE}#${object}`));
     };
     around.after(send().catch((error: unknown) => logError('sending a mail', error)));
+  }
+
+  /** After a decision, and after its answer: the mail, and the picture of an approved object. */
+  function afterDecision(call: Call, decided: Decided, decision: Decision, reason: string): void {
+    tellAuthor(call, decided, decision, reason);
+    if (store && decision === 'approved') call.around.after(keepPicture({ pool, store, draw }, decided.review).catch((error: unknown) => logError('drawing a picture', error)));
   }
 
   const limitReport = (call: Call): Promise<void> =>
@@ -162,7 +169,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect }: N
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, tellAuthor), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit([{ key: networkKey('previews', call), rules: rules.previewsPerNetwork }])) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit([{ key: networkKey('previews', call), rules: rules.previewsPerNetwork }])) } : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time

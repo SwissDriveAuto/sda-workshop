@@ -149,6 +149,7 @@ export async function underReview(pool: Pool, reviewId: string): Promise<string>
 
 /** For the mail to the author. `email`: undefined when the account is gone. */
 export interface Decided {
+  review: string;
   object: string;
   name: string;
   number: number;
@@ -175,7 +176,7 @@ export async function decide({ pool }: Uploads, moderatorId: string, reviewId: s
       if (author === moderator.id && !(await mayDecideOwn(db, moderator))) throw new Refusal(403, 'own');
       if (decision === 'approved') await db.query('update objects set slug = $2 where id = $1', [object.object, slug]);
       await db.query('update reviews set state = $2, reason = $3, decided_at = now(), decided_by = $4 where id = $1', [reviewId, decision, decision === 'approved' ? '' : reason, moderator.id]);
-      return { ...object, email: email ?? undefined };
+      return { review: reviewId, ...object, email: email ?? undefined };
     });
   } catch (error) {
     // another object with the same id was approved meanwhile

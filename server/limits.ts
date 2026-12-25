@@ -26,6 +26,10 @@ export const STORAGE = { ms: 20_000, unclearSeconds: HOUR } as const;
 export const CLEANING = { leaseSeconds: 5 * MINUTE, failures: 5, waitingSeconds: DAY, routeMs: 30_000 } as const;
 /** The check of one zip, and how many a server does at the same time. */
 export const INSPECTION = { ms: 20_000, megabytes: 256, together: 2 } as const;
+/** Drawing one picture, and the largest file that can come out of it. */
+export const DRAWING = { ms: 10_000, megabytes: 512, bytes: 1024 * 1024 } as const;
+/** How long the address of a picture works: a card far down in the gallery loads it late. */
+export const PICTURE_SECONDS = HOUR;
 /** Of one person: drafts, and the space of all their versions with the zips on their way. */
 export const DRAFTS = { objects: 20, bytes: 200 * 1024 * 1024 } as const;
 /** How many reviews the list shows. */

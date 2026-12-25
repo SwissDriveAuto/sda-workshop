@@ -32,6 +32,8 @@ export interface BrowserOptions {
   inspect?: Accounts['inspect'];
   cleaning?: Accounts['cleaning'];
   gameUrl?: string;
+  /** Without it, no picture is drawn. */
+  draw?: Accounts['draw'];
 }
 
 /** Call it inside of `describe`: the tables are in a schema of their own, empty before each test, and gone at the end. */
@@ -59,9 +61,9 @@ export function testSite() {
   });
 
   /** A browser with its cookies. `settled` is done when the work after the answers is. */
-  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning, gameUrl }: BrowserOptions = {}) {
+  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning, gameUrl, draw = async () => undefined }: BrowserOptions = {}) {
     const app = createApp({
-      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console', ...(gameUrl ? { gameUrl } : {}) }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning },
+      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console', ...(gameUrl ? { gameUrl } : {}) }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning, draw },
       ...(rules ? { rules } : {}),
       refusalMs: 0,
       log: (line) => site.logs.push(line),

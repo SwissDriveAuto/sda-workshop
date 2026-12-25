@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { checkZip, KINDS, LICENCES, OBJECT_FIELDS, SOURCE_USES } from 'your-map-your-rules/tools/object-check';
+import { OFFERED_KINDS } from '../src/kinds.ts';
 import { renderGuide } from '../src/guide.ts';
 
 const guide = renderGuide();
@@ -41,13 +42,14 @@ test('objects/park-bench is what the example of the guide makes', { skip }, () =
 });
 
 test('the guide has every kind with its limits, every licence and every field of the standard', () => {
-  for (const [kind, { triangles, materials, images, imageSide, bytes }] of Object.entries(KINDS)) {
+  for (const [kind, { triangles, materials, images, imageSide, bytes }] of OFFERED_KINDS.map((kind) => [kind, KINDS[kind]] as const)) {
     const row = guide.split('\n').find((line) => line.startsWith(`| \`${kind}\` |`));
     assert.ok(row?.includes(`| ${triangles} | ${materials} | ${images} | ${imageSide} px |`), kind);
     assert.ok(guide.includes(`"${kind}": (${triangles}, ${materials}, ${bytes}),`), kind);
   }
-  for (const id of Object.keys(LICENCES)) assert.ok(guide.includes(`| \`${id}\` |`), id);
-  for (const word of [...OBJECT_FIELDS, ...SOURCE_USES]) assert.ok(guide.includes(`\`${word}\``), word);
+  for (const id of Object.keys(LICENCES)) assert.ok(guide.includes(`| \`${id}\` `), id);
+  assert.doesNotMatch(guide, /vehicle/, 'it stands nowhere: not for the workshop');
+  for (const word of [...OBJECT_FIELDS.filter((field) => field !== 'vehicle'), ...SOURCE_USES]) assert.ok(guide.includes(`\`${word}\``), word);
 });
 
 test('the guide has no open slot, and only characters that survive every copy', () => {

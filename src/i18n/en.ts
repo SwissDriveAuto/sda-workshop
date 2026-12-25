@@ -47,6 +47,7 @@ export const en = {
   kindAnimal: 'Animal',
   kindStructure: 'Large technical thing: crane, pylon, silo, tower',
   kindLandmark: 'Landmark: one famous public building or monument',
+  kindVehicle: 'Car or motorbike',
   kindOther: 'Something else',
   kindStreetFurnitureShort: 'Street furniture',
   kindStructureShort: 'Large technical thing',

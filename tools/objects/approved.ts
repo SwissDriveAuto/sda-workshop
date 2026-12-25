@@ -9,7 +9,11 @@ import type { CheckedObject } from './index.ts';
 import type { ReleasedObject } from './release-format.ts';
 import { problemOfFacts, problemOfObject, type ObjectFacts } from './release.ts';
 
-interface Row {
+export interface Row {
+  /** The review of this version. */
+  review: string;
+  /** The database knows already that this version is in a release. */
+  released: boolean;
   slug: string;
   hash: string;
   anonymous: boolean;
@@ -28,7 +32,7 @@ export interface Approved {
 /** `without`: ids to leave out. `hidden`: the same, for those that a maintainer has hidden. Those of blocked authors are left out too. */
 export async function listApproved(pool: Pool, without: readonly string[] = [], hidden: readonly string[] = []): Promise<Approved> {
   const { rows } = await pool.query<Row>(
-    `select distinct on (o.slug) o.slug, r.hash, r.object, p.anonymous, p.blocked,
+    `select distinct on (o.slug) r.id as review, r.release is not null as released, o.slug, r.hash, r.object, p.anonymous, p.blocked,
        (select coalesce(json_agg(json_build_object('path', f.path, 'key', f.key, 'bytes', f.bytes, 'sha256', f.sha256)), '[]') from files f where f.version_id = v.id) as files
      from reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id
      where r.state = 'approved' order by o.slug, v.number desc`,
@@ -39,6 +43,12 @@ export async function listApproved(pool: Pool, without: readonly string[] = [], 
   const blocked = taken.filter((row) => row.blocked).map(({ slug }) => slug);
   if (blocked.length) notes.push(`left out, because the account of the author is blocked: ${blocked.join(', ')}`);
   return { rows: taken.filter((row) => !row.blocked), notes };
+}
+
+/** Notes that these versions are in the release with this id, for their authors. The first release of a version stays. Answers the ids of the objects. */
+export async function markReleased(pool: Pool, rows: readonly Row[], release: string): Promise<string[]> {
+  const { rows: marked } = await pool.query<{ slug: string }>('update reviews set release = $2, released_at = now() where id = any($1) and release is null returning slug', [rows.map(({ review }) => review), release.slice(0, 8)]);
+  return marked.map(({ slug }) => slug).sort();
 }
 
 /** An object that no release can take, and why. */

@@ -103,8 +103,8 @@ async function mayDecideOwn(db: Pool | PoolClient, { id, role }: Moderator): Pro
   return !rowCount;
 }
 
-const WAITING = "r.state = 'in-review' and not p.blocked";
-const JOINED = 'reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id';
+export const WAITING = "r.state = 'in-review' and not p.blocked";
+export const JOINED = 'reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id';
 
 export interface Waiting {
   id: string;
@@ -127,6 +127,10 @@ export async function waitingReviews(pool: Pool, moderator: Moderator): Promise<
   );
   return rows;
 }
+
+/** Whether a moderator gets a mail when an object waits (`notices.ts`). */
+export const wantsReviewMails = async (pool: Pool, { id }: Moderator): Promise<boolean> => (await pool.query<{ on: boolean }>('select review_mails as "on" from profiles where id = $1', [id])).rows[0]?.on === true;
+export const setReviewMails = (pool: Pool, { id }: Moderator, on: boolean): Promise<unknown> => pool.query('update profiles set review_mails = $2 where id = $1', [id, on]);
 
 /** One version that waits, with everything that a decision needs. `block`: the account of the author, for a maintainer who may block it. */
 export async function reviewOf({ pool, store }: Uploads, moderator: Moderator, reviewId: string): Promise<object> {

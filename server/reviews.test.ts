@@ -19,6 +19,7 @@ import { DRAFTS, DRAWING, RULES } from './limits.ts';
 import { decisionMail } from './mail.ts';
 import { accountOf, deleteAccount, profileOf, setBlocked, setRole, type Role } from './profiles.ts';
 import { drawAlone } from '../tools/pictures/object.ts';
+import { ownVersionText } from '../src/review-text.ts';
 import { PICTURE } from '../src/picture-size.ts';
 import { drawPicture, keepPicture } from './pictures.ts';
 import { hiddenObjects } from './reports.ts';
@@ -79,6 +80,8 @@ describe('reviews', { skip }, () => {
   const waiting = async (who: Browser) => (await who.send('GET', '/api/reviews')).body.waiting as { id: string; own: boolean; update: boolean; number: number; name: string }[];
   const look = async (who: Browser, id: string) => (await who.send('GET', `/api/review?id=${id}`)).body as { hash: string; mayDecide: boolean; before: object[]; files: { path: string; url: string }[] };
   const decideAs = async (who: Browser, id: string, decision: string, reason?: string, hash?: string) => who.send('POST', '/api/review', { id, decision, reason, hash: hash ?? (await look(who, id)).hash });
+  /** Only the mails to authors count in this test. */
+  const noReviewMails = () => site.pool.query('update profiles set review_mails = false');
   const answer = ({ status, body }: { status: number; body: Record<string, unknown> }) => [status, body.problem];
   const stateOf = async (who: Browser, id: string) => ((await who.send('GET', '/api/drafts')).body.drafts as { id: string; state: string | null; approved: number | null }[]).find((d) => d.id === id);
   /** Sent and approved. */
@@ -93,6 +96,7 @@ describe('reviews', { skip }, () => {
 
   test('from the draft to the release: the author, a moderator, and what each sees', async () => {
     const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    await noReviewMails();
     const id = await draft(author);
     assert.deepEqual([(await stateOf(author, id))!.state, (await stateOf(author, id))!.approved], [null, null]);
     assert.deepEqual(await waiting(moderator), [], 'nobody sees a draft');
@@ -124,6 +128,7 @@ describe('reviews', { skip }, () => {
 
   test('needs changes and refused have a text for the author, and the next version has a review of its own', async () => {
     const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    await noReviewMails();
     const id = await draft(author);
     await submit(author, id);
     const first = (await waiting(moderator))[0]!.id;
@@ -276,6 +281,7 @@ describe('reviews', { skip }, () => {
 
   test('two moderators at the same time: the first decision counts, and the second one hears it', async () => {
     const [author, one, two] = [await person(P1), await person(M1, 'reviewer'), await person(M2, 'maintainer')];
+    await noReviewMails();
     const id = await draft(author);
     await submit(author, id);
     const review = (await waiting(one))[0]!.id;
@@ -509,6 +515,7 @@ describe('reviews', { skip }, () => {
   test('the mails after a review leave those that are kept for the sign-in, and a gone account gets none', async () => {
     const rules = { ...RULES, mails: [{ max: 4, seconds: 86_400 }], mailsToNew: [{ max: 1, seconds: 86_400 }] };
     const [author, moderator] = [await person(P1), await person(M1, 'reviewer', { rules })];
+    await noReviewMails();
     await approved(author, moderator, benchZip({ id: 'bench-1' }));
     await approved(author, moderator, benchZip({ id: 'bench-2' }));
     assert.equal(site.mails.length, 1);
@@ -784,6 +791,234 @@ describe('reviews', { skip }, () => {
       assert.equal((await go()).changed, false);
       assert.ok(read.length > 0);
     });
+  });
+
+  describe('in the games: what the author sees, and one mail', () => {
+    let target: ReleaseStore;
+    let author: Browser;
+    let moderator: Browser;
+    beforeEach(async () => {
+      target = folderToChange(mkdtempSync(path.join(root, 'releases-')));
+      [author, moderator] = [await person(P1), await person(M1, 'maintainer')];
+    });
+    const go = (options: Partial<Parameters<typeof publish>[0]> = {}) => publish({ pool: site.pool, drafts: store, target, own: [], yes: true, ...options });
+    const marks = async () => (await site.pool.query<{ slug: string; number: number; release: string | null; at: Date | null }>('select r.slug, v.number, r.release, r.released_at as at from reviews r join versions v on v.id = r.version_id order by r.slug, v.number')).rows;
+    const newest = async () => (await listReleases(openSource(target.name))).at(-1)!.id.slice(0, 8);
+    /** The text of a version on the page "My objects". */
+    const textOf = async (id: string, version = 1) => ownVersionText((await author.send('GET', `/api/draft?id=${id}&version=${version}`)).body as unknown as Parameters<typeof ownVersionText>[0]);
+    const timer = (options: Parameters<typeof site.browser>[0] = {}) => {
+      const secret = 'made-up-secret-of-the-timer';
+      const browser = site.browser({ store, cleaning: { secret, store }, ...options });
+      return async () => (await browser.send('GET', '/api/clean', undefined, { authorization: `Bearer ${secret}` })).body.mails;
+    };
+    const later = "update reviews set released_at = released_at - interval '3 days'";
+
+    test('the first release of a version is noted, once, and a newer version has a mark of its own', async () => {
+      const id = await approved(author, moderator);
+      assert.match(await textOf(id), /with the next object release/);
+      assert.deepEqual((await go({ yes: false })).marked, ['made-up-bench']);
+      assert.equal((await marks())[0]!.release, null, 'a dry run notes nothing');
+      assert.deepEqual((await go()).marked, ['made-up-bench']);
+      const first = await newest();
+      await site.pool.query(later);
+      const [before] = await marks();
+      assert.equal(before!.release, first);
+      assert.match(await textOf(id), new RegExp(`In the objects for the games since ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(before!.at!)}\\.`));
+
+      // a newer one waits: the old one is still in the games
+      await draft(author, benchZip({ name: 'A better bench' }), id);
+      await submit(author, id, 2);
+      assert.deepEqual([(await go()).marked, /games since/.test(await textOf(id)), /waits for a moderator/.test(await textOf(id, 2))], [[], true, true]);
+      await decideAs(moderator, (await waiting(moderator))[0]!.id, 'approved');
+      assert.deepEqual([/games since/.test(await textOf(id)), /next object release/.test(await textOf(id, 2))], [true, true]);
+      // another object makes a release too: the first mark stays
+      await approved(author, moderator, benchZip({ id: 'second-bench' }));
+      assert.deepEqual((await go()).marked, ['made-up-bench', 'second-bench']);
+      const after = await marks();
+      assert.deepEqual([after[0], after[1]!.release, after[2]!.release], [before, await newest(), await newest()]);
+      assert.deepEqual([/newer version/.test(await textOf(id)), /games since/.test(await textOf(id, 2))], [true, true]);
+    });
+
+    test('a release without the object notes nothing about it, and a hidden one has its own text', async () => {
+      const id = await approved(author, moderator);
+      await approved(author, moderator, benchZip({ id: 'second-bench' }));
+      await store.remove((await site.pool.query<{ key: string }>("select f.key from files f join reviews r on r.version_id = f.version_id where f.path = 'model.glb' and r.slug = 'second-bench'")).rows[0]!.key);
+      const hide = (action: string) => moderator.send('POST', '/api/reports', { object: 'made-up-bench', action, newest: 0 });
+      const third = await approved(author, moderator, benchZip({ id: 'third-bench' }));
+      await hide('hide');
+      assert.deepEqual([(await go()).marked, (await marks()).map(({ release }) => release !== null)], [['third-bench'], [false, false, true]]);
+      assert.match(await textOf(id), /A maintainer has hidden/);
+      await hide('show');
+      assert.deepEqual((await go()).marked, ['made-up-bench']);
+      await hide('hide');
+      await go();
+      assert.match(await textOf(id), /A maintainer has hidden/);
+      assert.match(await textOf(third), /games since/);
+    });
+
+    test('the marking fails: the release is there, the command says so, and the next run repairs it', async (t) => {
+      const saved = { ...process.env };
+      t.after(() => void (process.env = saved));
+      await approved(author, moderator);
+      const url = new URL(saved.TEST_DATABASE_URL!);
+      url.searchParams.set('options', `-c search_path=${(await site.pool.query<{ name: string }>('select current_schema() as name')).rows[0]!.name}`);
+      const command = async () => {
+        process.env = { ...saved, DATABASE_URL: url.href, ACCOUNTS_SECRET: SECRET, SITE_ORIGIN: ORIGIN, UPLOADS_STORAGE: `folder:${folder}`, STORAGE: 'local', LOCAL_STORAGE_DIR: target.name };
+        const lines: string[] = [];
+        return [await objectsCommand(['publish', '--yes', '--quiet', '--root', path.dirname(BENCH)], (line) => lines.push(line)), lines.join('\n')] as const;
+      };
+      await site.pool.query("alter table reviews add constraint no_marks check (release is null)");
+      const [code, text] = await command();
+      assert.deepEqual([code, (await listReleases(openSource(target.name))).length], [1, 1]);
+      assert.match(text, /^Error: the database did not note .*no_marks.*The release is complete/m);
+      const [again, more] = await command();
+      assert.deepEqual([again, more.split('\n').length], [1, 1], 'it is said until it works');
+      await site.pool.query('alter table reviews drop constraint no_marks');
+      const [repaired, said] = await command();
+      assert.equal(repaired, 0);
+      assert.match(said, /Noted for the authors, in a release now: made-up-bench/);
+      assert.equal((await marks())[0]!.release, await newest());
+      assert.deepEqual(await command(), [0, ''], 'without news no word');
+    });
+
+    test('without news a run asks the database no more than before', async () => {
+      await approved(author, moderator);
+      await go();
+      const asked: string[] = [];
+      const pool = new Proxy(site.pool, { get: (of, name) => (name === 'query' ? (text: string, values?: unknown[]) => (asked.push(text), of.query(text, values)) : name === 'connect' ? () => of.connect() : undefined) });
+      const quiet = await go({ pool });
+      assert.deepEqual([quiet.changed, quiet.marked, quiet.markProblem, asked.length], [false, [], undefined, 2], 'the hidden ones and the approved ones');
+    });
+
+    test('one mail to the author, from the timer of the server', async () => {
+      const id = await approved(author, moderator, benchZip({ name: 'A bench' }));
+      site.mails = [];
+      const ask = timer();
+      assert.equal(await ask(), 0, 'not before the release');
+      await go();
+      assert.deepEqual((await Promise.all([ask(), ask()])).toSorted(), [0, 1], 'twice at the same moment');
+      assert.equal(await ask(), 0);
+      const [mail] = site.mails;
+      assert.deepEqual([site.mails.length, mail!.to, mail!.subject], [1, P1, 'Your object is ready for the games']);
+      assert.match(mail!.text, /A bench \(version 1\)[^]*usually within about a day[^]*needs a yes in the game/);
+      assert.ok(mail!.text.includes(`${ORIGIN}/my-objects.html#${id}`) && !mail!.text.includes('@'));
+    });
+
+    test('no mail for a hidden object, a blocked or a gone author, or after the mails of the day; a mail that fails stops nothing', async () => {
+      await approved(author, moderator);
+      await go();
+      site.mails = [];
+      await site.pool.query("insert into hidings (slug) values ('made-up-bench')");
+      assert.equal(await timer()(), 0);
+      await site.pool.query('delete from hidings');
+      const user = (await accountOf(site.pool, P1))!.userId;
+      await setBlocked(site.pool, user, true);
+      assert.equal(await timer()(), 0);
+      await setBlocked(site.pool, user, false);
+      await site.pool.query('delete from limits');
+      const rules = { ...RULES, mailsToNew: [{ max: 0, seconds: 86_400 }] };
+      assert.equal(await timer({ rules })(), 0);
+      assert.deepEqual((await site.pool.query("select 1 from limits where key like 'mails%'")).rowCount, 0, 'no use is counted without a mail');
+      assert.deepEqual([site.mails, site.logs.filter((line) => line.includes('mail'))], [[], []]);
+      assert.equal(await timer({ sendMail: () => Promise.reject(new Error(P1)) })(), 0);
+      const said = site.logs.filter((line) => line.includes('mail'));
+      assert.deepEqual([said.length, said.join().includes('@')], [1, false]);
+      assert.equal(await timer()(), 0, 'once, without another try');
+      await site.pool.query('update reviews set release_told_at = null');
+      await deleteAccount(site.pool, SECRET, user, true);
+      assert.equal(await timer()(), 0);
+    });
+  });
+
+  describe('a mail to the moderators when an object waits', () => {
+    const mailsTo = (email: string) => site.mails.filter((mail) => mail.to === email);
+
+    test('one a day to each, also for two at the same moment, without a name or an address of others', async () => {
+      const [author, first, second] = [await person(P1), await person(M1, 'reviewer'), await person(M2, 'maintainer')];
+      await author.send('PUT', '/api/me/name', { name: 'Made Up Author' });
+      const ids = [await draft(author, benchZip({ id: 'bench-1', name: 'Secret bench' })), await draft(author, benchZip({ id: 'bench-2' }))];
+      site.mails = [];
+      const answers = await Promise.all(ids.map((id) => submit(author, id)));
+      assert.deepEqual(answers.map(({ status }) => status), [200, 200]);
+      await author.settled();
+      assert.deepEqual(site.mails.map(({ to }) => to).sort(), [M1, M2]);
+      for (const { subject, text } of site.mails) {
+        assert.match(subject, /^(1 object waits|2 objects wait) for a review in the SDA Workshop$/);
+        assert.ok(text.includes(`${ORIGIN}/review.html`) && text.includes(`${ORIGIN}/account.html`));
+        assert.doesNotMatch(subject + text, /@|Made Up Author|Secret bench/);
+      }
+      // the next day
+      await site.pool.query('delete from limits');
+      site.mails = [];
+      await submit(author, await draft(author, benchZip({ id: 'bench-3' })));
+      await author.settled();
+      assert.deepEqual([mailsTo(M1).length, mailsTo(M2).length], [1, 1]);
+      assert.match(mailsTo(M1)[0]!.subject, /^3 objects wait/);
+      assert.ok(first && second);
+    });
+
+    test('not to the one who sent it, a blocked one, a contributor, or one who switched it off', async () => {
+      const [author, off, blocked] = [await person(P1, 'reviewer'), await person(M1, 'reviewer'), await person(M2, 'reviewer')];
+      const other = await person(P2);
+      assert.deepEqual((await off.send('GET', '/api/reviews/mails')).body, { on: true });
+      assert.deepEqual(answer(await off.send('PUT', '/api/reviews/mails', { on: 'no' })), [400, 'request']);
+      assert.deepEqual((await off.send('PUT', '/api/reviews/mails', { on: false })).body, { on: false });
+      assert.deepEqual((await off.send('GET', '/api/reviews/mails')).body, { on: false });
+      for (const [method, body] of [['GET'], ['PUT', { on: true }]] as const) assert.deepEqual(answer(await other.send(method, '/api/reviews/mails', body)), [404, 'not-found']);
+      await setBlocked(site.pool, (await accountOf(site.pool, M2))!.userId, true);
+      assert.ok(blocked);
+      await submit(author, await draft(author));
+      await author.settled();
+      assert.deepEqual(site.mails, []);
+      await off.send('PUT', '/api/reviews/mails', { on: true });
+      await submit(other, await draft(other, benchZip({ id: 'second-bench' })));
+      await other.settled();
+      assert.deepEqual(site.mails.map(({ to }) => to).sort(), [M1, P1].sort());
+    });
+
+    test('a mail that cannot be sent, and the end of the mails of the day, do not fail the submit', async () => {
+      const sendMail = (mail: { to: string }) => (mail.to === M1 ? Promise.reject(new Error(M1)) : Promise.resolve(void site.mails.push(mail as (typeof site.mails)[0])));
+      const author = await person(P1);
+      for (const email of [M1, M2]) await person(email, 'reviewer');
+      const id = await draft(author);
+      const breaks = site.browser({ store, sendMail });
+      breaks.cookie = author.cookie;
+      assert.equal((await submit(breaks, id)).status, 200);
+      await breaks.settled();
+      assert.equal(mailsTo(M2).length, 1, 'the others get theirs');
+      const said = site.logs.filter((line) => line.includes('mail'));
+      assert.deepEqual([said.length, said.join().includes('@')], [1, false]);
+
+      await site.pool.query('delete from limits');
+      site.mails = [];
+      const full = site.browser({ store, rules: { ...RULES, mailsToNew: [{ max: 0, seconds: 86_400 }] } });
+      full.cookie = author.cookie;
+      assert.equal((await submit(full, await draft(author, benchZip({ id: 'second-bench' })))).status, 200);
+      await full.settled();
+      assert.deepEqual(site.mails, []);
+    });
+
+    test('the answer does not wait for the mail', async () => {
+      let send = (): void => undefined;
+      const author = await person(P1);
+      await person(M1, 'reviewer');
+      const id = await draft(author);
+      const slow = site.browser({ store, sendMail: () => new Promise((resolve) => (send = resolve)) });
+      slow.cookie = author.cookie;
+      assert.equal((await submit(slow, id)).status, 200);
+      const waits = setInterval(() => send(), 20);
+      await slow.settled();
+      clearInterval(waits);
+    });
+  });
+
+  test('versions that were approved before the mark existed get no mail about it', async () => {
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    await approved(author, moderator);
+    const sql = readFileSync(path.join(import.meta.dirname, 'migrations', '0010_in_the_games.sql'), 'utf8');
+    await site.pool.query(/^update reviews .*$/m.exec(sql)![0]);
+    await publish({ pool: site.pool, drafts: store, target: folderToChange(mkdtempSync(path.join(root, 'releases-'))), own: [], yes: true });
+    assert.deepEqual((await site.pool.query('select release is not null as marked, release_told_at is not null as told from reviews')).rows, [{ marked: true, told: true }]);
   });
 
   test('the command publish: which settings, and no change without a clear word', async (t) => {

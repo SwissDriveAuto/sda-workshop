@@ -361,6 +361,18 @@ describe('reviews', { skip }, () => {
     assert.deepEqual(site.logs, []);
   });
 
+  test('the list signs the address of a picture once, not for every visitor', async () => {
+    let signed = 0;
+    const counting: DraftStore = { ...store, presignGet: (key, seconds) => (signed += Number(key.startsWith('pictures/')), store.presignGet(key, seconds)) };
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer', { draw: async () => drawAlone(model) })];
+    await approved(author, moderator);
+    const visitor = site.browser({ store: counting });
+    const picture = async () => ((await visitor.send('GET', '/api/objects')).body.objects as { picture: string | null }[])[0]!.picture;
+    const first = await picture();
+    assert.ok(first);
+    assert.deepEqual([await picture(), signed], [first, 1]);
+  });
+
   test('without a picture the approval counts all the same, and the daily cleaning tries again', async () => {
     const good = await drawAlone(model);
     const wrong = Buffer.from(good);

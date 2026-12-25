@@ -6,6 +6,7 @@ import { LICENCE_TXT, MODEL_GLB, type ObjectFile } from 'your-map-your-rules/too
 import { ANONYMOUS } from '../src/object-list.ts';
 import { Refusal } from './http.ts';
 import { FILE_SECONDS, GALLERY_LIST } from './limits.ts';
+import type { DraftStore } from './storage.ts';
 import { signedFiles, type SignedFile, type Uploads } from './uploads.ts';
 
 interface Row {
@@ -24,6 +25,24 @@ const ORDER = 'order by o.id, v.number desc';
 /** As the release writes it. */
 const publicObject = ({ object, anonymous }: Row): ObjectFile => ({ ...(JSON.parse(object) as ObjectFile), ...(anonymous ? { author: ANONYMOUS } : {}) });
 
+/**
+ * The signed addresses of pictures, each used again for half of its time: everybody may ask for the list, as often as they
+ * want, and a thousand signatures take half a second.
+ */
+const signed = new WeakMap<DraftStore, Map<string, { address: Promise<string>; until: number }>>();
+function pictureAddress(store: DraftStore, key: string): Promise<string> {
+  const known = signed.get(store) ?? new Map<string, { address: Promise<string>; until: number }>();
+  signed.set(store, known);
+  const found = known.get(key);
+  if (found && found.until > performance.now()) return found.address;
+  // (an address that is over is of no use: the next list makes the ones that it needs)
+  if (known.size >= 2 * GALLERY_LIST) known.clear();
+  const address = store.presignGet(key, FILE_SECONDS);
+  known.set(key, { address, until: performance.now() + (FILE_SECONDS / 2) * 1000 });
+  address.catch(() => known.delete(key));
+  return address;
+}
+
 /** What a card of the gallery needs. */
 export type GalleryObject = Pick<ObjectFile, 'id' | 'kind' | 'name' | 'author' | 'licence' | 'real' | 'place'> & { /** The address of its picture; null without one. */ picture: string | null };
 /** The newest first, when there are more than the list holds. */
@@ -32,7 +51,7 @@ export async function galleryObjects({ pool, store }: Uploads): Promise<GalleryO
   return Promise.all(
     rows.map(async (row) => {
       const { id, kind, name, author, licence, real, place } = publicObject(row);
-      return { id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}), picture: row.picture && (await store.presignGet(row.picture, FILE_SECONDS)) };
+      return { id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}), picture: row.picture && (await pictureAddress(store, row.picture)) };
     }),
   );
 }

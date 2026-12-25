@@ -37,6 +37,7 @@ export const PROBLEMS: Readonly<Record<string, MessageKey>> = {
   approved: 'problemApproved',
   'no-place': 'problemNoPlace',
   report: 'problemReport',
+  reports: 'problemReports',
   maintainer: 'problemMaintainer',
   offline: 'problemOffline',
   storage: 'problemStorage',

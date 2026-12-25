@@ -20,7 +20,7 @@ All ways end in the same place, with the same check.
 | Needs changes | As before, with the comments | A reviewer asked for a change |
 | Hidden | The author and maintainers | A maintainer, for example after a report |
 
-**What the site can do so far** (switched off by default): one moderator, a reviewer or a maintainer, decides. Only the author and the moderators see an object in review, and who has its [private link](../README.md#see-a-draft-in-a-game) for a game. See [Review](../README.md#review). Everybody can report an object, and only a maintainer hides one: reports alone do not hide it, however many they are. See [Reports](../README.md#reports).
+**What the site can do so far** (switched off by default): one moderator, a reviewer or a maintainer, decides. Only the author and the moderators see an object in review, and who has its [private link](../README.md#see-a-draft-in-a-game) for a game. See [Review](../README.md#review). Everybody can report an object, also without an account (a part of the reports of a day is kept for people who have one), and only a maintainer hides one: reports alone do not hide it, however many they are. See [Reports](../README.md#reports).
 
 A draft stays until its author deletes it. The space for drafts has a limit, for one person and for all together; approved objects do not count. See [Uploads](../README.md#uploads).
 

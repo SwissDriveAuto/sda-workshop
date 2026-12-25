@@ -316,6 +316,7 @@ export const en = {
   reportSend: 'Send the report',
   reportSent: 'Thank you. A maintainer looks at it.',
   problemReport: 'Choose a reason, and write at most {letters} letters. "Something else" needs a text.',
+  problemReports: 'Too many reports without an account came today. Sign in and send it again, or try again tomorrow.',
   problemMaintainer: 'This account is one of a maintainer. Only the operator of the site can block it.',
   objectHidden: 'This object is hidden at the moment.',
   draftHidden: 'A maintainer has hidden this object. It is in no new release and not in the gallery.',

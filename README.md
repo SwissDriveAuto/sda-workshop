@@ -98,7 +98,7 @@ npm run accounts -- block <address>      # and unblock, also after the account w
 npm run accounts -- delete <address>     # for a person who asks for it
 ```
 
-**Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day (what stands behind a + does not count: it is the same inbox); for one network 10 codes and 30 tries in an hour; 5 tries for a code. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
+**Limits** are all in `server/limits.ts`: for one address 1 code in a minute, 5 in an hour, 10 in a day (what stands behind a + does not count: it is the same inbox); for one network 10 codes and 30 tries in an hour; 5 tries for a code. A network is an IPv4 address, or the /64 of an IPv6 address. The /48 around it is counted too, with four times each limit, because one connection can have all networks in it. All mails of a day have a limit too: `MAILS_PER_DAY`, or 500. 40% of it are kept for people with an account, so that nobody can lock them out with invented addresses. When that part is all that is left, a new address gets no mail, and the page cannot say so: it would tell who has an account.
 
 **Mails:** on your own computer they go to the console or to a folder. Real ones need `MAIL=resend`, `RESEND_API_KEY` and `MAIL_FROM` (`.env.example`). A mail is sent once and has 10 seconds. When it fails, the log has only the kind of the error (`mail-http-403`, `mail-timeout`), never the address, the code or the answer of the service. The day of `MAILS_PER_DAY` starts with its first mail, and the day of a mail service often at midnight UTC, so more than one limit can fall into one of its days. To add another service, write its request into `MAIL_SERVICES` in `server/mail.ts`.
 
@@ -114,7 +114,7 @@ npm run accounts -- delete <address>     # for a person who asks for it
 
 **The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, with more than one address in it, or with something that is no address, a request shares one counter with all others like it: that is strict, never open. So do not name a header that lists several addresses, such as `X-Forwarded-For` behind two proxies: then all visitors together have the limits of one.
 
-**To prove that the hosting replaces the header:** send one request to a test site, `GET /api/preview` with this header and an address from the documentation range (`192.0.2.77`). The answer is 404. Then look into the table `limits`: there must be no row for that address. Its key is `keyed(ACCOUNTS_SECRET, 'limit', 'previews 192.0.2.77')` (`server/keyed.ts`) with `:3600` behind it. A row for your own address must be there instead, and none for `unknown`.
+**To prove that the hosting replaces the header:** send one request to a test site, `GET /api/preview` with this header and an address from the documentation range (`192.0.2.77`). The answer is 404. Then look into the table `limits`: there must be no row for that address. Its key is `keyed(ACCOUNTS_SECRET, 'limit', 'previews 192.0.2.77')` (`server/keyed.ts`) with `:3600` behind it. A row for your own address must be there instead (for an IPv6 address two: `previews 2001:db8:1:2::/64` and `previews 2001:db8:1::/48`), and none for `unknown`.
 
 **The hosting:** with the accounts on, `npm run build` also writes `.vercel/output` (`tools/hosting/output.ts`): the site, the headers of `vercel.json`, and the whole server part as one function. With the accounts off, the site stays static, and nothing is written there. A wrong setting stops the build. Set the same settings for the build and for the function.
 
@@ -251,7 +251,7 @@ A private link with which a game shows one version at its real place, before it 
 | Answer | Meaning |
 |---|---|
 | 404 | Nothing to show. It is the same for an unknown key, one that is over and one that was switched off |
-| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network, and 3000 a day for all with a good key |
+| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network (240 for the /48 around an IPv6 one), and 3000 a day for all with a good key |
 | Anything else, or no answer that the page may read | Try again later |
 
 **What the operator sets**
@@ -291,7 +291,7 @@ So hide first, then look. When nobody may ever get the file again, withdraw it.
 - **Nothing is deleted.** The tables `reports`, `hidings` and `block_changes` keep every step with its time and who did it. An object that somebody has looked at stays on the page, so it can be hidden again.
 - **Block:** the author is signed out and cannot sign in. The approved objects of the person stay in the gallery and in the games that have them, but no new release takes them. Hide them when they must go. When a blocked account is deleted, its approved objects are in the releases again: hide them first. A maintainer cannot be blocked on the page, only with the command.
 - **Of a visitor, only the reason and the text are stored.** Who is signed in is stored with the report, until the account is deleted. The network is counted as for the sign-in: a hash with the key of the server, for a day at most.
-- Limits: 5 reports in an hour and 10 in a day for one network, and 500 a day for all together.
+- Limits: 5 reports in an hour and 10 in a day for one network (four times as many for the /48 around an IPv6 one), and 500 a day for all together. 200 of these are kept for people who are signed in: after 300 without an account, the page asks a visitor to sign in or to come back tomorrow.
 
 | Address | What it does |
 |---|---|

@@ -80,6 +80,8 @@ export const RULES = {
   ],
   /** All reports of a day: a stop when somebody misuses the form. */
   reports: [{ max: 500, seconds: DAY }],
+  /** The part of them for visitors without an account. The rest is kept for people who have one. */
+  reportsOfVisitors: [{ max: 300, seconds: DAY }],
   /** All uploads of a day: a stop when somebody misuses it. */
   uploads: [{ max: 300, seconds: DAY }],
   /** The line in the log about the space of all drafts. */
@@ -90,6 +92,12 @@ export const RULES = {
   previews: [{ max: 3000, seconds: DAY }],
 } as const satisfies Record<string, readonly Rule[]>;
 export type Rules = Readonly<Record<keyof typeof RULES, readonly Rule[]>>;
+
+/** How many times the limit of one network the /48 around it has: other people can be in it. */
+const WIDER = 4;
+/** The limits of one kind for the networks of a visitor, the smallest first (`networks` in `ip.ts`). `key`: the name of the counter of each. */
+export const countNetworks = (networks: readonly string[], rules: readonly Rule[], key: (network: string) => string): Count[] =>
+  networks.map((network, i) => ({ key: key(network), rules: i ? rules.map((rule) => ({ ...rule, max: rule.max * WIDER })) : rules }));
 
 /** The part of the mails of a day for `mailsToNew`. */
 const NEW_SHARE = 0.6;

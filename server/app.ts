@@ -7,9 +7,9 @@ import type { Pool } from 'pg';
 import { createAuth, SESSION_COOKIE, type Auth } from './auth.ts';
 import { json, Refusal, refuse, waitFor, type Call, type Fields, type Routes } from './http.ts';
 import type { Inspect } from './inspect.ts';
-import { clientNetwork } from './ip.ts';
+import { clientNetworks } from './ip.ts';
 import { keyed, sameText } from './keyed.ts';
-import { CLEANING, CODE, count, deleteOld, DRAWING, forgetCounts, FRESH_SECONDS, isFull, RULES, type Rules } from './limits.ts';
+import { CLEANING, CODE, count, countNetworks, deleteOld, DRAWING, forgetCounts, FRESH_SECONDS, isFull, RULES, type Count, type Rule, type Rules } from './limits.ts';
 import { codeMail, decisionMail, type SendMail } from './mail.ts';
 import type { Decided, Decision } from './reviews.ts';
 import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
@@ -108,7 +108,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   const auth = createAuth({ pool, secret, origin, sendCode: mailCode });
   // many mail services bring a+1@ and a+2@ to the inbox of a@: they count as one
   const addressKey = (email: string): string => keyed(secret, 'limit', `address ${email.replace(/\+[^@]*@/, '@')}`);
-  const networkKey = (what: 'codes' | 'tries' | 'previews' | 'reports', { request, around }: Call): string => keyed(secret, 'limit', `${what} ${clientNetwork(request, around.connection, ipHeader)}`);
+  const countVisitor = (what: 'codes' | 'tries' | 'previews' | 'reports', { request, around }: Call, each: readonly Rule[]): Count[] => countNetworks(clientNetworks(request, around.connection, ipHeader), each, (network) => keyed(secret, 'limit', `${what} ${network}`));
 
   /** Counts, or ends the answer with the time to wait. */
   async function limit(counts: Parameters<typeof count>[1]): Promise<void> {
@@ -147,11 +147,12 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
     if (store && decision === 'approved') call.around.after(keepPicture({ pool, store, draw }, decided.review).catch((error: unknown) => logError('drawing a picture', error)));
   }
 
-  const limitReport = (call: Call): Promise<void> =>
-    limit([
-      { key: networkKey('reports', call), rules: rules.reportsPerNetwork },
-      { key: 'reports', rules: rules.reports },
-    ]);
+  /** `known`: the person has an account. For all others the reports of a day end earlier. */
+  async function limitReport(call: Call, known: boolean): Promise<void> {
+    const visitors = known ? [] : [{ key: 'reports-of-visitors', rules: rules.reportsOfVisitors }];
+    for (const all of visitors) if (await isFull(pool, all)) throw new Refusal(503, 'reports');
+    await limit([...countVisitor('reports', call, rules.reportsPerNetwork), { key: 'reports', rules: rules.reports }, ...visitors]);
+  }
 
   async function signIn(email: string, code: string): Promise<{ headers: Headers; profile: Profile } | undefined> {
     let result: { headers: Headers; response: { user: { id: string } } };
@@ -170,7 +171,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit([{ key: networkKey('previews', call), rules: rules.previewsPerNetwork }])) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
     ...(cleaning
       ? {
           // the timer of the hosting asks once a day; it may ask twice, also at the same time
@@ -189,7 +190,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
         if (!email) return refuse(400, 'email');
         await limit([
           { key: addressKey(email), rules: rules.codesPerAddress },
-          { key: networkKey('codes', call), rules: rules.codesPerNetwork },
+          ...countVisitor('codes', call, rules.codesPerNetwork),
         ]);
         // the same for everybody, also for people with an account
         if (await isFull(pool, { key: 'mails', rules: rules.mails })) return refuse(503, 'mails');
@@ -203,7 +204,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
         const email = readEmail(call.body.email);
         const code = typeof call.body.code === 'string' ? call.body.code.replace(/\s/g, '') : '';
         if (!email) return refuse(400, 'email');
-        await limit([{ key: networkKey('tries', call), rules: rules.triesPerNetwork }]);
+        await limit(countVisitor('tries', call, rules.triesPerNetwork));
         const signedIn = /^\d+$/.test(code) && code.length === CODE.length ? await signIn(email, code) : undefined;
         if (signedIn) return json(200, { name: signedIn.profile.name, role: signedIn.profile.role }, cookiesOf(signedIn.headers));
         await sleep(Math.max(0, refusalMs - (performance.now() - started)));

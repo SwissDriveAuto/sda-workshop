@@ -146,6 +146,20 @@ describe('accounts', { skip }, () => {
     await Promise.all([one, neighbour].map((b) => b.settled()));
   });
 
+  test('many /64 of one /48 have four times the limit of one, and other networks go on', async () => {
+    const rules: Rules = { ...RULES, codesPerNetwork: [{ max: 2, seconds: 3600 }], triesPerNetwork: [{ max: 3, seconds: 3600 }] };
+    const from = (net: number, site = 1) => browser({ ip: `2001:db8:${site}:${net.toString(16)}::1`, rules });
+    const ask = async (who: Browser, i: number) => (await who.send('POST', '/api/sign-in/code', { email: `many-${i}@example.test` })).status;
+    const all = await Promise.all(Array.from({ length: 12 }, (_, i) => ask(from(i), i)));
+    assert.equal(all.filter((status) => status === 202).length, 8);
+    assert.equal(all.filter((status) => status === 429).length, 4);
+    assert.equal(await ask(from(1, 2), 20), 202, 'another /48');
+    const tries = await Promise.all(Array.from({ length: 15 }, (_, i) => from(i).send('POST', '/api/sign-in', { email: P1, code: '000000' })));
+    assert.equal(tries.filter(({ status }) => status === 400).length, 12);
+    // an IPv4 address has no network around it
+    for (let i = 0; i < 12; i++) assert.equal(await ask(browser({ ip: `198.51.100.${i}`, rules }), 30 + i), 202);
+  });
+
   test('new addresses cannot use up the mails of people with an account', async () => {
     await browser().signIn(P1);
     site.mails = [];

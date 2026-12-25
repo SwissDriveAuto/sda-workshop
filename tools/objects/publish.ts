@@ -5,7 +5,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { hiddenObjects } from '../../server/reports.ts';
 import type { DraftStore } from '../../server/storage.ts';
-import { factsOfApproved, listApproved, readFilesOf } from './approved.ts';
+import { factsOfApproved, listApproved, readFilesOf, sortOut, type Bad } from './approved.ts';
 import type { CheckedObject } from './index.ts';
 import { HIDDEN_KEY, hiddenBytes, RELEASE_LIMITS, WITHDRAWN_KEY, type Changes } from './release-format.ts';
 import { folderSource } from './release-source.ts';
@@ -16,7 +16,7 @@ import { isWithdrawn, listWithdrawn, startWithdrawn } from './withdrawn.ts';
 export interface PublishOptions {
   pool: Pool;
   /** The private storage of the uploads. */
-  drafts: Pick<DraftStore, 'getBytes'>;
+  drafts: Pick<DraftStore, 'getBytes' | 'head'>;
   /** Where the releases are. */
   target: ReleaseStore;
   /** The objects of Git. */
@@ -35,6 +35,8 @@ export interface Published {
   /** What was, or would be, written beside the release. */
   lists: string[];
   hidden: string[];
+  /** Objects of accounts that are not in the release, although they should be: somebody must look at them. */
+  bad: Bad[];
   notes: string[];
 }
 
@@ -80,30 +82,35 @@ async function run({ pool, drafts, target, own, without, yes }: PublishOptions):
 
   const { rows, notes } = await listApproved(pool, without, hidden);
   const gone = isWithdrawn(await listWithdrawn(source));
-  const withdrawn: string[] = [];
+  const withdrawn = new Set<string>();
   const stays = (facts: ObjectFacts): boolean => {
     if (!gone(facts)) return true;
-    withdrawn.push(facts.object.id);
+    withdrawn.add(facts.object.id);
     return false;
   };
   const ofGit = own.filter(({ object }) => !hidden.includes(object.id)).filter((checked) => stays(factsOf(checked)));
-  const known = factsOfApproved(rows);
-  let others: CheckedObject[] | undefined;
-  let facts: ObjectFacts[];
-  if (known) facts = known.filter(stays);
-  else {
-    others = (await readFilesOf(drafts, rows)).filter((checked) => stays(factsOf(checked)));
-    facts = others.map(factsOf);
-  }
-  if (withdrawn.length) notes.push(`left out, because the model is withdrawn: ${withdrawn.join(', ')}`);
+  // one bad object of an account is left out, and all others go on
+  const sorted = sortOut(rows, new Set(ofGit.map(({ object }) => object.id)));
+  const bad = [...sorted.bad];
+  const known = sorted.rows.map((row) => ({ row, facts: factsOfApproved(row) })).filter(({ facts }) => !facts || stays(facts));
+  const result = (changes?: Changes, saved?: Saved): Published => {
+    if (withdrawn.size) notes.push(`left out, because the model is withdrawn: ${[...withdrawn].join(', ')}`);
+    return { changed: lists.length > 0 || !!changes, changes, saved, lists, hidden, bad, notes };
+  };
 
-  const changes = await pendingChanges(source, contentsOf(joined(ofGit.map(factsOf), facts)));
-  if (!changes) return { changed: lists.length > 0, lists, hidden, notes };
+  const ofGitFacts = ofGit.map(factsOf);
+  const facts = known.flatMap((one) => one.facts ?? []);
+  // the files are read only when something is new, or when the database does not know enough
+  if (facts.length === known.length && !(await pendingChanges(source, contentsOf(joined(ofGitFacts, facts))))) return result();
+  const read = await readFilesOf(drafts, known.map(({ row }) => row));
+  bad.push(...read.bad);
+  const others = read.objects.filter((checked) => stays(factsOf(checked)));
+  if (bad.length && !ofGit.length && !others.length) throw new Error(`no object is left for a release, so the last one stays. ${bad.map(({ id, why }) => `${id}: ${why}`).join('. ')}`);
+  const changes = await pendingChanges(source, contentsOf(joined(ofGitFacts, others.map(factsOf))));
+  if (!changes) return result();
   const releases = (await listReleases(source)).length;
   if (releases >= RELEASE_LIMITS.releases * 0.9) notes.push(`the storage has ${releases} releases, and ${RELEASE_LIMITS.releases} is the end`);
-  if (!yes) return { changed: true, changes, lists, hidden, notes };
-  const taken = new Set(facts.map(({ object }) => object.id));
-  others ??= await readFilesOf(drafts, rows.filter(({ slug }) => taken.has(slug)));
+  if (!yes) return result(changes);
   const saved = await writeRelease(target, joined(ofGit, others));
-  return { changed: true, changes: saved.changes, saved, lists, hidden, notes };
+  return result(saved.changes, saved);
 }

@@ -385,13 +385,27 @@ npm run objects -- publish --production --yes      # with the settings of .env
 ```
 
 - **It always takes the objects of the accounts,** like `release --accounts`, and leaves out what is hidden, what is withdrawn (also without `--without`) and what is of a blocked account. A note names the last two.
-- **A new release only when something changed.** To find that out it asks the database, and reads the three lists of the storage and `objects/`. It reads no model.
+- **A new release only when something changed.** To find that out it asks the database, and reads the three lists of the storage and `objects/`. It reads the files of the approved objects only when something is new, also without `--yes`.
 - **First what takes away:** `hidden.json` is written before the release, so it counts also when the release fails. It also writes an empty `withdrawn.json` when there is none: many storages answer 403 and not 404 for a file that does not exist, and a game that cannot read the list takes nothing.
 - **Safe to repeat, and safe when two run at once:** the second one changes nothing and ends with 1. The list of the releases is written last. When somebody withdraws an object in the middle of a run, the run stops, and the model does not come back.
-- **One bad object stops the release:** a file that is not the approved one, an object that does not pass the check any more, or the same id in `objects/` and in an account. The message names it. Correct it, hide it, or use `--without <id>`. Until then the games keep the last release.
-- **Exit code:** 0 it is done, also when nothing changed; 1 it stopped; 2 the settings are wrong. In a timer, look at the code and at the text: without a change there is none.
+- **One bad object of an account does not stop the others.** It is left out when one of its files is missing or is not the approved one, when it does not pass the check any more, or when its id is in `objects/` too (then the one of `objects/` goes on). The release is made without it, and the command names it and ends with 1. See [An object that was left out](#an-object-that-was-left-out). A bad object of `objects/` still stops everything: the check of a pull request finds it first.
+- **A storage or a database that does not work stops everything,** and the last release stays: an answer that does not come, an error for a single file, or a private storage that has not one of the files (a wrong or an empty bucket). So no object goes out of the games because the storage was down for a moment.
+- **Exit code:** 0 it is done, also when nothing changed; 1 it stopped, or it left out a bad object; 2 the settings are wrong. A timer must tell a person when the code is not 0. Without a change and without a bad object, `--quiet` prints nothing.
 - **Settings:** those of the accounts and of the storage of the uploads, which it only reads, and the storage of the releases with `S3_ENDPOINT`, `S3_BUCKET`, `S3_PUBLISH_…` (`.env.example`). That one must give single files to everybody without a key, so never use the one of the uploads: the command refuses it. `STORAGE=local` with `LOCAL_STORAGE_DIR` takes a folder on this computer.
 - A list has at most 1000 releases. From 900 on, a note says so.
+
+#### An object that was left out
+
+It is not in the new release, so the games lose it when they had it. It does not come back by itself, and nobody but you hears of it. **Each run names it again and ends with 1, until you do one of these:**
+
+| What the command says | What you do |
+|---|---|
+| A file is not the approved one, or it is missing | Put the file back into the private storage. The table `files` has its name (`key`) and its `sha256`. A model and a text of a licence are also in the storage of the releases, under their hash (`files/<aa>/<sha256>.glb`), when an older release had the object. Without a copy, ask the author to send the object again as a new version, and approve it |
+| It does not pass the check any more | The standard has changed. Ask the author for a new version, or make one, and approve it |
+| The same id is in `objects/` too | Decide which one stays. Take the folder out of `objects/` with a pull request, or use `--without <id>` for the one of the account. Do not hide it: that counts for the id, so for both |
+| Its files are not the version that was approved | Somebody or something changed the database. Look at what happened first, then as for a missing file |
+
+The next run takes a corrected object back by itself. When it must stay out, say so: hide it on the page of the reports, or give `--without <id>` to the timer. Then the code is 0 again. While a bad object waits for you, each run reads the files of all approved objects again, so it takes longer than usual.
 
 ### Withdraw an object
 

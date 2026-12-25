@@ -187,7 +187,7 @@ async function save(store: ReleaseStore, contents: Contents, whole: Release | un
   const places = new Map(contents.places.map(({ id, place }) => [id, place]));
   for (const { files: own, ...object } of contents.objects) {
     const place = places.get(object.id);
-    const parts = new Map<string, Uint8Array>([[OBJECT_JSON, new TextEncoder().encode(JSON.stringify({ format: OBJECT_FORMAT, version: OBJECT_VERSION, ...object, ...(place ? { place } : {}) }))]]);
+    const parts = new Map<string, Uint8Array>([[OBJECT_JSON, recordBytes(object, place)]]);
     const fresh: [string, Uint8Array][] = [];
     for (const name of OBJECT_FILES) {
       const file = own[name];
@@ -198,8 +198,8 @@ async function save(store: ReleaseStore, contents: Contents, whole: Release | un
       if (!old) fresh.push([key, body]);
       parts.set(name, body);
     }
-    const [problem] = checkFiles(parts, object.id).problems;
-    if (problem) throw new Error(`${object.id} does not pass the check of the object standard: ${problem.where}: ${problem.problem}`);
+    const problem = problemOfParts(parts, object.id);
+    if (problem) throw new Error(`${object.id} ${problem}`);
     for (const [key, body] of fresh) await putNew(key, body);
   }
   // only now: the credits are made of fields that passed the check
@@ -220,6 +220,13 @@ async function save(store: ReleaseStore, contents: Contents, whole: Release | un
   return { id: release.id, objects: release.objects.length, added, changes, files, bytes };
 }
 
+/** The object.json that a game makes of a release: the fields of the index, and the place. */
+const recordBytes = (object: Omit<ReleasedObject, 'files'>, place: PlaceRecord['place'] | undefined): Uint8Array => new TextEncoder().encode(JSON.stringify({ format: OBJECT_FORMAT, version: OBJECT_VERSION, ...object, ...(place ? { place } : {}) }));
+function problemOfParts(parts: ReadonlyMap<string, Uint8Array>, id: string): string | undefined {
+  const [problem] = checkFiles(new Map(parts), id).problems;
+  return problem && `does not pass the check of the object standard: ${problem.where}: ${problem.problem}`;
+}
+
 /** An approved object without the bytes of its files. */
 export interface ObjectFacts {
   object: ObjectFile;
@@ -227,6 +234,25 @@ export interface ObjectFacts {
   files: ReleasedObject['files'];
 }
 export const factsOf = ({ object, files }: CheckedObject): ObjectFacts => ({ object, files: Object.fromEntries(OBJECT_FILES.flatMap((name) => (files.has(name) ? [[name, fileOf(files.get(name)!)]] : []))) as unknown as ReleasedObject['files'] });
+
+/** Why no release takes an object with these fields and sizes; undefined when it can be in one. */
+export function problemOfFacts({ object, files }: ObjectFacts): string | undefined {
+  // lists in lists grow in the index, and an index that is too large to read would stop every later release
+  if (!fitsIndex(object)) return `the fields of its ${OBJECT_JSON} are longer than ${OWN_LIMITS.fields / 1024} kB in a release`;
+  if ((files[LICENCE_TXT]?.size ?? 0) > RELEASE_LIMITS.licenceText) return `${LICENCE_TXT} is larger than ${RELEASE_LIMITS.licenceText / 1024} kB`;
+  return undefined;
+}
+/** The same with its files, checked as a game gets them. What this takes, `save` does not refuse. */
+export function problemOfObject(checked: CheckedObject): string | undefined {
+  const facts = factsOf(checked);
+  const problem = problemOfFacts(facts);
+  if (problem) return problem;
+  const { objects, places } = contentsOf([facts]);
+  const { files, ...object } = objects[0]!;
+  const parts = new Map([[OBJECT_JSON, recordBytes(object, places[0]?.place)] as const, ...OBJECT_FILES.flatMap((name) => (files[name] ? [[name, checked.files.get(name)!] as const] : []))]);
+  const wrong = problemOfParts(parts, object.id);
+  return wrong && `it ${wrong}`;
+}
 
 /** What a release of these objects says. */
 export function contentsOf(facts: readonly ObjectFacts[]): Contents {
@@ -236,11 +262,10 @@ export function contentsOf(facts: readonly ObjectFacts[]): Contents {
   const objects = facts
     .toSorted((a, b) => (a.object.id < b.object.id ? -1 : 1))
     .map(({ object, files }) => {
-      // lists in lists grow in the index, and an index that is too large to read would stop every later release
-      if (!fitsIndex(object)) throw new Error(`${object.id}: the fields of its ${OBJECT_JSON} are longer than ${OWN_LIMITS.fields / 1024} kB in a release`);
+      const problem = problemOfFacts({ object, files });
+      if (problem) throw new Error(`${object.id}: ${problem}`);
       const country = countryOf(object);
       if (object.place) places.push({ id: object.id, ...(country ? { country } : {}), place: object.place });
-      if ((files[LICENCE_TXT]?.size ?? 0) > RELEASE_LIMITS.licenceText) throw new Error(`${object.id}: ${LICENCE_TXT} is larger than ${RELEASE_LIMITS.licenceText / 1024} kB`);
       const own = OBJECT_FILES.flatMap((name) => (files[name] ? [[name, { sha256: files[name].sha256, size: files[name].size }] as const] : []));
       const fields = INDEX_FIELDS.map((field) => [field, object[field as keyof typeof object]] as const);
       return Object.fromEntries([...fields, ['files', Object.fromEntries(own)]]) as unknown as ReleasedObject;

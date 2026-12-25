@@ -46,7 +46,8 @@ is hidden and withdrawn. Without --yes it only shows what it would do. Safe to r
   --yes              Do it.
   --quiet            Print nothing when nothing changed.
   --root, --without  As for release.
-Exit code: 0 done, 1 it stopped, 2 the settings are wrong.
+An object of an account that is wrong by itself (a lost file, the same id in objects/) is left out, and all others go on.
+Exit code: 0 done, 1 it stopped or left out such an object, 2 the settings are wrong.
 
 compare: shows what is new, changed and removed. Without ids: the newest release and the one before it.
 
@@ -172,7 +173,7 @@ async function approvedObjects(without: string[] = [], log: (line: string) => vo
 
 const PUBLISH_OPTIONS: readonly string[] = ['root', 'without', 'test', 'production', 'yes', 'quiet'];
 
-/** 0: done, also when nothing changed. 1: it stopped. 2: the settings are wrong. */
+/** 0: done, also when nothing changed. 1: it stopped, or it left out an object that should be there. 2: the settings are wrong. */
 async function runPublish(values: { root?: string | undefined; without?: string[] | undefined; test?: boolean | undefined; production?: boolean | undefined; yes?: boolean | undefined; quiet?: boolean | undefined }, log: (line: string) => void): Promise<number> {
   const wrong = (why: string): number => (log(`Error: ${why}`), 2);
   const other = Object.keys(values).find((name) => !PUBLISH_OPTIONS.includes(name));
@@ -194,15 +195,19 @@ async function runPublish(values: { root?: string | undefined; without?: string[
   }
   const { publish } = await import('./publish.ts');
   const yes = values.yes === true;
-  const { changed, changes, saved, lists, hidden, notes } = await (async () => publish({ ...accounts, target, own: await readObjects(values.root ?? OBJECTS_FOLDER), without: values.without, yes }))().finally(() => accounts.pool.end());
-  if (!changed && values.quiet) return 0;
+  const { changed, changes, saved, lists, hidden, bad, notes } = await (async () => publish({ ...accounts, target, own: await readObjects(values.root ?? OBJECTS_FOLDER), without: values.without, yes }))().finally(() => accounts.pool.end());
+  // also with --quiet, and in each run until somebody has done something about it
+  for (const { id, why } of bad) log(`${yes ? 'Left out' : 'Would be left out'}: ${id}: ${oneLine(why)}`);
+  if (bad.length) log('The other objects are not touched by this. What to do: README, "An object that was left out".');
+  const code = bad.length ? 1 : 0;
+  if (!changed && values.quiet) return code;
   if (!yes) log('Dry run: nothing is written. Add --yes to do it.');
   if (!changed) log('Nothing changed.');
   for (const key of lists) log(`${yes ? 'Written' : 'Would write'}: ${key}${key === HIDDEN_KEY ? ` (hidden now: ${hidden.join(', ') || 'none'})` : ''}`);
   if (saved) for (const line of savedLines(saved)) log(line);
   else if (changes) for (const line of ['Would make a new release:', ...changeLines(changes)]) log(line);
   for (const note of notes) log(`Note: ${note}`);
-  return 0;
+  return code;
 }
 
 export async function run(argv: string[], log: (line: string) => void = console.log): Promise<number> {

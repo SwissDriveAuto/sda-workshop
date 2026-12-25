@@ -333,6 +333,10 @@ describe('accounts', { skip }, () => {
     assert.deepEqual(await migrate(site.pool), []);
     await assert.rejects(migrate(site.pool, [{ ...files[0]!, sql: `${files[0]!.sql} ` }, ...files.slice(1)]), /changed/);
     await assert.rejects(migrate(site.pool, files.slice(1)), /gone/);
+    // a lower number that comes later, from work at the same time, still runs
+    const late = [{ name: '0000_late.sql', sql: 'create table late (id int)' }, ...files];
+    assert.deepEqual([await migrate(site.pool, late), await migrate(site.pool, late)], [['0000_late.sql'], []]);
+    await site.pool.query("drop table late; delete from migrations where name = '0000_late.sql'");
     // all or nothing
     await assert.rejects(migrate(site.pool, [...files, { name: '9998_a.sql', sql: 'create table half (id int)' }, { name: '9999_b.sql', sql: 'not sql' }]));
     await assert.rejects(site.pool.query('select 1 from half'));

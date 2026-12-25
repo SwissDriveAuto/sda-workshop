@@ -1,4 +1,5 @@
 import { ACCOUNT_PAGE, UPLOADS_PAGE } from './addresses.ts';
+import { gameLinkHtml } from './game-link-html.ts';
 import { text } from './html.ts';
 import type { MessageKey } from './i18n.ts';
 import { REVIEW_LENGTH } from './name-length.ts';
@@ -28,6 +29,7 @@ ${viewHtml()}
 <p id="same-id" class="status" data-state="bad" hidden></p>
 <div id="facts"></div>
 <h3>${text('sourcesUsedTitle')}</h3><div id="sources"></div>
+${gameLinkHtml()}
 <div id="report"></div>
 <h3>${text('reviewFiles')}</h3><p class="hint">${text('reviewFilesHint')}</p><ul id="files" class="links"></ul>
 <div id="earlier" hidden><h3>${text('reviewEarlier')}</h3><ul id="before" class="findings"></ul></div>

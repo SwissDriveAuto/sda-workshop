@@ -1,5 +1,6 @@
 import { CONFIRMATION, CONFIRMATIONS } from '../server/confirmation.ts';
 import { ACCOUNT_PAGE } from './addresses.ts';
+import { gameLinkHtml } from './game-link-html.ts';
 import { escapeHtml, text } from './html.ts';
 import { viewHtml } from './view-html.ts';
 
@@ -31,6 +32,7 @@ ${viewHtml()}
 <div class="field"><label for="place-text">${text('placeLabel')}</label><input id="place-text" type="text" required maxlength="500" autocomplete="off" aria-describedby="place-hint" /><p class="hint" id="place-hint">${text('placeHint')} ${text('placeNoHouse')}</p></div>
 <p id="place-status" class="status" role="status"></p>
 <p class="buttons"><button type="submit">${text('placeSet')}</button></p></form>
+${gameLinkHtml()}
 <p class="buttons"><button type="button" id="delete" aria-expanded="false" aria-controls="confirm">${text('draftDelete')}</button></p>
 <div id="confirm" class="card" hidden><p id="delete-question"></p><p class="buttons"><button type="button" id="delete-yes">${text('deleteYes')}</button><button type="button" id="delete-no">${text('deleteNo')}</button></p></div>
 </div></div></section>

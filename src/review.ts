@@ -3,6 +3,7 @@ import { problemText, type Answer } from './account-text.ts';
 import { GALLERY } from './addresses.ts';
 import { bytesText } from './bytes.ts';
 import { byId, element } from './dom.ts';
+import { hideGameLink, showGameLink } from './game-link.ts';
 import { foreign } from './html.ts';
 import { t } from './i18n.ts';
 import { isKindName, KIND_NAME } from './kinds.ts';
@@ -125,6 +126,7 @@ async function showOne(mine: number, id: string): Promise<void> {
   facts.replaceChildren();
   sources.replaceChildren();
   sameId.hidden = true;
+  hideGameLink();
   approve.disabled = false;
   showModel(review.name, review.files);
   void checkId(review);
@@ -138,6 +140,7 @@ async function showOne(mine: number, id: string): Promise<void> {
   facts.innerHTML = factsHtml([['factId', '<code></code>'], ...objectFacts(object)]);
   facts.querySelector('code')!.textContent = object.id;
   sources.innerHTML = sourcesHtml(object.sources);
+  void showGameLink({ review: review.id }, object);
 }
 /** The objects of the site come from Git, not from the database: the server does not know their ids. */
 async function checkId(review: Review): Promise<void> {

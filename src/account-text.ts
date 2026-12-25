@@ -34,6 +34,7 @@ export const PROBLEMS: Readonly<Record<string, MessageKey>> = {
   own: 'problemOwn',
   'review-text': 'problemReviewText',
   approved: 'problemApproved',
+  'no-place': 'problemNoPlace',
   offline: 'problemOffline',
   storage: 'problemStorage',
   unreadable: 'checkUnreadable',

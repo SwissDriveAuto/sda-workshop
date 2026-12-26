@@ -351,7 +351,7 @@ export const en = {
   draftHidden: 'A maintainer has hidden this object. It is in no new release and not in the gallery.',
   reportsTitle: 'Reports',
   reportsNotYou: 'This page is for the maintainers of the workshop.',
-  reportsIntro: 'A hidden object is out of the gallery at once, and out of the next release. Nothing is deleted: you can undo every step here. A game that has the object already keeps it, until the object is withdrawn.',
+  reportsIntro: 'A hidden object is out of the gallery at once, and out of the next release. Nothing is deleted: you can undo every step here. A game that has the object already stops showing it after the next release run. Only a withdrawal deletes its model, and nobody can undo that.',
   reportsNone: 'Nobody has reported anything.',
   reportsOpen: 'New reports',
   reportsHidden: 'Hidden objects',

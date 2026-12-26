@@ -88,14 +88,16 @@ export const inboxOf = (email: string): string => email.replace(/\+[^@]*@/, '@')
 /** The hashes that a blocked address can have: of its inbox, and of the address itself in rows from before the inbox counted. */
 const blockedHashes = (secret: string, email: string): string[] => [inboxOf(email), email].map((one) => keyed(secret, 'blocked', one));
 
+/** The blocked accounts of the inbox of this address, also under another address. */
+export async function blockedOfInbox(pool: Pool, email: string): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>("select u.id from profiles p join users u on u.id = p.user_id where p.blocked and regexp_replace(u.email, '\\+[^@]*@', '@') = $1 order by u.email", [inboxOf(email)]);
+  return rows.map(({ id }) => id);
+}
+
 /** Whether the inbox of this address has a blocked account, or had one that was deleted less than a year ago. */
 export async function isBlockedAddress(pool: Pool, secret: string, email: string): Promise<boolean> {
-  const { rowCount } = await pool.query(
-    `select 1 from blocked_addresses where address = any($1) and ends_at > now()
-     union all select 1 from profiles p join users u on u.id = p.user_id where p.blocked and regexp_replace(u.email, '\\+[^@]*@', '@') = $2 limit 1`,
-    [blockedHashes(secret, email), inboxOf(email)],
-  );
-  return !!rowCount;
+  const { rowCount } = await pool.query('select 1 from blocked_addresses where address = any($1) and ends_at > now()', [blockedHashes(secret, email)]);
+  return !!rowCount || (await blockedOfInbox(pool, email)).length > 0;
 }
 /** Lets the address of a blocked account that was deleted in again; false when there is no such address. */
 export async function forgetBlockedAddress(pool: Pool, secret: string, email: string): Promise<boolean> {

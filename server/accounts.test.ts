@@ -1,6 +1,8 @@
 /** The accounts with a real Postgres (`test-site.ts`). All people are made up. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 import { CODE, RULES, type Rules } from './limits.ts';
 import { MailError } from './mail.ts';
@@ -401,6 +403,32 @@ describe('accounts', { skip }, () => {
     assert.deepEqual([await mails(first), await mails(P1), await mails('person-1+c@example.test'), await mails(P2)], [0, 0, 0, 1]);
     assert.equal(await forgetBlockedAddress(site.pool, SECRET, first), true);
     assert.equal(await mails(P1), 1);
+  });
+
+  test('the command "unblock" finds the blocked accounts of an inbox under another address, and never shows an address', async () => {
+    const unblock = (yes: string) => {
+      const { stdout, stderr, status } = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'tools', 'accounts', 'main.ts'), 'unblock', P1], { input: yes, encoding: 'utf8', timeout: 20_000, env: { ...process.env, DATABASE_URL: site.pool.options.connectionString, ACCOUNTS_SECRET: SECRET } });
+      assert.doesNotMatch(stdout + stderr, /@/);
+      return { status, text: stdout + stderr };
+    };
+    const other = 'person-1+a@example.test';
+    const who = browser();
+    await who.signIn(other);
+    await who.send('PUT', '/api/me/name', { name: 'Person One' });
+    const { userId } = (await accountOf(site.pool, other))!;
+    await setBlocked(site.pool, userId, true);
+    assert.match(unblock('n\n').text, /Nothing changed/);
+    assert.equal((await accountOf(site.pool, other))!.blocked, true);
+    const { status, text } = unblock('y\n');
+    assert.equal(status, 0, text);
+    assert.match(text, /"Person One" \(contributor, blocked\).*another address of the same inbox/);
+    assert.match(text, /Done\./);
+    assert.equal((await accountOf(site.pool, other))!.blocked, false);
+    assert.match(unblock('y\n').text, /no blocked account.*Nothing changed/s);
+    await setBlocked(site.pool, userId, true);
+    await deleteAccount(site.pool, SECRET, userId);
+    assert.match(unblock('y\n').text, /Done\./);
+    assert.equal(await number('blocked_addresses'), 0);
   });
 
   test('a session ends after its time, and old rows are deleted with the next code', async () => {

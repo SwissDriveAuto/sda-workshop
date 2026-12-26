@@ -50,7 +50,7 @@ export function readEmail(value: unknown): string | undefined {
   return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(email) ? email : undefined;
 }
 
-export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (line) => console.error(line) }: AppOptions): App {
+export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (line) => console.error(line) }: AppOptions): App & { /** Each as "METHOD address". */ routes: readonly string[] } {
   /** Only the kind of the error: its message or its details can hold an address. */
   const logError = (where: string, error: unknown): void => {
     const code = (error as { code?: unknown } | null)?.code;
@@ -58,7 +58,7 @@ export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (lin
   };
   const routes = accounts ? accountRoutes(accounts, rules, refusalMs, logError, log) : {};
 
-  return async (request, around) => {
+  const answer: App = async (request, around) => {
     const { pathname } = new URL(request.url);
     if (accounts?.store?.serve && pathname.startsWith(FILES)) return accounts.store.serve(request);
     const methods = Object.hasOwn(routes, pathname) ? routes[pathname] : undefined;
@@ -75,6 +75,7 @@ export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (lin
       return FOR_GAMES.has(pathname) ? gameRefusal(500, 'server_error').response : refuse(500, 'server');
     }
   };
+  return Object.assign(answer, { routes: Object.entries(routes).flatMap(([address, methods]) => Object.keys(methods).map((method) => `${method} ${address}`)) });
 }
 
 /** Undefined when it is too large. */

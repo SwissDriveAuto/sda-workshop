@@ -73,6 +73,7 @@ export function testSite() {
     });
     const work: Promise<void>[] = [];
     const self = {
+      routes: app.routes,
       cookie: '',
       /** The one that belongs to the last code. */
       codeCookie: '',

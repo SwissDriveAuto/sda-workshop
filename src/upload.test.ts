@@ -62,6 +62,9 @@ test('the storage refuses, or does not answer', async () => {
 test('the check is asked again after a broken connection and while it runs, but not for ever', async () => {
   answers([201, PLACE], [200, {}], new Error('gone'), [409, { problem: 'busy' }], [200, { object: 'o1' }]);
   assert.deepEqual(await sendZip(zip, 1, undefined, 0), { object: 'o1' });
+  // a short fault in the middle of a long check
+  answers([201, PLACE], [200, {}], ...Array.from({ length: 20 }, (): [number, object] => [409, { problem: 'busy' }]), new Error('gone'), [409, { problem: 'busy' }], [200, { object: 'o1' }]);
+  assert.deepEqual(await sendZip(zip, 1, undefined, 0), { object: 'o1' });
   // a check that goes on can take most of a minute, a connection that is gone is said earlier
   for (const [answer, problem, times] of [[[409, { problem: 'busy' }], 'busy', 30], [new Error('gone'), 'offline', 6]] as [[number, object] | Error, string, number][]) {
     const asked = answers([201, PLACE], [200, {}], ...Array.from({ length: 50 }, () => answer));

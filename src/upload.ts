@@ -6,7 +6,7 @@ import { send } from './request.ts';
 /** The draft, or what the check of the server found, or a refusal. */
 export type Sent = { object: string } | { problems: Finding[]; notes: Finding[] } | { answer: Answer };
 
-/** How often it asks for the check: `busy` for as long as one can take. */
+/** How often it asks for the check, counted apart: `busy` for as long as one can take. */
 const TRIES: Readonly<Record<string, number>> = { busy: 30, offline: 6 };
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -28,11 +28,14 @@ export async function sendZip(file: Blob, confirmation: number, object: string |
     return { answer: { ok: false, body: { problem: 'offline' } } };
   }
   // the same question gets the same answer, so it can be asked again after a broken connection
-  for (let tries = 1; ; tries++) {
+  const tries: Record<string, number> = {};
+  for (;;) {
     const checked = await send('POST', '/api/uploads/check', { id });
     if (checked.ok) return { object: String(checked.body.object) };
     if (checked.body.report) return checked.body.report as { problems: Finding[]; notes: Finding[] };
-    if (tries >= (TRIES[String(checked.body.problem)] ?? 0)) return { answer: checked };
+    const problem = String(checked.body.problem);
+    tries[problem] = (tries[problem] ?? 0) + 1;
+    if (tries[problem] >= (TRIES[problem] ?? 0)) return { answer: checked };
     await pause(waitMs);
   }
 }

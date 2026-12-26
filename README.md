@@ -231,7 +231,7 @@ With the uploads on, the gallery also shows the approved objects of the accounts
 
 | Address | What it does |
 |---|---|
-| `GET /api/objects` | For everybody: what a card of the gallery needs, for at most 1000 objects |
+| `GET /api/objects` | For everybody: what a card of the gallery needs, for at most 1000 objects. A server gives the same list for 5 seconds |
 | `GET /api/object?id=…` | For everybody: one object with its fields and the addresses of its files |
 
 ## See a draft in a game
@@ -340,7 +340,7 @@ Everybody can report an object, also without an account. A maintainer reads the 
 
 | | Hide | [Withdraw](#withdraw-an-object) |
 |---|---|---|
-| Gallery and page of the object | Gone at once, in the browser | Gone after the next build without its folder |
+| Gallery and page of the object | Gone at once, in the browser. The cards of the objects of accounts go within 5 seconds | Gone after the next build without its folder |
 | Next release (`publish`, `release --accounts`) | Without it | Without it |
 | Releases that exist | Still have it | Its model is deleted |
 | A game that has the object already | Does not show it after its next look at `hidden.json`, which the next `publish` writes | Takes it out, because `withdrawn.json` names the model |

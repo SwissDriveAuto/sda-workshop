@@ -1,5 +1,5 @@
 /** The addresses for everybody (the approved objects, the list of what is hidden, a report) and those of the maintainers. */
-import { galleryObject, galleryObjects } from './gallery.ts';
+import { galleryObject, keptGallery } from './gallery.ts';
 import { json, Refusal, type Call, type Routes } from './http.ts';
 import { atLeast, type Profile } from './profiles.ts';
 import { act, addReport, blockAuthor, hiddenObjects, isAction, maintainerOrRefuse, objectIn, readReport, reportedObjects } from './reports.ts';
@@ -17,7 +17,7 @@ export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, 
   const { pool } = uploads;
   return {
     '/api/objects': {
-      GET: async () => json(200, { objects: await galleryObjects(uploads) }),
+      GET: async () => json(200, { objects: await keptGallery(uploads) }),
     },
     '/api/object': {
       GET: async ({ request }) => {

@@ -25,6 +25,8 @@ export interface Uploads {
   inspect?: Inspect | undefined;
   /** For the tests: another way to draw a picture. */
   draw?: ((glb: Uint8Array) => Promise<unknown>) | undefined;
+  /** For the tests: another time than `GALLERY_SECONDS`. */
+  gallerySeconds?: number | undefined;
   /** A line for the person who runs the site. */
   log?: ((line: string) => void) | undefined;
 }

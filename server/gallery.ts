@@ -5,7 +5,7 @@
 import { LICENCE_TXT, MODEL_GLB, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { ANONYMOUS } from '../src/object-list.ts';
 import { Refusal } from './http.ts';
-import { FILE_SECONDS, GALLERY_LIST } from './limits.ts';
+import { FILE_SECONDS, GALLERY_LIST, GALLERY_SECONDS } from './limits.ts';
 import type { DraftStore } from './storage.ts';
 import { signedFiles, type SignedFile, type Uploads } from './uploads.ts';
 
@@ -46,7 +46,7 @@ function pictureAddress(store: DraftStore, key: string): Promise<string> {
 /** What a card of the gallery needs. */
 export type GalleryObject = Pick<ObjectFile, 'id' | 'kind' | 'name' | 'author' | 'licence' | 'real' | 'place'> & { /** The address of its picture; null without one. */ picture: string | null };
 /** The newest first, when there are more than the list holds. */
-export async function galleryObjects({ pool, store }: Uploads): Promise<GalleryObject[]> {
+async function galleryObjects({ pool, store }: Uploads): Promise<GalleryObject[]> {
   const { rows } = await pool.query<Row>(`select * from (${NEWEST} ${ORDER}) n where object is not null and not hidden order by decided_at desc limit $1`, [GALLERY_LIST]);
   return Promise.all(
     rows.map(async (row) => {
@@ -54,6 +54,18 @@ export async function galleryObjects({ pool, store }: Uploads): Promise<GalleryO
       return { id, kind, name, author, licence, real, ...(place ? { place: { map: place.map, at: place.at, heading: place.heading } } : {}), picture: row.picture && (await pictureAddress(store, row.picture)) };
     }),
   );
+}
+
+const lists = new WeakMap<DraftStore, { list: Promise<GalleryObject[]>; until: number }>();
+/** The same list for all who ask within some seconds: it reads much, and everybody may ask as often as they want. */
+export function keptGallery(uploads: Uploads): Promise<GalleryObject[]> {
+  const { store, gallerySeconds = GALLERY_SECONDS } = uploads;
+  const kept = lists.get(store);
+  if (kept && kept.until > performance.now()) return kept.list;
+  const list = galleryObjects(uploads);
+  lists.set(store, { list, until: performance.now() + gallerySeconds * 1000 });
+  list.catch(() => lists.delete(store));
+  return list;
 }
 
 export interface ShownObject {

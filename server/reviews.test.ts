@@ -424,6 +424,17 @@ describe('reviews', { skip }, () => {
     assert.deepEqual([await picture(), signed], [first, 1]);
   });
 
+  test('the list of the gallery is kept for some seconds, for all who ask', async ({ mock }) => {
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    const query = mock.method(site.pool, 'query');
+    const reads = () => query.mock.calls.filter(({ arguments: [text] }) => /decided_at desc limit/.test(String(text))).length;
+    const names = async (gallerySeconds?: number) => ((await site.browser({ store, ...(gallerySeconds ? { gallerySeconds } : {}) }).send('GET', '/api/objects')).body.objects as { id: string }[]).map(({ id }) => id);
+    assert.deepEqual([await names(60), ...(await Promise.all([names(60), names(60)]))], [[], [], []]);
+    assert.equal(reads(), 1);
+    await approved(author, moderator);
+    assert.deepEqual([await names(60), reads()], [[], 1]);
+  });
+
   test('without a picture the approval counts all the same, and the daily cleaning tries again', async () => {
     const good = await drawAlone(model);
     const wrong = Buffer.from(good);

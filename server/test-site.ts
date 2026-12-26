@@ -37,6 +37,8 @@ export interface BrowserOptions {
   games?: readonly Game[];
   /** Without it, no picture is drawn. */
   draw?: Accounts['draw'];
+  /** Without it, the list of the gallery is always new. */
+  gallerySeconds?: number;
 }
 
 /** Call it inside of `describe`: the tables are in a schema of their own, empty before each test, and gone at the end. */
@@ -71,9 +73,9 @@ export function testSite() {
   });
 
   /** A browser with its cookies. `settled` is done when the work after the answers is, also of the other browsers. */
-  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning, gameUrl, games, draw = async () => undefined }: BrowserOptions = {}) {
+  function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning, gameUrl, games, draw = async () => undefined, gallerySeconds = 0 }: BrowserOptions = {}) {
     const app = createApp({
-      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console', ...(gameUrl ? { gameUrl } : {}), ...(games ? { games } : {}) }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning, draw },
+      accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console', ...(gameUrl ? { gameUrl } : {}), ...(games ? { games } : {}) }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning, draw, gallerySeconds },
       ...(rules ? { rules } : {}),
       refusalMs: 0,
       log: (line) => site.logs.push(line),

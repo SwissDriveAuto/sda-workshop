@@ -44,10 +44,13 @@ export interface AppOptions {
 
 const MAX_BODY = 4096;
 
-/** The address as it is stored, or undefined. The library checks it again. */
+/**
+ * The address as it is stored, or undefined. The library checks it again, but only after the answer: so everything that
+ * it refuses (`z.email()`) must be refused here, or a person waits for a code that never comes.
+ */
 export function readEmail(value: unknown): string | undefined {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(email) ? email : undefined;
+  return email.length <= 254 && /^(?=[^@]{1,64}@)(?:[a-z0-9_'+-]+\.)*[a-z0-9_'+-]*[a-z0-9_+-]@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(email) ? email : undefined;
 }
 
 export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (line) => console.error(line) }: AppOptions): App & { /** Each as "METHOD address". */ routes: readonly string[] } {

@@ -213,6 +213,10 @@ describe('accounts', { skip }, () => {
     assert.equal((await site.browser().send('POST', '/api/sign-in/code', { email: 'person-2+a@example.test' })).status, 202);
   });
 
+  test('every address that is taken gets its code', async () => {
+    for (const [i, email] of ["o'neil@example.test", 'a_b-c.d+e@mail.example.test', '-a@example.test', '+a@example.test', `${'a'.repeat(64)}@1-a.example.test`].entries()) await browser({ ip: `198.51.100.${i}` }).signIn(email);
+  });
+
   test('ten codes and thirty tries in an hour for one network', async () => {
     const one = browser({ ip: '2001:db8:1:2::1' });
     const neighbour = browser({ ip: '2001:db8:1:2:ffff::9' });

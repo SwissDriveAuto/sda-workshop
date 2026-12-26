@@ -1,8 +1,9 @@
 /** One version of an object on a page: its 3D view, and its object.json. */
-import type { ObjectFile } from 'your-map-your-rules/tools/object-check';
+import type { ObjectFile, ObjectPlace } from 'your-map-your-rules/tools/object-check';
 import { byId } from './dom.ts';
 import { foreign } from './html.ts';
 import { t } from './i18n.ts';
+import { send } from './request.ts';
 import { openView } from './view.ts';
 
 export interface VersionFile {
@@ -42,4 +43,11 @@ export async function readObject(files: readonly VersionFile[]): Promise<ObjectF
   } catch {
     return undefined;
   }
+}
+
+/** The place of the newest version of a draft: null when it has none, undefined when that cannot be read. */
+export async function lastPlace(id: string): Promise<ObjectPlace | null | undefined> {
+  const answer = await send('GET', `/api/draft?id=${encodeURIComponent(id)}`);
+  const object = answer.ok ? await readObject(answer.body.files as VersionFile[]) : undefined;
+  return object && (object.place ?? null);
 }

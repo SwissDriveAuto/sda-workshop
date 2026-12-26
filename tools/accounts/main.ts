@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { readEmail } from '../../server/app.ts';
 import { openDatabase } from '../../server/db.ts';
 import { migrate } from '../../server/migrate.ts';
-import { accountOf, deleteAccount, forgetBlockedAddress, isRole, profileOf, ROLES, setBlocked, setRole } from '../../server/profiles.ts';
+import { accountOf, blockedOfInbox, deleteAccount, forgetBlockedAddress, isBlockedAddress, isRole, profileOf, ROLES, setBlocked, setRole } from '../../server/profiles.ts';
 import { keyed } from '../../server/keyed.ts';
 import { readSecret, readStorage } from '../../server/settings.ts';
 import { openStorage } from '../../server/storage.ts';
@@ -16,7 +16,7 @@ const USAGE = `Usage: npm run accounts -- <command>
   pictures                   draw the pictures of approved objects that have none, for example after a drawing that failed
   role <address> <role>      give a role: ${ROLES.join(', ')}
   block <address>            block an account and end its sessions
-  unblock <address>          let a blocked account in again, also after it was deleted
+  unblock <address>          let the blocked accounts of an inbox in again, also after one was deleted
   delete <address> [keep-name]
                              delete an account, for a person who asks for it. Of a blocked one, a hash of the address stays for a year.
                              Approved objects stay, by "Anonymous contributor", or with their name when the person wants that
@@ -88,22 +88,32 @@ async function run([command, address, role]: string[]): Promise<string> {
     // no answer repeats the address
     const email = readEmail(address) ?? stop('This is not an e-mail address.');
     const account = await accountOf(pool, email);
-    if (!account && command === 'unblock') {
-      await ask(`There is no account with this address. If a blocked one was deleted in the database ${where}, may the person come back?`);
+    const describe = async (userId: string): Promise<string> => {
+      const profile = await profileOf(pool, userId);
+      return `the account "${profile.name ?? 'without a name'}" (${profile.role}${profile.blocked ? ', blocked' : ''}) in the database ${where}`;
+    };
+    if (command === 'unblock') {
+      // a block counts for the whole inbox, so each of its blocked accounts keeps the person out
+      const blocked = await blockedOfInbox(pool, email);
+      for (const userId of blocked) {
+        await ask(`Unblock ${await describe(userId)}${userId === account?.userId ? '' : ', which has another address of the same inbox'}?`);
+        await setBlocked(pool, userId, false);
+      }
+      if (blocked.length) return (await isBlockedAddress(pool, secret, email)) ? 'Done. A blocked account of this inbox that was deleted still keeps the person out: run the same command again.' : 'Done.';
+      await ask(`This inbox has no blocked account. If a blocked one was deleted in the database ${where}, may the person come back?`);
       return (await forgetBlockedAddress(pool, secret, email)) ? 'Done.' : 'There was no blocked one either. Nothing changed.';
     }
     if (!account) return stop('There is no account with this address. The person must sign in once.');
-    const profile = await profileOf(pool, account.userId);
-    const person = `the account "${profile.name ?? 'without a name'}" (${profile.role}${profile.blocked ? ', blocked' : ''}) in the database ${where}`;
+    const person = await describe(account.userId);
     if (command === 'role' && isRole(role!)) {
       await ask(`Give the role ${role} to ${person}?`);
-      await setRole(pool, profile.id, role, null);
+      await setRole(pool, (await profileOf(pool, account.userId)).id, role, null);
     } else if (command === 'delete') {
       await ask(`Delete ${person} for ever?${role === 'keep-name' ? ' The name stays on approved objects.' : ''}`);
       await deleteAccount(pool, secret, account.userId, role === 'keep-name');
     } else {
-      await ask(`${command === 'block' ? 'Block' : 'Unblock'} ${person}?`);
-      await setBlocked(pool, account.userId, command === 'block');
+      await ask(`Block ${person}?`);
+      await setBlocked(pool, account.userId, true);
     }
     return 'Done.';
   } finally {

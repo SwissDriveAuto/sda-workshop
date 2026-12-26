@@ -194,11 +194,11 @@ const licences: Plugin = {
 /** The server part, for `npm run dev` and `npm run preview`. */
 const server: Plugin = {
   name: 'workshop-accounts',
-  configureServer: ({ middlewares }) => void middlewares.use(serveAccounts()),
-  configurePreviewServer: ({ middlewares }) => void middlewares.use(serveAccounts()),
+  configureServer: async ({ middlewares }) => void middlewares.use(await serveAccounts()),
+  configurePreviewServer: async ({ middlewares }) => void middlewares.use(await serveAccounts()),
 };
-function serveAccounts(): Connect.NextHandleFunction {
-  const handler = nodeHandler(startApp(process.env));
+async function serveAccounts(): Promise<Connect.NextHandleFunction> {
+  const handler = nodeHandler(startApp(process.env, await entries(OBJECTS_FOLDER)));
   return (request, response, next) => (/^\/api(?:[/?]|$)/.test(request.url ?? '') ? void handler(request, response) : next());
 }
 

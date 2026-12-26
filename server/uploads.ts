@@ -25,6 +25,8 @@ export interface Uploads {
   inspect?: Inspect | undefined;
   /** For the tests: another way to draw a picture. */
   draw?: ((glb: Uint8Array) => Promise<unknown>) | undefined;
+  /** For the tests: another time than `GALLERY_SECONDS`. */
+  gallerySeconds?: number | undefined;
   /** A line for the person who runs the site. */
   log?: ((line: string) => void) | undefined;
 }
@@ -296,7 +298,7 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
       if (!upload.objectId) await db.query('insert into objects (id, profile_id) values ($1, $2)', [objectId, profileId]);
       const { rowCount: added } = await db.query(
         `insert into versions (id, object_id, number, name, kind, bytes, report, object, confirmation, confirmed_at)
-         select $1, $2, (select coalesce(max(number), 0) + 1 from versions where object_id = $2), $3, $4, $5, $6, $7, u.confirmation, u.confirmed_at from uploads u where u.id = $8`,
+         select $1, $2, (select greatest(o.last_number, (select max(number) from versions where object_id = $2)) + 1 from objects o where o.id = $2), $3, $4, $5, $6, $7, u.confirmation, u.confirmed_at from uploads u where u.id = $8`,
         [versionId, objectId, name, kind, bytes, JSON.stringify(report), record && JSON.stringify(readRecord(record.bytes)), upload.id],
       );
       if (!added) throw new Refusal(404, 'not-found');
@@ -310,9 +312,9 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
   }
 }
 
-/** Deletes the zip now, and once more when its address no longer works: until then it could be sent again. */
+/** Deletes the zip now, and once more when its address no longer works: until then it could be sent again. When the upload was deleted during the check, `removals` has a time for it already. */
 async function dropZip({ pool, store }: Uploads, { id, key }: Upload): Promise<void> {
-  await pool.query(`update removals set not_before = (select u.expires_at from uploads u where u.id = $2) + make_interval(secs => ${UPLOAD.lateSeconds}), taken = null where key = $1`, [key, id]);
+  await pool.query(`update removals r set not_before = u.expires_at + make_interval(secs => ${UPLOAD.lateSeconds}), taken = null from uploads u where r.key = $1 and u.id = $2`, [key, id]);
   await store.remove(key).catch(() => undefined);
 }
 
@@ -330,6 +332,8 @@ export interface Draft {
   /** A maintainer has hidden the object. */
   hidden: boolean;
 }
+/** The year of a version `v`, for its copyright line. */
+export const VERSION_YEAR = "extract(year from v.created_at at time zone 'UTC')::int";
 /** Of an object `o`. */
 export const HIDDEN = 'exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null)';
 export async function draftsOf({ pool }: Uploads, profileId: string): Promise<{ drafts: Draft[]; used: Used; limits: typeof DRAFTS }> {
@@ -401,6 +405,8 @@ async function deleteDrafts(db: PoolClient, column: 'o.id' | 'o.profile_id', id:
   const { rows } = await db.query<{ id: string }>(`select v.id from versions v join objects o on o.id = v.object_id where ${column} = $1 and v.id not in ${APPROVED}`, [id]);
   const versions = rows.map((row) => row.id);
   await db.query('insert into removals (key, not_before) select key, now() from files where version_id = any($1)', [versions]);
+  // the objects that stay do not give these numbers again
+  await db.query(`update objects o set last_number = greatest(o.last_number, (select max(v.number) from versions v where v.object_id = o.id)) where ${column} = $1`, [id]);
   await db.query('delete from versions where id = any($1)', [versions]);
   await db.query(`delete from objects o where ${column} = $1 and not exists (select 1 from versions v where v.object_id = o.id)`, [id]);
   return versions.length;

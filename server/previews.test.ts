@@ -285,6 +285,16 @@ describe('the link to a game', { skip }, () => {
     assert.ok(Number(full.headers.get('retry-after')) > 3600);
   });
 
+  test('the links of one person do not use up those of all others', async () => {
+    const [one, two] = [await person(P1), await person(P2)];
+    const [first, second] = [keyOf(await switchOn(one, { object: await draft(one), version: 1 })), keyOf(await switchOn(one, { object: await draft(one), version: 1 }))];
+    const other = keyOf(await switchOn(two, { object: await draft(two), version: 1 }));
+    const rules = { ...RULES, previewsPerPerson: [{ max: 2, seconds: 86_400 }], previews: [{ max: 3, seconds: 86_400 }] };
+    const statuses: number[] = [];
+    for (const key of [first, second, first, second, other, other]) statuses.push((await ask(key, 'GET', { rules })).status);
+    assert.deepEqual(statuses, [200, 200, 429, 429, 200, 429], 'a refused request does not count for all');
+  });
+
   test('switched off with the uploads', async () => {
     const off = site.browser();
     for (const [method, address] of [['GET', '/api/preview'], ['GET', '/api/preview-link'], ['POST', '/api/preview-link'], ['DELETE', '/api/preview-link']] as const) assert.equal((await off.send(method, address)).status, 404);

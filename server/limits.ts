@@ -44,6 +44,8 @@ export const ALL_DRAFTS = { bytes: 20 * 1024 ** 3, note: 0.8 } as const;
 export const REVIEW_LIST = 200;
 /** How many objects of accounts the gallery shows. */
 export const GALLERY_LIST = 1000;
+/** How long one server gives everybody the same list of the gallery, without asking the database. */
+export const GALLERY_SECONDS = 5;
 /** How many objects the list of the reports shows, and how many reports of each. */
 export const REPORT_LIST = 500;
 export const REPORTS_SHOWN = 20;
@@ -106,6 +108,8 @@ export const RULES = {
   spaceNotes: [{ max: 1, seconds: DAY }],
   /** Games that ask for the object behind a link: each time that one opens it, also with a wrong key. */
   previewsPerNetwork: [{ max: 60, seconds: HOUR }],
+  /** With a good key, for all links of one author together: they cannot use up those of all others. */
+  previewsPerPerson: [{ max: 300, seconds: DAY }],
   /** Of all together, with a good key. */
   previews: [{ max: 3000, seconds: DAY }],
   /** How often a person can say yes to a game. There is one key for a person and a game, so the settings limit how many. */

@@ -85,12 +85,12 @@ export interface PreviewAnswer {
 /** An unknown key, one that is over and one that was switched off get the same refusal. `site`: for the addresses of a storage that is a folder. */
 export async function openPreview({ pool, store, secret, rules }: Uploads, key: string | undefined, site: string): Promise<PreviewAnswer> {
   const { rows } = key && KEY.test(key)
-    ? await pool.query<{ id: string; state: ReviewState | null }>(`select x.version_id as id, r.state from previews x left join reviews r on r.version_id = x.version_id where x.key_hash = $1 and x.version_id not in ${ENDED_PREVIEWS}`, [hashOf(secret, key)])
+    ? await pool.query<{ id: string; author: string; state: ReviewState | null }>(`select x.version_id as id, o.profile_id as author, r.state from previews x join versions v on v.id = x.version_id join objects o on o.id = v.object_id left join reviews r on r.version_id = x.version_id where x.key_hash = $1 and x.version_id not in ${ENDED_PREVIEWS}`, [hashOf(secret, key)])
     : { rows: [] };
   const found = rows[0];
   if (!found) throw new Refusal(404, 'not-found');
   // only good keys count here: with invented ones nobody can use it up
-  const wait = await count(pool, [{ key: 'previews', rules: rules.previews }]);
+  const wait = await count(pool, [{ key: keyed(secret, 'limit', `previews of ${found.author}`), rules: rules.previewsPerPerson }, { key: 'previews', rules: rules.previews }]);
   if (wait) throw waitFor(wait);
   const { rows: records } = await pool.query<{ key: string; sha256: string }>('select key, sha256 from files where version_id = $1 and path = $2', [found.id, OBJECT_JSON]);
   // deleted at this moment

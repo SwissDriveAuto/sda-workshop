@@ -10,6 +10,7 @@ import { PICTURE_PROCESS } from '../../server/pictures.ts';
 import { readSettings } from '../../server/settings.ts';
 import { storageOrigin } from '../../server/storage.ts';
 import { CONNECT, CONNECT_PAGE } from '../../src/addresses.ts';
+import { entries, OBJECTS_FOLDER } from '../objects/check.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 
@@ -38,8 +39,9 @@ export function outputConfig(rules: readonly HeaderRule[], storage?: string, cle
 }
 
 /** Everything in one file: the folder has no node_modules. */
-const bundle = (ssr: string, outDir: string, entryFileNames: string): Promise<unknown> =>
+const bundle = (ssr: string, outDir: string, entryFileNames: string, define: Record<string, string> = {}): Promise<unknown> =>
   build({
+    define,
     configFile: false,
     root: ROOT,
     logLevel: 'warn',
@@ -53,7 +55,7 @@ export async function writeOutput(site: string, out: string, storage?: string, c
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
   await cp(site, path.join(out, 'static'), { recursive: true });
-  await bundle('server/function.ts', folder, 'index.mjs');
+  await bundle('server/function.ts', folder, 'index.mjs', { SITE_OBJECTS: JSON.stringify(await entries(OBJECTS_FOLDER)) });
   // the work on files of strangers runs in processes of its own
   for (const name of [INSPECT_PROCESS, PICTURE_PROCESS]) await bundle(`server/${name}.ts`, folder, `${name}.mjs`);
   await writeFile(path.join(folder, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, maxDuration: 60 }));

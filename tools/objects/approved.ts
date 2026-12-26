@@ -1,9 +1,11 @@
 /** The approved objects of the accounts, for a release. Nothing of the storage is trusted: only the files that the review saw go on. */
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
-import { checkFiles, MODEL_GLB, OBJECT_JSON, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { checkFiles, LICENCE_TXT, MODEL_GLB, OBJECT_JSON, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { licenceWithoutHolder, ownLicence } from '../../server/anonymous.ts';
 import { versionHash } from '../../server/reviews.ts';
 import { ANONYMOUS } from '../../src/object-list.ts';
+import { VERSION_YEAR } from '../../server/uploads.ts';
 import type { DraftStore } from '../../server/storage.ts';
 import type { CheckedObject } from './index.ts';
 import type { ReleasedObject } from './release-format.ts';
@@ -17,6 +19,8 @@ export interface Row {
   slug: string;
   hash: string;
   anonymous: boolean;
+  /** Of the version. */
+  year: number;
   /** The account of the author is blocked. */
   blocked: boolean;
   /** Its object.json, null for one that was sent before the database kept it. */
@@ -32,7 +36,7 @@ export interface Approved {
 /** `without`: ids to leave out. `hidden`: the same, for those that a maintainer has hidden. Those of blocked authors are left out too. */
 export async function listApproved(pool: Pool, without: readonly string[] = [], hidden: readonly string[] = []): Promise<Approved> {
   const { rows } = await pool.query<Row>(
-    `select distinct on (o.slug) r.id as review, r.release is not null as released, o.slug, r.hash, r.object, p.anonymous, p.blocked,
+    `select distinct on (o.slug) r.id as review, r.release is not null as released, o.slug, r.hash, r.object, p.anonymous, p.blocked, ${VERSION_YEAR} as year,
        (select coalesce(json_agg(json_build_object('path', f.path, 'key', f.key, 'bytes', f.bytes, 'sha256', f.sha256)), '[]') from files f where f.version_id = v.id) as files
      from reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id
      where r.state = 'approved' order by o.slug, v.number desc`,
@@ -57,12 +61,27 @@ export interface Bad {
   why: string;
 }
 
+/** The new text of the licence, for own work of a person who did not want the name to stay: the file in the storage is not needed. */
+function newLicence({ object, anonymous, files, year }: Row): Uint8Array | undefined {
+  if (!anonymous || object === null || !files.some(({ path }) => path === LICENCE_TXT)) return undefined;
+  try {
+    return ownLicence(JSON.parse(object) as ObjectFile, year);
+  } catch {
+    return undefined;
+  }
+}
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+
 /** What the database alone says about one; undefined when it does not know it well enough, so that its files must be read. */
-export function factsOfApproved({ slug, object, anonymous, files }: Row): ObjectFacts | undefined {
+export function factsOfApproved(row: Row): ObjectFacts | undefined {
+  const { slug, object, anonymous, files } = row;
   try {
     const record = object === null ? undefined : (JSON.parse(object) as ObjectFile);
     if (record?.id !== slug || !files.some(({ path }) => path === MODEL_GLB)) return undefined;
-    return { object: { ...record, ...(anonymous ? { author: ANONYMOUS } : {}) }, files: Object.fromEntries(files.map((f) => [f.path, { sha256: f.sha256, size: f.bytes }])) as unknown as ReleasedObject['files'] };
+    const licence = newLicence(row);
+    // made from others: only the file itself says how its text changes
+    if (anonymous && !licence && files.some(({ path }) => path === LICENCE_TXT)) return undefined;
+    return { object: { ...record, ...(anonymous ? { author: ANONYMOUS } : {}) }, files: Object.fromEntries(files.map((f) => [f.path, licence && f.path === LICENCE_TXT ? { sha256: sha256(licence), size: licence.byteLength } : { sha256: f.sha256, size: f.bytes }])) as unknown as ReleasedObject['files'] };
   } catch {
     return undefined;
   }
@@ -79,7 +98,9 @@ export async function readFilesOf(store: Pick<DraftStore, 'getBytes' | 'head'>, 
   let [asked, came] = [0, 0];
   for (const row of rows) {
     const bodies = new Map<string, Uint8Array | undefined>();
+    const licence = newLicence(row);
     for (const { path, key, bytes } of row.files) {
+      if (licence && path === LICENCE_TXT) continue;
       asked++;
       const body = await readBody(store, key, bytes);
       if (body !== 'missing') came++;
@@ -115,17 +136,26 @@ export async function readApproved(pool: Pool, store: Pick<DraftStore, 'getBytes
 }
 
 /** The object, or why it cannot be in a release. */
-function checkOne({ slug, hash, anonymous, files }: Row, bodies: ReadonlyMap<string, Uint8Array | undefined>): CheckedObject | string {
+function checkOne(row: Row, bodies: ReadonlyMap<string, Uint8Array | undefined>): CheckedObject | string {
+  const { slug, hash, anonymous, files, year } = row;
+  const licence = newLicence(row);
   if (versionHash(files) !== hash) return 'its files are not the version that was approved';
   const parts = new Map<string, Uint8Array>();
-  for (const { path, sha256 } of files) {
+  for (const { path, sha256: approved } of files) {
+    if (licence && path === LICENCE_TXT) continue;
     const body = bodies.get(path);
-    if (!body || createHash('sha256').update(body).digest('hex') !== sha256) return `${path} is not the file that was approved, or it is missing`;
+    if (!body || sha256(body) !== approved) return `${path} is not the file that was approved, or it is missing`;
     parts.set(path, body);
   }
   try {
     // the person deleted the account and did not want the name to stay
-    if (anonymous) parts.set(OBJECT_JSON, new TextEncoder().encode(`${JSON.stringify({ ...(JSON.parse(new TextDecoder().decode(parts.get(OBJECT_JSON))) as object), author: ANONYMOUS }, null, 2)}\n`));
+    if (anonymous) {
+      const record = JSON.parse(new TextDecoder().decode(parts.get(OBJECT_JSON))) as ObjectFile;
+      parts.set(OBJECT_JSON, new TextEncoder().encode(`${JSON.stringify({ ...record, author: ANONYMOUS }, null, 2)}\n`));
+      const file = parts.get(LICENCE_TXT);
+      const without = licence ?? (file && (ownLicence(record, year) ?? licenceWithoutHolder(file, record)));
+      if (without) parts.set(LICENCE_TXT, without);
+    }
     // the standard can have changed since
     const { object, model, problems } = checkFiles(parts, slug);
     if (!object || !model || problems.length) return `it does not pass the check any more: ${problems[0]?.where}: ${problems[0]?.problem}`;

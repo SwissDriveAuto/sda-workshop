@@ -132,7 +132,7 @@ npm run accounts -- delete <address>     # for a person who asks for it
 - Two cookies, only for the sign-in: the session for 30 days, and the random text of the browser that asked for a code, for 10 minutes.
 - A [connected game](#connect-a-game): its id, the day and the last use, and a hash of its key, until the person or the game ends it, or for 180 days without use. A yes that the game has not taken yet is there for a minute, and goes with the next cleaning.
 - A deleted account is gone at once, with its sessions, name, role and connections.
-- **Only of a blocked account** that is deleted, a hash of the address stays for one year, so that the person cannot come back at once. Nobody can read the address from it. A blocked person cannot sign in, so the person who runs the site deletes the account with the command.
+- **Only of a blocked account** that is deleted, a hash of the address stays for one year, so that the person cannot come back at once. A block counts for the whole inbox: `a+1@` and `a@` are one, but an account that is there already has a block of its own. Nobody can read the address from it. A blocked person cannot sign in, so the person who runs the site deletes the account with the command.
 
 **The IP address** is used for the limits only. Without a setting, the address of the connection counts. `CLIENT_IP_HEADER` names a header to trust instead. **Set it only when the hosting writes this header itself and removes one that a visitor sends,** and when nobody can reach the server around the hosting. Else a visitor can choose the address and has no limit. Without the header, with more than one address in it, or with something that is no address, a request shares one counter with all others like it: that is strict, never open. So do not name a header that lists several addresses, such as `X-Forwarded-For` behind two proxies: then all visitors together have the limits of one.
 
@@ -179,7 +179,7 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **The database** needs all migrations also while the uploads are off: the page of the account looks into the tables of the objects and the reviews. Run `npm run accounts -- migrate` before you put a new version online.
 
-**A deleted account** takes its drafts and their files with it. Approved versions stay, with a profile without its user. The person chooses: the credits stay as they are, or the author becomes "Anonymous contributor" from the next release on. Releases that exist do not change.
+**A deleted account** takes its drafts and their files with it. Approved versions stay, with a profile without its user. The person chooses: the credits stay as they are, or the author becomes "Anonymous contributor" from the next release on, in `object.json` and in `LICENSE.txt` (`server/anonymous.ts`). For own work the server writes a new `LICENSE.txt` with the short notice of the licence. In a model made from others the file stays byte for byte, except a copyright line whose whole holder is exactly the `author`. So the name can stay there: in another form, in another line, when an author of a source has the same name, or when the text would get longer than a release takes. A name inside of a model stays, too. Releases that exist do not change.
 
 **Tests** of the accounts and the uploads need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
 
@@ -231,8 +231,9 @@ With the uploads on, the gallery also shows the approved objects of the accounts
 
 | Address | What it does |
 |---|---|
-| `GET /api/objects` | For everybody: what a card of the gallery needs, for at most 1000 objects |
+| `GET /api/objects` | For everybody: what a card of the gallery needs, for at most 1000 objects. A server gives the same list for 5 seconds |
 | `GET /api/object?id=…` | For everybody: one object with its fields and the addresses of its files |
+| `GET /api/object/licence?id=…` | For everybody: the text of its licence without the name, only of an author who deleted the account and did not want the name to stay |
 
 ## See a draft in a game
 
@@ -277,7 +278,7 @@ A private link with which a game shows one version at its real place, before it 
 | Answer | Meaning |
 |---|---|
 | 404 | Nothing to show. It is the same for an unknown key, one that is over and one that was switched off |
-| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network (240 for the /48 around an IPv6 one), and 3000 a day for all with a good key |
+| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network (240 for the /48 around an IPv6 one), and with a good key 300 a day for all links of one author and 3000 a day for all together |
 | Anything else, or no answer that the page may read | Try again later |
 
 **What the operator sets**
@@ -340,7 +341,7 @@ Everybody can report an object, also without an account. A maintainer reads the 
 
 | | Hide | [Withdraw](#withdraw-an-object) |
 |---|---|---|
-| Gallery and page of the object | Gone at once, in the browser | Gone after the next build without its folder |
+| Gallery and page of the object | Gone at once, in the browser. The cards of the objects of accounts go within 5 seconds | Gone after the next build without its folder |
 | Next release (`publish`, `release --accounts`) | Without it | Without it |
 | Releases that exist | Still have it | Its model is deleted |
 | A game that has the object already | Does not show it after its next look at `hidden.json`, which the next `publish` writes | Takes it out, because `withdrawn.json` names the model |
@@ -350,7 +351,7 @@ So hide first, then look. When nobody may ever get the file again, withdraw it.
 
 - **An object of `objects/`** is a file of the built site. While it is hidden, its page shows nothing, but somebody who knows the address of a file can still load it. Take its folder out with a pull request to end that.
 - **`release` without `--accounts`** does not ask the database, so it does not know what is hidden. Once the reports are on, always use `--accounts`.
-- Reports alone hide nothing, however many they are: each one waits on the page for a maintainer. Objects of accounts come first there, so reports about invented ids do not push them out of the list.
+- Reports alone hide nothing, however many they are: each one waits on the page for a maintainer. Objects that exist come first there (of accounts, and of `objects/` in the build), so reports about invented ids do not push them out of the list.
 - **Nothing is deleted.** The tables `reports`, `hidings` and `block_changes` keep every step with its time and who did it. An object that somebody has looked at stays on the page, so it can be hidden again.
 - **Block:** the author is signed out and cannot sign in. The approved objects of the person stay in the gallery and in the games that have them, but no new release takes them. Hide them when they must go. When a blocked account is deleted, its approved objects are in the releases again: hide them first. A maintainer cannot be blocked on the page, only with the command.
 - **Of a visitor, only the reason and the text are stored.** Who is signed in is stored with the report, until the account is deleted. The network is counted as for the sign-in: a hash with the key of the server, for a day at most.

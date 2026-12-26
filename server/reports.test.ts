@@ -17,7 +17,7 @@ describe('reports', { skip }, () => {
   const site = testSite();
   const profile = async (email: string) => profileOf(site.pool, (await accountOf(site.pool, email))!.userId);
   async function person(email: string, role: Role = 'contributor'): Promise<Browser> {
-    const browser = site.browser({ store });
+    const browser = site.browser({ store, siteObjects: ['park-bench'] });
     await browser.signIn(email);
     if (role !== 'contributor') await setRole(site.pool, (await profile(email)).id, role, null);
     return browser;
@@ -65,10 +65,11 @@ describe('reports', { skip }, () => {
     await person(P1);
     await approvedOf(P1, 'made-up-bench');
     assert.equal((await report(visitor(), 'made-up-bench', 'private')).status, 201);
+    assert.equal((await report(visitor(), 'park-bench', 'private')).status, 201);
     await site.pool.query("insert into reports (slug, reason) select 'invented-' || n, 'broken' from generate_series(1, $1) n", [REPORT_LIST]);
     const all = await list(maintainer);
     assert.equal(all.length, REPORT_LIST);
-    assert.equal(all[0]!.object, 'made-up-bench');
+    assert.deepEqual(all.slice(0, 2).map(({ object }) => object).sort(), ['made-up-bench', 'park-bench'], 'one of an account, and one of the site');
   });
 
   test('a report that is not one', async () => {

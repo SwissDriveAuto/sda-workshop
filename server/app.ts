@@ -14,7 +14,7 @@ import { CLEANING, CODE, count, countNetworks, deleteOld, DRAWING, forgetCounts,
 import { codeMail, decisionMail, type SendMail } from './mail.ts';
 import { tellModerators, tellReleased, type Notices } from './notices.ts';
 import type { Decided, Decision } from './reviews.ts';
-import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
+import { accountOf, deleteAccount, inboxOf, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
 import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { UPLOADS_PAGE } from '../src/addresses.ts';
@@ -35,7 +35,7 @@ export type App = (request: Request, around: Surroundings) => Promise<Response>;
 
 export interface AppOptions {
   /** Undefined: the accounts are switched off. */
-  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** Undefined: `/api/clean` is not there. */ cleaning?: { secret: string; store: DraftStore } | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined; /** For the tests: another way to draw a picture. */ draw?: Uploads['draw'] } | undefined;
+  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** Undefined: `/api/clean` is not there. */ cleaning?: { secret: string; store: DraftStore } | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined; /** For the tests: another way to draw a picture. */ draw?: Uploads['draw']; /** For the tests: another time than `GALLERY_SECONDS`. */ gallerySeconds?: number | undefined; /** The ids of the objects of Git, which are in the site and not in the database. */ siteObjects?: readonly string[] | undefined } | undefined;
   rules?: Rules;
   /** A refused sign-in takes at least so long, ms: the time does not tell if there was a code. */
   refusalMs?: number;
@@ -44,10 +44,13 @@ export interface AppOptions {
 
 const MAX_BODY = 4096;
 
-/** The address as it is stored, or undefined. The library checks it again. */
+/**
+ * The address as it is stored, or undefined. The library checks it again, but only after the answer: so everything that
+ * it refuses (`z.email()`) must be refused here, or a person waits for a code that never comes.
+ */
 export function readEmail(value: unknown): string | undefined {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(email) ? email : undefined;
+  return email.length <= 254 && /^(?=[^@]{1,64}@)(?:[a-z0-9_'+-]+\.)*[a-z0-9_'+-]*[a-z0-9_+-]@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(email) ? email : undefined;
 }
 
 export function createApp({ accounts, rules = RULES, refusalMs = 400, log = (line) => console.error(line) }: AppOptions): App & { /** Each as "METHOD address". */ routes: readonly string[] } {
@@ -114,7 +117,7 @@ async function readChange(request: Request, origin: string): Promise<Fields> {
   throw new Refusal(400, 'request');
 }
 
-function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, draw }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void, log: (line: string) => void): Routes {
+function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, draw, gallerySeconds, siteObjects }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void, log: (line: string) => void): Routes {
   const clean = store && cleaner({ pool, store });
   /** After the answer: nobody waits for the storage. */
   const cleanAfter = ({ around }: Pick<Call, 'around'>): void => {
@@ -124,8 +127,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   // the library waits for the mail, but says nothing about its error
   const mailCode = (email: string, code: string): Promise<void> => sendMail(codeMail(email, code, CODE.seconds / 60)).catch((error: unknown) => logError('sending a mail', error));
   const auth = createAuth({ pool, secret, origin, sendCode: mailCode });
-  // many mail services bring a+1@ and a+2@ to the inbox of a@: they count as one
-  const addressKey = (email: string, network?: string): string => keyed(secret, 'limit', `address ${email.replace(/\+[^@]*@/, '@')}${network ? ` ${network}` : ''}`);
+  const addressKey = (email: string, network?: string): string => keyed(secret, 'limit', `address ${inboxOf(email)}${network ? ` ${network}` : ''}`);
   /** The codes for an address: all of them, and those that this network asked for (the /48 of an IPv6 address). */
   const countCodes = (email: string, { request, around }: Pick<Call, 'request' | 'around'>): Count[] => [
     { key: addressKey(email), rules: rules.codesPerAddress },
@@ -197,7 +199,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision, (call, submitter) => tellAfter(call, { submitter })), ...publicRoutes({ pool, store, secret, rules, inspect }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision, (call, submitter) => tellAfter(call, { submitter })), ...publicRoutes({ pool, store, secret, rules, inspect, gallerySeconds }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport, siteObjects), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
     ...(store && settings.games ? connectRoutes({ pool, store, secret, rules }, { origin, games: settings.games, personOf: (request) => signedIn(auth, pool, request), networks: countVisitor }) : {}),
     ...(cleaning
       ? {

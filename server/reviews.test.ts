@@ -424,6 +424,17 @@ describe('reviews', { skip }, () => {
     assert.deepEqual([await picture(), signed], [first, 1]);
   });
 
+  test('the list of the gallery is kept for some seconds, for all who ask', async ({ mock }) => {
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    const query = mock.method(site.pool, 'query');
+    const reads = () => query.mock.calls.filter(({ arguments: [text] }) => /decided_at desc limit/.test(String(text))).length;
+    const names = async (gallerySeconds?: number) => ((await site.browser({ store, ...(gallerySeconds ? { gallerySeconds } : {}) }).send('GET', '/api/objects')).body.objects as { id: string }[]).map(({ id }) => id);
+    assert.deepEqual([await names(60), ...(await Promise.all([names(60), names(60)]))], [[], [], []]);
+    assert.equal(reads(), 1);
+    await approved(author, moderator);
+    assert.deepEqual([await names(60), reads()], [[], 1]);
+  });
+
   test('without a picture the approval counts all the same, and the daily cleaning tries again', async () => {
     const good = await drawAlone(model);
     const wrong = Buffer.from(good);
@@ -457,6 +468,54 @@ describe('reviews', { skip }, () => {
     await cleanStorage({ pool: site.pool, store });
     assert.equal(files().filter((name) => name.includes('pictures')).length, 1);
     await keepPicture({ pool: site.pool, store, draw: () => assert.fail('it has one') }, rows[0]!.id);
+  });
+
+  test('without the account and its name, the text of the licence is new for own work, and changes one line in a work made from others', async () => {
+    const [author, moderator] = [await person(P1), await person(M1, 'reviewer')];
+    const source = { use: 'model', title: 'A bench', author: 'Person Two', url: 'https://example.test/', licence: 'MIT' };
+    const works = {
+      'own-bench': { change: { licence: 'CC-BY-4.0', sources: [] }, text: 'Written by Made-up Person at home\n' },
+      'made-bench': { change: { licence: 'MIT', sources: [source] }, text: 'Copyright (c) 2020 Person Two\nCopyright (c) 2026 Made-up Person\n' },
+    };
+    for (const [id, { change, text }] of Object.entries(works)) await approved(author, moderator, zipSync({ 'object.json': Buffer.from(JSON.stringify({ ...record, id, author: 'Made-up Person', ...change })), 'model.glb': model, 'LICENSE.txt': Buffer.from(text) }));
+    const page = async (id: string, from = store) => {
+      const visitor = site.browser({ store: from });
+      const { status, body } = await visitor.send('GET', `/api/object?id=${id}`);
+      assert.equal(status, 200);
+      const file = (body.files as { path: string; url: string; bytes: number; sha256: string }[]).find(({ path: name }) => name === 'LICENSE.txt');
+      if (!file) return undefined;
+      const text = Buffer.from(await (await visitor.fetch(new Request(`${ORIGIN}${file.url}`))).arrayBuffer());
+      assert.deepEqual([text.length, sha256(text)], [file.bytes, file.sha256]);
+      return text.toString();
+    };
+    const licence = (id: string) => `/api/object/licence?id=${id}`;
+    assert.equal(await page('own-bench'), works['own-bench'].text);
+    assert.deepEqual(answer(await author.send('GET', licence('own-bench'))), [404, 'not-found'], 'only when the file itself may not be shown');
+    const target = folderToChange(mkdtempSync(path.join(root, 'releases-')));
+    const read: string[] = [];
+    const drafts = { head: store.head, getBytes: async (key: string, most: number) => (read.push(key), store.getBytes(key, most)) };
+    const run = () => publish({ pool: site.pool, drafts, target, own: [], without: [], yes: true });
+    assert.ok((await run()).saved);
+    assert.equal((await author.send('DELETE', '/api/me')).status, 200);
+    await author.settled();
+
+    const { rows } = await site.pool.query<{ year: number; slug: string; key: string }>("select extract(year from v.created_at at time zone 'UTC')::int as year, o.slug, f.key from versions v join objects o on o.id = v.object_id join files f on f.version_id = v.id where f.path = 'LICENSE.txt'");
+    const own = `Copyright (c) ${rows[0]!.year} Anonymous contributor\n\nThis work is licensed under the Creative Commons Attribution 4.0 International License.\nTo view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/\n`;
+    const made = 'Copyright (c) 2020 Person Two\nCopyright (c) 2026 Anonymous contributor\n';
+    assert.deepEqual([await page('own-bench'), await page('made-bench')], [own, made]);
+    const { objects } = await readApproved(site.pool, store);
+    assert.deepEqual(objects.map(({ object: o, files: all }) => [o.id, Buffer.from(all.get('LICENSE.txt')!).toString()]).sort(), [['made-bench', made], ['own-bench', own]]);
+    read.length = 0;
+    const { saved, bad } = await run();
+    assert.ok(saved);
+    assert.deepEqual(bad, []);
+    assert.ok(!read.includes(rows.find(({ slug }) => slug === 'own-bench')!.key), 'the text of the own work is not read');
+    assert.equal((await run()).changed, false, 'the same again changes nothing');
+
+    // a storage without these files: the own text needs none, and the page of the other object works without it
+    const broken: DraftStore = { ...store, getBytes: async () => assert.fail('the storage is gone') };
+    assert.deepEqual([await page('own-bench', broken), await page('made-bench', broken)], [own, undefined]);
+    assert.deepEqual(answer(await site.browser({ store: broken }).send('GET', licence('made-bench'))), [404, 'not-found']);
   });
 
   test('a hidden object is in no release, and comes back when it is shown again', async () => {

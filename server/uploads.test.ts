@@ -582,6 +582,29 @@ describe('uploads', { skip }, () => {
     assert.deepEqual(files(), []);
   });
 
+  test('a number stands for one version, also after the drafts of an approved object were deleted', async () => {
+    const who = await person(P1);
+    const id = (await upload(who)).body.object as string;
+    const newest = async () => ((await who.send('GET', '/api/drafts')).body.drafts as { version: number }[])[0]!.version;
+    await site.pool.query("insert into reviews (version_id, object_id, slug, hash, state, decided_at) select id, object_id, 'made-up-bench', 'x', 'approved', now() from versions");
+    for (const next of [2, 3]) {
+      await upload(who, goodZip(), { object: id });
+      assert.equal(await newest(), next);
+      assert.equal((await who.send('DELETE', '/api/draft', { id })).status, 200);
+      assert.equal(await newest(), 1);
+    }
+  });
+
+  test('a zip with a mistake whose draft is deleted during the check still gets its report', async () => {
+    const who = await person(P1);
+    const id = (await upload(who)).body.object as string;
+    const during = again(who, { inspect: async (zip) => (await who.send('DELETE', '/api/draft', { id }), inspectZip(zip)) });
+    const { status, body } = await upload(during, zipSync({ ...bench, 'object.json': json({ kind: 'x' }) }), { object: id });
+    assert.deepEqual([status, (body.report as { problems: { rule: string }[] }).problems[0]!.rule], [422, 'kind']);
+    await storageFits();
+    assert.deepEqual(site.logs, []);
+  });
+
   test('a deleted account takes its drafts with it, a blocked one cannot reach them', async () => {
     const [one, two] = [await person(P1), await person(P2)];
     await upload(one);

@@ -1,7 +1,7 @@
 /**
  * Reports about objects, and what a maintainer does with them: hide an object, show it again, block its author. Every
- * step is kept, and every step can be undone. An object is named by its id in the releases: the server does not know
- * which ids the objects of Git have.
+ * step is kept, and every step can be undone. An object is named by its id in the releases: the ones of Git
+ * are not in the database.
  */
 import type { Pool, PoolClient } from 'pg';
 import { REPORT_LENGTH } from '../src/name-length.ts';
@@ -83,9 +83,10 @@ export interface Reported {
 }
 /**
  * Every object that was reported or hidden: the ones with open reports first, then the hidden ones, then the rest. In each
- * part the objects of accounts come first: reports about invented ids cannot push them out of the list.
+ * part the objects that exist come first (of accounts, and `siteObjects`, the ids of those of Git): reports about invented
+ * ids cannot push them out of the list.
  */
-export async function reportedObjects(pool: Pool): Promise<Reported[]> {
+export async function reportedObjects(pool: Pool, siteObjects: readonly string[] = []): Promise<Reported[]> {
   const { rows } = await pool.query<Reported>(
     `select s.slug as object, coalesce(c.newest, 0)::float8 as newest, coalesce(c.open, 0)::int as open, h.slug is not null as hidden, v.name, v.kind,
        case when p.id is not null then json_build_object('id', p.id, 'name', p.name, 'blocked', p.blocked, 'mayBlock', ${MAY_BLOCK}) end as author,
@@ -100,8 +101,8 @@ export async function reportedObjects(pool: Pool): Promise<Reported[]> {
          select json_agg(json_build_object('reason', n.reason, 'words', n.words, 'createdAt', n.created_at, 'open', n.closed_at is null, 'account', n.profile_id is not null, 'person', w.name) order by n.id desc) as reports
          from (select * from reports where slug = s.slug order by id desc limit $1) n left join profiles w on w.id = n.profile_id
        ) l on true
-     order by coalesce(c.open, 0) > 0 desc, h.slug is not null desc, o.slug is not null desc, c.newest desc nulls last, s.slug limit $2`,
-    [REPORTS_SHOWN, REPORT_LIST],
+     order by coalesce(c.open, 0) > 0 desc, h.slug is not null desc, (o.slug is not null or s.slug = any($3)) desc, c.newest desc nulls last, s.slug limit $2`,
+    [REPORTS_SHOWN, REPORT_LIST, siteObjects],
   );
   return rows;
 }

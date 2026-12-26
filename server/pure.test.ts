@@ -145,6 +145,8 @@ test('e-mail addresses are read in one way only', () => {
   for (const wrong of ['', 'person', 'a@b', 'a b@example.test', 'a@example.test\nbcc: b@example.test', 'a@-example.test', `${'a'.repeat(65)}@example.test`, 7, null, ['a@example.test']]) {
     assert.equal(readEmail(wrong), undefined, String(wrong));
   }
+  // the library sends no code to these, and says so only after the answer
+  for (const refused of ['a&b@example.test', 'o/m@example.test', 'first..last@example.test', '.first@example.test', 'last.@example.test', "o'@example.test", 'person@example.xn--p1ai']) assert.equal(readEmail(refused), undefined, refused);
 });
 
 test('the limits count an IPv4 address, or the /64 and the /48 of an IPv6 address', () => {

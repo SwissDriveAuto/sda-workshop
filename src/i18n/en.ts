@@ -284,6 +284,7 @@ export const en = {
   placeSystem: 'These are not Swiss coordinates of the kind "LV95". There the first number starts with 2, the second with 1, and both have seven digits before the point.',
   placeOutside: 'This position is outside of the map: the workshop has places in Switzerland only.',
   placeNoFiles: 'The files of the draft could not be read. Load the page again.',
+  placeUnread: 'The place of the version before could not be read, so this zip is not ready to send. Choose it again.',
   placeKept: 'It has no place of its own, so it takes the place of the version before. You can change the place after you sent it.',
   placeNext: 'The place is in a copy of your object. Confirm below, and send it as a new version.',
   gameTitle: 'See it in the game',

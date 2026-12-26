@@ -1,5 +1,4 @@
 /** The page "My objects": the own drafts, one of them with its 3D view, and the upload of a zip. */
-import type { ObjectPlace } from 'your-map-your-rules/tools/object-check';
 import { problemText, type Answer } from './account-text.ts';
 import { bytesText } from './bytes.ts';
 import type { CheckResult } from './check.ts';
@@ -17,7 +16,7 @@ import { once, send } from './request.ts';
 import { sendZip, type Sent } from './upload.ts';
 import { ownVersionText, STATE_TEXT, type OwnVersion, type ReviewState } from './review-text.ts';
 import { closeView } from './view.ts';
-import { readFiles, readObject, showModel, type VersionFile } from './version-view.ts';
+import { lastPlace, readFiles, readObject, showModel, type VersionFile } from './version-view.ts';
 import { checkZipFile, resultParts, stopCheck } from './zip-check.ts';
 
 interface DraftLine {
@@ -238,17 +237,15 @@ async function go(note = '', state: 'good' | 'bad' = 'good', wanted?: number): P
   await (id && id !== 'content' ? showDraft(mine, id, wanted) : showList(mine));
 }
 
-/** The place of the newest version, also while an older one is shown. */
-async function lastPlace(id: string): Promise<ObjectPlace | undefined> {
-  const answer = await send('GET', `/api/draft?id=${encodeURIComponent(id)}`);
-  return answer.ok ? (await readObject((answer.body as unknown as Draft).files))?.place : undefined;
-}
 async function useZip(files: readonly File[]): Promise<void> {
   clearFile();
   const mine = checks;
   say(checkStatus, t('checking'));
-  const before = open && (await lastPlace(open.id));
+  // of the newest version, also while an older one is shown
+  const before = open ? await lastPlace(open.id) : null;
   if (mine !== checks) return;
+  // without this answer the new version could lose its place, and nobody would see it
+  if (before === undefined) return say(checkStatus, t('placeUnread'), 'bad');
   checkZipFile(files, (result) => {
     if (typeof result === 'string') return say(checkStatus, result, 'bad');
     details.replaceChildren(...resultParts(result));
@@ -256,7 +253,7 @@ async function useZip(files: readonly File[]): Promise<void> {
     chosen = result.placed ? new File([result.placed], 'object.zip') : files[0];
     form.hidden = false;
     say(checkStatus, result.placed ? `${t('checkGood')} ${t('placeKept')}` : t('checkGood'), 'good');
-  }, before);
+  }, before ?? undefined);
 }
 onZip((files) => void useZip(files));
 

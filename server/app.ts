@@ -14,7 +14,7 @@ import { CLEANING, CODE, count, countNetworks, deleteOld, DRAWING, forgetCounts,
 import { codeMail, decisionMail, type SendMail } from './mail.ts';
 import { tellModerators, tellReleased, type Notices } from './notices.ts';
 import type { Decided, Decision } from './reviews.ts';
-import { accountOf, deleteAccount, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
+import { accountOf, deleteAccount, inboxOf, isBlockedAddress, profileOf, setName, type Profile } from './profiles.ts';
 import type { AccountSettings } from './settings.ts';
 import { FILES, type DraftStore } from './storage.ts';
 import { UPLOADS_PAGE } from '../src/addresses.ts';
@@ -127,8 +127,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   // the library waits for the mail, but says nothing about its error
   const mailCode = (email: string, code: string): Promise<void> => sendMail(codeMail(email, code, CODE.seconds / 60)).catch((error: unknown) => logError('sending a mail', error));
   const auth = createAuth({ pool, secret, origin, sendCode: mailCode });
-  // many mail services bring a+1@ and a+2@ to the inbox of a@: they count as one
-  const addressKey = (email: string, network?: string): string => keyed(secret, 'limit', `address ${email.replace(/\+[^@]*@/, '@')}${network ? ` ${network}` : ''}`);
+  const addressKey = (email: string, network?: string): string => keyed(secret, 'limit', `address ${inboxOf(email)}${network ? ` ${network}` : ''}`);
   /** The codes for an address: all of them, and those that this network asked for (the /48 of an IPv6 address). */
   const countCodes = (email: string, { request, around }: Pick<Call, 'request' | 'around'>): Count[] => [
     { key: addressKey(email), rules: rules.codesPerAddress },

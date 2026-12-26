@@ -383,6 +383,26 @@ describe('accounts', { skip }, () => {
     assert.equal(await number('blocked_addresses'), 1);
   });
 
+  test('a block counts for the whole inbox: also for the address with another end after its +, and after the account is deleted', async () => {
+    const mails = async (email: string): Promise<number> => {
+      [site.mails] = [[], await site.pool.query('delete from limits')];
+      const visitor = browser();
+      assert.equal((await visitor.send('POST', '/api/sign-in/code', { email })).status, 202);
+      await visitor.settled();
+      return site.mails.length;
+    };
+    const [first, second] = ['person-1+a@example.test', 'person-1+b@example.test'];
+    for (const email of [first, second]) await browser().signIn(email);
+    const { userId } = (await accountOf(site.pool, first))!;
+    await setBlocked(site.pool, userId, true);
+    assert.deepEqual([await mails(first), await mails(P1), await mails('person-1+c@example.test')], [0, 0, 0]);
+    assert.deepEqual([await mails(second), await mails(P2)], [1, 1], 'an account that is there has a block of its own');
+    await deleteAccount(site.pool, SECRET, userId);
+    assert.deepEqual([await mails(first), await mails(P1), await mails('person-1+c@example.test'), await mails(P2)], [0, 0, 0, 1]);
+    assert.equal(await forgetBlockedAddress(site.pool, SECRET, first), true);
+    assert.equal(await mails(P1), 1);
+  });
+
   test('a session ends after its time, and old rows are deleted with the next code', async () => {
     const person = browser();
     await person.signIn(P1);

@@ -83,14 +83,23 @@ async function endConnections(db: PoolClient, profileId: string): Promise<void> 
   for (const table of ['connection_codes', 'connections']) await db.query(`delete from ${table} where profile_id = $1`, [profileId]);
 }
 
-/** Whether this address had a blocked account that was deleted less than a year ago. */
+/** Many mail services bring a+1@ and a+2@ to the inbox of a@: they count as one. */
+export const inboxOf = (email: string): string => email.replace(/\+[^@]*@/, '@');
+/** The hashes that a blocked address can have: of its inbox, and of the address itself in rows from before the inbox counted. */
+const blockedHashes = (secret: string, email: string): string[] => [inboxOf(email), email].map((one) => keyed(secret, 'blocked', one));
+
+/** Whether the inbox of this address has a blocked account, or had one that was deleted less than a year ago. */
 export async function isBlockedAddress(pool: Pool, secret: string, email: string): Promise<boolean> {
-  const { rowCount } = await pool.query('select 1 from blocked_addresses where address = $1 and ends_at > now()', [keyed(secret, 'blocked', email)]);
+  const { rowCount } = await pool.query(
+    `select 1 from blocked_addresses where address = any($1) and ends_at > now()
+     union all select 1 from profiles p join users u on u.id = p.user_id where p.blocked and regexp_replace(u.email, '\\+[^@]*@', '@') = $2 limit 1`,
+    [blockedHashes(secret, email), inboxOf(email)],
+  );
   return !!rowCount;
 }
 /** Lets the address of a blocked account that was deleted in again; false when there is no such address. */
 export async function forgetBlockedAddress(pool: Pool, secret: string, email: string): Promise<boolean> {
-  const { rowCount } = await pool.query('delete from blocked_addresses where address = $1', [keyed(secret, 'blocked', email)]);
+  const { rowCount } = await pool.query('delete from blocked_addresses where address = any($1)', [blockedHashes(secret, email)]);
   return !!rowCount;
 }
 
@@ -118,7 +127,7 @@ export async function deleteAccount(pool: Pool, secret: string, userId: string, 
     await db.query('delete from verifications where starts_with(identifier, $1)', [storedIdentifiers(secret, rows[0].email)]);
     if (own[0]?.blocked)
       await db.query('insert into blocked_addresses (address, ends_at) values ($1, now() + make_interval(secs => $2)) on conflict (address) do update set ends_at = excluded.ends_at', [
-        keyed(secret, 'blocked', rows[0].email),
+        keyed(secret, 'blocked', inboxOf(rows[0].email)),
         BLOCKED_SECONDS,
       ]);
   });

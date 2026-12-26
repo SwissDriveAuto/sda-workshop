@@ -298,7 +298,7 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
       if (!upload.objectId) await db.query('insert into objects (id, profile_id) values ($1, $2)', [objectId, profileId]);
       const { rowCount: added } = await db.query(
         `insert into versions (id, object_id, number, name, kind, bytes, report, object, confirmation, confirmed_at)
-         select $1, $2, (select coalesce(max(number), 0) + 1 from versions where object_id = $2), $3, $4, $5, $6, $7, u.confirmation, u.confirmed_at from uploads u where u.id = $8`,
+         select $1, $2, (select greatest(o.last_number, (select max(number) from versions where object_id = $2)) + 1 from objects o where o.id = $2), $3, $4, $5, $6, $7, u.confirmation, u.confirmed_at from uploads u where u.id = $8`,
         [versionId, objectId, name, kind, bytes, JSON.stringify(report), record && JSON.stringify(readRecord(record.bytes)), upload.id],
       );
       if (!added) throw new Refusal(404, 'not-found');
@@ -403,6 +403,8 @@ async function deleteDrafts(db: PoolClient, column: 'o.id' | 'o.profile_id', id:
   const { rows } = await db.query<{ id: string }>(`select v.id from versions v join objects o on o.id = v.object_id where ${column} = $1 and v.id not in ${APPROVED}`, [id]);
   const versions = rows.map((row) => row.id);
   await db.query('insert into removals (key, not_before) select key, now() from files where version_id = any($1)', [versions]);
+  // the objects that stay do not give these numbers again
+  await db.query(`update objects o set last_number = greatest(o.last_number, (select max(v.number) from versions v where v.object_id = o.id)) where ${column} = $1`, [id]);
   await db.query('delete from versions where id = any($1)', [versions]);
   await db.query(`delete from objects o where ${column} = $1 and not exists (select 1 from versions v where v.object_id = o.id)`, [id]);
   return versions.length;

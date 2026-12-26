@@ -595,6 +595,16 @@ describe('uploads', { skip }, () => {
     }
   });
 
+  test('a zip with a mistake whose draft is deleted during the check still gets its report', async () => {
+    const who = await person(P1);
+    const id = (await upload(who)).body.object as string;
+    const during = again(who, { inspect: async (zip) => (await who.send('DELETE', '/api/draft', { id }), inspectZip(zip)) });
+    const { status, body } = await upload(during, zipSync({ ...bench, 'object.json': json({ kind: 'x' }) }), { object: id });
+    assert.deepEqual([status, (body.report as { problems: { rule: string }[] }).problems[0]!.rule], [422, 'kind']);
+    await storageFits();
+    assert.deepEqual(site.logs, []);
+  });
+
   test('a deleted account takes its drafts with it, a blocked one cannot reach them', async () => {
     const [one, two] = [await person(P1), await person(P2)];
     await upload(one);

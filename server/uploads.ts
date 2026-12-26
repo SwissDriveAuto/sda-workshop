@@ -312,9 +312,9 @@ async function keepVersion({ pool, store }: Uploads, profileId: string, upload: 
   }
 }
 
-/** Deletes the zip now, and once more when its address no longer works: until then it could be sent again. */
+/** Deletes the zip now, and once more when its address no longer works: until then it could be sent again. When the upload was deleted during the check, `removals` has a time for it already. */
 async function dropZip({ pool, store }: Uploads, { id, key }: Upload): Promise<void> {
-  await pool.query(`update removals set not_before = (select u.expires_at from uploads u where u.id = $2) + make_interval(secs => ${UPLOAD.lateSeconds}), taken = null where key = $1`, [key, id]);
+  await pool.query(`update removals r set not_before = u.expires_at + make_interval(secs => ${UPLOAD.lateSeconds}), taken = null from uploads u where r.key = $1 and u.id = $2`, [key, id]);
   await store.remove(key).catch(() => undefined);
 }
 

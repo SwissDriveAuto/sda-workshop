@@ -74,6 +74,7 @@ const FIELDS: Readonly<Record<string, Entry>> = {
   'POST /api/review': { fields: { id: ID, decision: 'refused', reason: 'x', hash: HASH } },
   'GET /api/objects': {},
   'GET /api/object': { fields: { id: 'made-up-bench' } },
+  'GET /api/object/licence': { fields: { id: 'made-up-bench' } },
   'POST /api/report': { fields: { object: 'made-up-bench', reason: 'other', words: 'x' } },
   'GET /api/hidden': {},
   'GET /api/reports': {},

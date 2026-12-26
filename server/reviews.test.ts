@@ -470,6 +470,36 @@ describe('reviews', { skip }, () => {
     await keepPicture({ pool: site.pool, store, draw: () => assert.fail('it has one') }, rows[0]!.id);
   });
 
+  test('without the account and its name, the text of the licence names nobody either: on the page and in a release', async () => {
+    const [author, moderator, visitor] = [await person(P1), await person(M1, 'reviewer'), site.browser({ store })];
+    const zip = zipSync({ 'object.json': Buffer.from(JSON.stringify({ ...record, id: 'made-up-bench', author: 'Made-up Person' })), 'model.glb': model, 'LICENSE.txt': Buffer.from('CC BY 4.0\nCopyright (c) 2026 Made-up Person\n') });
+    await approved(author, moderator, zip);
+    const page = async () => {
+      const files = (await visitor.send('GET', '/api/object?id=made-up-bench')).body.files as { path: string; url: string; bytes: number; sha256: string }[];
+      const file = files.find(({ path: name }) => name === 'LICENSE.txt')!;
+      const text = Buffer.from(await (await visitor.fetch(new Request(`${ORIGIN}${file.url}`))).arrayBuffer());
+      assert.deepEqual([text.length, sha256(text)], [file.bytes, file.sha256]);
+      return text.toString();
+    };
+    const own = '/api/object/licence?id=made-up-bench';
+    assert.match(await page(), /2026 Made-up Person/);
+    assert.deepEqual(answer(await visitor.send('GET', own)), [404, 'not-found'], 'only when the file itself may not be shown');
+    const target = folderToChange(mkdtempSync(path.join(root, 'releases-')));
+    const run = () => publish({ pool: site.pool, drafts: store, target, own: [], without: [], yes: true });
+    assert.ok((await run()).saved);
+    assert.equal((await author.send('DELETE', '/api/me')).status, 200);
+    await author.settled();
+    const text = 'CC BY 4.0\nCopyright (c) 2026 Anonymous contributor\n';
+    assert.equal(await page(), text);
+    assert.equal((await visitor.fetch(new Request(`${ORIGIN}${own}`))).headers.get('content-type'), 'text/plain; charset=utf-8');
+    const { objects } = await readApproved(site.pool, store);
+    assert.equal(Buffer.from(objects[0]!.files.get('LICENSE.txt')!).toString(), text);
+    const { saved, bad } = await run();
+    assert.ok(saved);
+    assert.deepEqual(bad, []);
+    assert.equal((await run()).changed, false, 'the same again changes nothing');
+  });
+
   test('a hidden object is in no release, and comes back when it is shown again', async () => {
     const [author, moderator] = [await person(P1), await person(M1, 'maintainer')];
     await approved(author, moderator);

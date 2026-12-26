@@ -1,7 +1,8 @@
 /** The approved objects of the accounts, for a release. Nothing of the storage is trusted: only the files that the review saw go on. */
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
-import { checkFiles, MODEL_GLB, OBJECT_JSON, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { checkFiles, LICENCE_TXT, MODEL_GLB, OBJECT_JSON, type ObjectFile } from 'your-map-your-rules/tools/object-check';
+import { licenceWithoutName } from '../../server/anonymous.ts';
 import { versionHash } from '../../server/reviews.ts';
 import { ANONYMOUS } from '../../src/object-list.ts';
 import type { DraftStore } from '../../server/storage.ts';
@@ -62,6 +63,8 @@ export function factsOfApproved({ slug, object, anonymous, files }: Row): Object
   try {
     const record = object === null ? undefined : (JSON.parse(object) as ObjectFile);
     if (record?.id !== slug || !files.some(({ path }) => path === MODEL_GLB)) return undefined;
+    // the text of its licence changes, too: only the file itself says how
+    if (anonymous && files.some(({ path }) => path === LICENCE_TXT)) return undefined;
     return { object: { ...record, ...(anonymous ? { author: ANONYMOUS } : {}) }, files: Object.fromEntries(files.map((f) => [f.path, { sha256: f.sha256, size: f.bytes }])) as unknown as ReleasedObject['files'] };
   } catch {
     return undefined;
@@ -125,7 +128,12 @@ function checkOne({ slug, hash, anonymous, files }: Row, bodies: ReadonlyMap<str
   }
   try {
     // the person deleted the account and did not want the name to stay
-    if (anonymous) parts.set(OBJECT_JSON, new TextEncoder().encode(`${JSON.stringify({ ...(JSON.parse(new TextDecoder().decode(parts.get(OBJECT_JSON))) as object), author: ANONYMOUS }, null, 2)}\n`));
+    if (anonymous) {
+      const record = JSON.parse(new TextDecoder().decode(parts.get(OBJECT_JSON))) as ObjectFile;
+      parts.set(OBJECT_JSON, new TextEncoder().encode(`${JSON.stringify({ ...record, author: ANONYMOUS }, null, 2)}\n`));
+      const licence = parts.get(LICENCE_TXT);
+      if (licence) parts.set(LICENCE_TXT, licenceWithoutName(licence, record));
+    }
     // the standard can have changed since
     const { object, model, problems } = checkFiles(parts, slug);
     if (!object || !model || problems.length) return `it does not pass the check any more: ${problems[0]?.where}: ${problems[0]?.problem}`;

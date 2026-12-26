@@ -2,8 +2,11 @@
  * The approved objects of the accounts, for everybody: what the next release takes (`tools/objects/approved.ts`), so
  * the newest approved version of each object that is not hidden. Drafts and older versions cannot be reached here.
  */
+import { createHash } from 'node:crypto';
+import type { Pool } from 'pg';
 import { LICENCE_TXT, MODEL_GLB, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { ANONYMOUS } from '../src/object-list.ts';
+import { licenceWithoutName } from './anonymous.ts';
 import { Refusal } from './http.ts';
 import { FILE_SECONDS, GALLERY_LIST, GALLERY_SECONDS } from './limits.ts';
 import type { DraftStore } from './storage.ts';
@@ -75,11 +78,37 @@ export interface ShownObject {
   files: SignedFile[];
   seconds: number;
 }
-/** One object by its id. `maintainer`: who may also see a hidden one. */
-export async function galleryObject({ pool, store }: Uploads, slug: string, maintainer: boolean): Promise<ShownObject> {
+/** `maintainer`: who may also see a hidden one. */
+async function shownRow(pool: Pool, slug: string, maintainer: boolean): Promise<Row> {
   const { rows } = await pool.query<Row>(`${NEWEST} and o.slug = $1 ${ORDER}`, [slug]);
   const [row] = rows;
   // the same for a hidden one, a draft and none
   if (!row?.object || (row.hidden && !maintainer)) throw new Refusal(404, 'not-found');
-  return { object: publicObject(row), hidden: row.hidden, seconds: FILE_SECONDS, files: await signedFiles(pool, store, row.versionId, [MODEL_GLB, LICENCE_TXT]) };
+  return row;
+}
+/** One object by its id. */
+export async function galleryObject({ pool, store }: Uploads, slug: string, maintainer: boolean): Promise<ShownObject> {
+  const row = await shownRow(pool, slug, maintainer);
+  const files = await signedFiles(pool, store, row.versionId, [MODEL_GLB, LICENCE_TXT]);
+  // the file in the storage still has the name
+  if (row.anonymous && files.some(({ path }) => path === LICENCE_TXT)) {
+    const text = await readLicence(pool, store, row);
+    const changed = { path: LICENCE_TXT, bytes: text.byteLength, sha256: createHash('sha256').update(text).digest('hex'), url: `${LICENCE_ADDRESS}?id=${encodeURIComponent(slug)}` };
+    files.splice(files.findIndex(({ path }) => path === LICENCE_TXT), 1, changed);
+  }
+  return { object: publicObject(row), hidden: row.hidden, seconds: FILE_SECONDS, files };
+}
+
+export const LICENCE_ADDRESS = '/api/object/licence';
+async function readLicence(pool: Pool, store: DraftStore, { versionId, object }: Row): Promise<Uint8Array> {
+  const { rows } = await pool.query<{ key: string; bytes: number }>('select key, bytes::float8 as bytes from files where version_id = $1 and path = $2', [versionId, LICENCE_TXT]);
+  const licence = rows[0] && (await store.getBytes(rows[0].key, rows[0].bytes));
+  if (!licence) throw new Refusal(404, 'not-found');
+  return licenceWithoutName(licence, JSON.parse(object) as ObjectFile);
+}
+/** The text of the licence without the name of the author, as in a release. Only for an object whose author did not want the name to stay: all others have the address of the file. */
+export async function anonymousLicence({ pool, store }: Uploads, slug: string, maintainer: boolean): Promise<Uint8Array> {
+  const row = await shownRow(pool, slug, maintainer);
+  if (!row.anonymous) throw new Refusal(404, 'not-found');
+  return readLicence(pool, store, row);
 }

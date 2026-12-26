@@ -1,5 +1,5 @@
 /** The addresses for everybody (the approved objects, the list of what is hidden, a report) and those of the maintainers. */
-import { galleryObject, keptGallery } from './gallery.ts';
+import { anonymousLicence, galleryObject, keptGallery, LICENCE_ADDRESS } from './gallery.ts';
 import { json, Refusal, type Call, type Routes } from './http.ts';
 import { atLeast, type Profile } from './profiles.ts';
 import { act, addReport, blockAuthor, hiddenObjects, isAction, maintainerOrRefuse, objectIn, readReport, reportedObjects } from './reports.ts';
@@ -15,15 +15,26 @@ interface People {
 /** `limit`: counts a report of this network, or ends the answer. `known`: of a person with an account. `siteObjects`: the ids of the objects of Git. */
 export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, limit: (call: Call, known: boolean) => Promise<void>, siteObjects?: readonly string[]): Routes {
   const { pool } = uploads;
+  const asked = async (request: Request): Promise<{ slug: string; maintainer: boolean }> => {
+    const slug = objectIn(new URL(request.url).searchParams.get('id'));
+    const visitor = await visitorOf(request);
+    return { slug, maintainer: !!visitor && atLeast(visitor.role, 'maintainer') };
+  };
   return {
     '/api/objects': {
       GET: async () => json(200, { objects: await keptGallery(uploads) }),
     },
     '/api/object': {
       GET: async ({ request }) => {
-        const slug = objectIn(new URL(request.url).searchParams.get('id'));
-        const visitor = await visitorOf(request);
-        return json(200, await galleryObject(uploads, slug, !!visitor && atLeast(visitor.role, 'maintainer')));
+        const { slug, maintainer } = await asked(request);
+        return json(200, await galleryObject(uploads, slug, maintainer));
+      },
+    },
+    [LICENCE_ADDRESS]: {
+      GET: async ({ request }) => {
+        const { slug, maintainer } = await asked(request);
+        const text = await anonymousLicence(uploads, slug, maintainer);
+        return new Response(text as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' } });
       },
     },
     '/api/report': {

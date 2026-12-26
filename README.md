@@ -179,7 +179,7 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **The database** needs all migrations also while the uploads are off: the page of the account looks into the tables of the objects and the reviews. Run `npm run accounts -- migrate` before you put a new version online.
 
-**A deleted account** takes its drafts and their files with it. Approved versions stay, with a profile without its user. The person chooses: the credits stay as they are, or the author becomes "Anonymous contributor" from the next release on. Releases that exist do not change.
+**A deleted account** takes its drafts and their files with it. Approved versions stay, with a profile without its user. The person chooses: the credits stay as they are, or the author becomes "Anonymous contributor" from the next release on, in `object.json` and in `LICENSE.txt` (`server/anonymous.ts`). The licence keeps a holder and its year. In a changed model of somebody else, only the name in `author` is replaced: the licence of that model asks for the other lines. Releases that exist do not change.
 
 **Tests** of the accounts and the uploads need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
 
@@ -233,6 +233,7 @@ With the uploads on, the gallery also shows the approved objects of the accounts
 |---|---|
 | `GET /api/objects` | For everybody: what a card of the gallery needs, for at most 1000 objects. A server gives the same list for 5 seconds |
 | `GET /api/object?id=…` | For everybody: one object with its fields and the addresses of its files |
+| `GET /api/object/licence?id=…` | For everybody: the text of its licence without the name, only of an author who deleted the account and did not want the name to stay |
 
 ## See a draft in a game
 

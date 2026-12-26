@@ -43,6 +43,15 @@ test('what a release cannot take is refused, in the browser and on the server', 
   assert.ok((await inspectZip(zipSync(files({ author: 'Person @ Home' }, { 'LICENSE.txt': new Uint8Array(OWN_LIMITS.licenceText).fill(65) }))))?.object);
 });
 
+test('a long hidden text without spaces is looked at in a moment', () => {
+  const report = (text: string): ObjectReport => withOwnRules({ problems: [], notes: [], object: record, files: new Map([['model.glb', makeGlb([{ corners: block(1, 1, 1) }], [], { extras: { text } })]]) } as unknown as ObjectReport);
+  const started = performance.now();
+  assert.deepEqual(report('a'.repeat(100_000)).notes, []);
+  assert.deepEqual(report('a.'.repeat(100_000)).notes, []);
+  assert.match(report(`${'a'.repeat(100_000)}@example.test`).notes.map(({ problem }) => problem).join(), /e-mail address/);
+  assert.ok(performance.now() - started < 1000);
+});
+
 test('hidden texts and photo data in a model give a note', () => {
   const png = encodePng({ width: 1, height: 1, data: Uint8Array.of(1, 2, 3, 255) });
   const report = (glb: Uint8Array): ObjectReport => withOwnRules({ problems: [], notes: [], object: record, files: new Map([['model.glb', glb]]) } as unknown as ObjectReport);

@@ -21,7 +21,8 @@ export function fitsIndex(fields: object): boolean {
   }
 }
 
-const MAIL = /[^\s@<>"]+@[^\s@<>"]+\.\p{L}{2,}/u;
+/** One sign before the @ is enough, and keeps the time in step with the length of the text. */
+const MAIL = /[^\s@<>"]@[^\s@<>"]+\.\p{L}{2,}/u;
 /** The folder of a person on a computer. */
 const HOME = /(?:\b[a-z]:[\\/]+users|\/(?:home|users))[\\/]+[^\\/\s"]/i;
 /** Where images keep what a camera or a program wrote about them: EXIF and XMP. */

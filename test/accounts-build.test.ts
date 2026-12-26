@@ -147,6 +147,7 @@ test('the check of a zip runs without the packages beside it', async () => {
 test('the function is one file that runs without the packages beside it', async () => {
   const func = path.join(folder, 'output', 'functions', 'api.func');
   assert.deepEqual((await readdir(func)).sort(), ['.vc-config.json', 'index.mjs', 'object-process.mjs', 'picture-process.mjs']);
+  assert.match(await readFile(path.join(func, 'index.mjs'), 'utf8'), /startApp\(process\.env, \[[^\]]*"park-bench"/, 'it knows the objects of Git');
   assert.equal((JSON.parse(await readFile(path.join(func, '.vc-config.json'), 'utf8')) as { handler: string }).handler, 'index.mjs');
   // a server that calls the function as the hosting does
   const runner = path.join(folder, 'run.mjs');

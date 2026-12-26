@@ -3,4 +3,7 @@ import { waitUntil } from '@vercel/functions';
 import { nodeHandler } from './node.ts';
 import { startApp } from './start.ts';
 
-export default nodeHandler(startApp(process.env), waitUntil);
+/** The ids of the objects of Git: `tools/hosting/output.ts` puts them in. */
+declare const SITE_OBJECTS: readonly string[];
+
+export default nodeHandler(startApp(process.env, SITE_OBJECTS), waitUntil);

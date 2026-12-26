@@ -12,8 +12,8 @@ interface People {
   /** The same, undefined for a visitor without an account. */
   visitorOf(request: Request): Promise<Profile | undefined>;
 }
-/** `limit`: counts a report of this network, or ends the answer. `known`: of a person with an account. */
-export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, limit: (call: Call, known: boolean) => Promise<void>): Routes {
+/** `limit`: counts a report of this network, or ends the answer. `known`: of a person with an account. `siteObjects`: the ids of the objects of Git. */
+export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, limit: (call: Call, known: boolean) => Promise<void>, siteObjects?: readonly string[]): Routes {
   const { pool } = uploads;
   return {
     '/api/objects': {
@@ -41,7 +41,7 @@ export function publicRoutes(uploads: Uploads, { personOf, visitorOf }: People, 
     '/api/reports': {
       GET: async ({ request }) => {
         maintainerOrRefuse(await personOf(request));
-        return json(200, { objects: await reportedObjects(pool) });
+        return json(200, { objects: await reportedObjects(pool, siteObjects) });
       },
       POST: async ({ request, body }) => {
         const { id } = maintainerOrRefuse(await personOf(request));

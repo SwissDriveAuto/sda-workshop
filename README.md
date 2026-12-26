@@ -350,7 +350,7 @@ So hide first, then look. When nobody may ever get the file again, withdraw it.
 
 - **An object of `objects/`** is a file of the built site. While it is hidden, its page shows nothing, but somebody who knows the address of a file can still load it. Take its folder out with a pull request to end that.
 - **`release` without `--accounts`** does not ask the database, so it does not know what is hidden. Once the reports are on, always use `--accounts`.
-- Reports alone hide nothing, however many they are: each one waits on the page for a maintainer. Objects of accounts come first there, so reports about invented ids do not push them out of the list.
+- Reports alone hide nothing, however many they are: each one waits on the page for a maintainer. Objects that exist come first there (of accounts, and of `objects/` in the build), so reports about invented ids do not push them out of the list.
 - **Nothing is deleted.** The tables `reports`, `hidings` and `block_changes` keep every step with its time and who did it. An object that somebody has looked at stays on the page, so it can be hidden again.
 - **Block:** the author is signed out and cannot sign in. The approved objects of the person stay in the gallery and in the games that have them, but no new release takes them. Hide them when they must go. When a blocked account is deleted, its approved objects are in the releases again: hide them first. A maintainer cannot be blocked on the page, only with the command.
 - **Of a visitor, only the reason and the text are stored.** Who is signed in is stored with the report, until the account is deleted. The network is counted as for the sign-in: a hash with the key of the server, for a day at most.

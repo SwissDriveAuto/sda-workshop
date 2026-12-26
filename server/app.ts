@@ -35,7 +35,7 @@ export type App = (request: Request, around: Surroundings) => Promise<Response>;
 
 export interface AppOptions {
   /** Undefined: the accounts are switched off. */
-  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** Undefined: `/api/clean` is not there. */ cleaning?: { secret: string; store: DraftStore } | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined; /** For the tests: another way to draw a picture. */ draw?: Uploads['draw']; /** For the tests: another time than `GALLERY_SECONDS`. */ gallerySeconds?: number | undefined } | undefined;
+  accounts?: { settings: AccountSettings; pool: Pool; sendMail: SendMail; /** Undefined: the uploads are switched off. */ store?: DraftStore | undefined; /** Undefined: `/api/clean` is not there. */ cleaning?: { secret: string; store: DraftStore } | undefined; /** For the tests: another check of a zip. */ inspect?: Inspect | undefined; /** For the tests: another way to draw a picture. */ draw?: Uploads['draw']; /** For the tests: another time than `GALLERY_SECONDS`. */ gallerySeconds?: number | undefined; /** The ids of the objects of Git, which are in the site and not in the database. */ siteObjects?: readonly string[] | undefined } | undefined;
   rules?: Rules;
   /** A refused sign-in takes at least so long, ms: the time does not tell if there was a code. */
   refusalMs?: number;
@@ -117,7 +117,7 @@ async function readChange(request: Request, origin: string): Promise<Fields> {
   throw new Refusal(400, 'request');
 }
 
-function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, draw, gallerySeconds }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void, log: (line: string) => void): Routes {
+function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, draw, gallerySeconds, siteObjects }: NonNullable<AppOptions['accounts']>, rules: Rules, refusalMs: number, logError: (where: string, error: unknown) => void, log: (line: string) => void): Routes {
   const clean = store && cleaner({ pool, store });
   /** After the answer: nobody waits for the storage. */
   const cleanAfter = ({ around }: Pick<Call, 'around'>): void => {
@@ -199,7 +199,7 @@ function accountRoutes({ settings, pool, sendMail, store, cleaning, inspect, dra
   }
 
   return {
-    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision, (call, submitter) => tellAfter(call, { submitter })), ...publicRoutes({ pool, store, secret, rules, inspect, gallerySeconds }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
+    ...(store ? { ...uploadRoutes({ pool, store, secret, rules, inspect, log }, async (request) => (await profileOrRefuse(request)).id, cleanAfter), ...reviewRoutes({ pool, store, secret, rules, inspect }, profileOrRefuse, afterDecision, (call, submitter) => tellAfter(call, { submitter })), ...publicRoutes({ pool, store, secret, rules, inspect, gallerySeconds }, { personOf: profileOrRefuse, visitorOf: async (request) => (await signedIn(auth, pool, request))?.profile }, limitReport, siteObjects), ...previewRoutes({ pool, store, secret, rules }, { origin, game: settings.gameUrl }, profileOrRefuse, (call) => limit(countVisitor('previews', call, rules.previewsPerNetwork))) } : {}),
     ...(store && settings.games ? connectRoutes({ pool, store, secret, rules }, { origin, games: settings.games, personOf: (request) => signedIn(auth, pool, request), networks: countVisitor }) : {}),
     ...(cleaning
       ? {

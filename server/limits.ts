@@ -108,6 +108,8 @@ export const RULES = {
   previewsPerNetwork: [{ max: 60, seconds: HOUR }],
   /** Of all together, with a good key. */
   previews: [{ max: 3000, seconds: DAY }],
+  /** With a good key, for all links of one author together: they cannot use up those of all others. */
+  previewsPerPerson: [{ max: 300, seconds: DAY }],
   /** How often a person can say yes to a game. There is one key for a person and a game, so the settings limit how many. */
   connectsPerPerson: [{ max: 20, seconds: HOUR }],
   /** The server of a game that changes codes into keys or gives keys back, for all its players. And, counted apart, keys that open nothing. */

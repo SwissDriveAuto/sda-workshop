@@ -277,7 +277,7 @@ A private link with which a game shows one version at its real place, before it 
 | Answer | Meaning |
 |---|---|
 | 404 | Nothing to show. It is the same for an unknown key, one that is over and one that was switched off |
-| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network (240 for the /48 around an IPv6 one), and 3000 a day for all with a good key |
+| 429 | Too many requests. `Retry-After` has the seconds to wait. The limits are 60 an hour for one network (240 for the /48 around an IPv6 one), and with a good key 300 a day for all links of one author and 3000 a day for all together |
 | Anything else, or no answer that the page may read | Try again later |
 
 **What the operator sets**

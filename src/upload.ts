@@ -6,7 +6,8 @@ import { send } from './request.ts';
 /** The draft, or what the check of the server found, or a refusal. */
 export type Sent = { object: string } | { problems: Finding[]; notes: Finding[] } | { answer: Answer };
 
-const TRIES = 6;
+/** How often it asks for the check: `busy` for as long as one can take. */
+const TRIES: Readonly<Record<string, number>> = { busy: 30, offline: 6 };
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function sendZip(file: Blob, confirmation: number, object: string | undefined, waitMs = 2000): Promise<Sent> {
@@ -31,7 +32,7 @@ export async function sendZip(file: Blob, confirmation: number, object: string |
     const checked = await send('POST', '/api/uploads/check', { id });
     if (checked.ok) return { object: String(checked.body.object) };
     if (checked.body.report) return checked.body.report as { problems: Finding[]; notes: Finding[] };
-    if (tries === TRIES || !['busy', 'offline'].includes(String(checked.body.problem))) return { answer: checked };
+    if (tries >= (TRIES[String(checked.body.problem)] ?? 0)) return { answer: checked };
     await pause(waitMs);
   }
 }

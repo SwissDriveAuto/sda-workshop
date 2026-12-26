@@ -3,6 +3,7 @@ import { problemText, type Answer } from './account-text.ts';
 import { CONNECT } from './addresses.ts';
 import { byId, element } from './dom.ts';
 import { t, type MessageKey } from './i18n.ts';
+import { forgetZip } from './kept-zip.ts';
 import { once, send } from './request.ts';
 
 interface Me {
@@ -179,6 +180,8 @@ byId('sign-out', HTMLButtonElement).addEventListener('click', () => {
   void once(async () => {
     const answer = await send('POST', '/api/sign-out');
     if (!answer.ok) return refused(answer);
+    // the next person at this computer must not get it
+    await forgetZip();
     show('ask', message);
     say(t('signedOut'), 'good');
   });
@@ -202,6 +205,7 @@ byId('delete-yes', HTMLButtonElement).addEventListener('click', () => {
       return say(t('deleteFresh'), 'bad');
     }
     if (!answer.ok) return refused(answer);
+    await forgetZip();
     email.value = '';
     show('ask', message);
     say(t('deleted'), 'good');

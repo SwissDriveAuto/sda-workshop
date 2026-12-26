@@ -43,7 +43,7 @@ export function reviewRoutes(uploads: Uploads, personOf: (request: Request) => P
       POST: async (call) => {
         const { id } = moderatorOrRefuse(await personOf(call.request));
         const { body } = call;
-        if (!isDecision(body.decision) || typeof body.hash !== 'string') throw new Refusal(400, 'request');
+        if (!isDecision(body.decision) || typeof body.hash !== 'string' || !/^[0-9a-f]{64}$/.test(body.hash)) throw new Refusal(400, 'request');
         const reason = body.decision === 'approved' ? '' : readReason(body.reason);
         if (reason === undefined) throw new Refusal(400, 'review-text');
         const decided = await decide(uploads, id, idIn(body.id), body.hash, body.decision, reason);

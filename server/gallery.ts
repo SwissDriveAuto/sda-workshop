@@ -6,11 +6,11 @@ import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { LICENCE_TXT, MODEL_GLB, type ObjectFile } from 'your-map-your-rules/tools/object-check';
 import { ANONYMOUS } from '../src/object-list.ts';
-import { licenceWithoutName } from './anonymous.ts';
+import { licenceWithoutHolder, ownLicence } from './anonymous.ts';
 import { Refusal } from './http.ts';
 import { FILE_SECONDS, GALLERY_LIST, GALLERY_SECONDS } from './limits.ts';
 import type { DraftStore } from './storage.ts';
-import { signedFiles, type SignedFile, type Uploads } from './uploads.ts';
+import { signedFiles, VERSION_YEAR, type SignedFile, type Uploads } from './uploads.ts';
 
 interface Row {
   object: string;
@@ -18,8 +18,9 @@ interface Row {
   versionId: string;
   hidden: boolean;
   picture: string | null;
+  year: number;
 }
-const NEWEST = `select distinct on (o.id) r.object, r.picture, p.anonymous, v.id as "versionId", o.slug, r.decided_at,
+const NEWEST = `select distinct on (o.id) r.object, r.picture, p.anonymous, ${VERSION_YEAR} as year, v.id as "versionId", o.slug, r.decided_at,
     exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null) as hidden
   from reviews r join versions v on v.id = r.version_id join objects o on o.id = r.object_id join profiles p on p.id = o.profile_id
   where r.state = 'approved'`;
@@ -91,24 +92,30 @@ export async function galleryObject({ pool, store }: Uploads, slug: string, main
   const row = await shownRow(pool, slug, maintainer);
   const files = await signedFiles(pool, store, row.versionId, [MODEL_GLB, LICENCE_TXT]);
   // the file in the storage still has the name
-  if (row.anonymous && files.some(({ path }) => path === LICENCE_TXT)) {
+  const at = files.findIndex(({ path }) => path === LICENCE_TXT);
+  if (row.anonymous && at >= 0) {
     const text = await readLicence(pool, store, row);
-    const changed = { path: LICENCE_TXT, bytes: text.byteLength, sha256: createHash('sha256').update(text).digest('hex'), url: `${LICENCE_ADDRESS}?id=${encodeURIComponent(slug)}` };
-    files.splice(files.findIndex(({ path }) => path === LICENCE_TXT), 1, changed);
+    // without it when it cannot be read: the rest of the page works
+    files.splice(at, 1, ...(text ? [{ path: LICENCE_TXT, bytes: text.byteLength, sha256: createHash('sha256').update(text).digest('hex'), url: `${LICENCE_ADDRESS}?id=${encodeURIComponent(slug)}` }] : []));
   }
   return { object: publicObject(row), hidden: row.hidden, seconds: FILE_SECONDS, files };
 }
 
 export const LICENCE_ADDRESS = '/api/object/licence';
-async function readLicence(pool: Pool, store: DraftStore, { versionId, object }: Row): Promise<Uint8Array> {
+/** As in a release; undefined when there is none, or when the storage does not give it. */
+async function readLicence(pool: Pool, store: DraftStore, { versionId, object, year }: Row): Promise<Uint8Array | undefined> {
   const { rows } = await pool.query<{ key: string; bytes: number }>('select key, bytes::float8 as bytes from files where version_id = $1 and path = $2', [versionId, LICENCE_TXT]);
-  const licence = rows[0] && (await store.getBytes(rows[0].key, rows[0].bytes));
-  if (!licence) throw new Refusal(404, 'not-found');
-  return licenceWithoutName(licence, JSON.parse(object) as ObjectFile);
+  if (!rows[0]) return undefined;
+  const record = JSON.parse(object) as ObjectFile;
+  const own = ownLicence(record, year);
+  if (own) return own;
+  const file = await store.getBytes(rows[0].key, rows[0].bytes).catch(() => undefined);
+  return file && licenceWithoutHolder(file, record);
 }
 /** The text of the licence without the name of the author, as in a release. Only for an object whose author did not want the name to stay: all others have the address of the file. */
 export async function anonymousLicence({ pool, store }: Uploads, slug: string, maintainer: boolean): Promise<Uint8Array> {
   const row = await shownRow(pool, slug, maintainer);
-  if (!row.anonymous) throw new Refusal(404, 'not-found');
-  return readLicence(pool, store, row);
+  const text = row.anonymous ? await readLicence(pool, store, row) : undefined;
+  if (!text) throw new Refusal(404, 'not-found');
+  return text;
 }

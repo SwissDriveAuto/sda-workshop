@@ -179,7 +179,7 @@ A signed-in person sends the zip of an object, and it becomes a draft that only 
 
 **The database** needs all migrations also while the uploads are off: the page of the account looks into the tables of the objects and the reviews. Run `npm run accounts -- migrate` before you put a new version online.
 
-**A deleted account** takes its drafts and their files with it. Approved versions stay, with a profile without its user. The person chooses: the credits stay as they are, or the author becomes "Anonymous contributor" from the next release on, in `object.json` and in `LICENSE.txt` (`server/anonymous.ts`). The licence keeps a holder and its year. In a changed model of somebody else, only the name in `author` is replaced: the licence of that model asks for the other lines. Releases that exist do not change.
+**A deleted account** takes its drafts and their files with it. Approved versions stay, with a profile without its user. The person chooses: the credits stay as they are, or the author becomes "Anonymous contributor" from the next release on, in `object.json` and in `LICENSE.txt` (`server/anonymous.ts`). For own work the server writes a new `LICENSE.txt` with the short notice of the licence. In a model made from others the file stays byte for byte, except a copyright line whose whole holder is exactly the `author`. So the name can stay there: in another form, in another line, when an author of a source has the same name, or when the text would get longer than a release takes. A name inside of a model stays, too. Releases that exist do not change.
 
 **Tests** of the accounts and the uploads need an empty local Postgres with "test" in its name. They use a schema of their own and delete it.
 

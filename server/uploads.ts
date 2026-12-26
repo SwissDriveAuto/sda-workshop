@@ -332,6 +332,8 @@ export interface Draft {
   /** A maintainer has hidden the object. */
   hidden: boolean;
 }
+/** The year of a version `v`, for its copyright line. */
+export const VERSION_YEAR = "extract(year from v.created_at at time zone 'UTC')::int";
 /** Of an object `o`. */
 export const HIDDEN = 'exists (select 1 from hidings h where h.slug = o.slug and h.shown_at is null)';
 export async function draftsOf({ pool }: Uploads, profileId: string): Promise<{ drafts: Draft[]; used: Used; limits: typeof DRAFTS }> {

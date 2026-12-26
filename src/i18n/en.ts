@@ -455,7 +455,7 @@ export const en = {
   deleteText: 'Your e-mail address, your name and your role are deleted at once. Nobody can bring them back.',
   deleteDrafts: 'Your drafts go with it. Approved objects stay.',
   deleteGames: 'Your connections with games end.',
-  deleteApproved: 'Your approved objects stay in the workshop. Without the next choice, their author is "Anonymous contributor" from the next release on, also in the text of the licence. A name that you wrote in another form can stay in that text, and a name inside of a model stays.',
+  deleteApproved: 'Your approved objects stay in the workshop. Without the next choice, their author is "Anonymous contributor" from the next release on. The text of the licence is then written new without your name. In a model that you made from the work of others, that text must stay: only a copyright line with exactly the name of the author changes, and your name can stay in other lines, or when an author of a source has the same name. A name inside of a model stays, too.',
   deleteKeepName: 'Keep my name with my approved objects',
   deleteStart: 'Delete my account',
   deleteQuestion: 'Delete your account for ever?',

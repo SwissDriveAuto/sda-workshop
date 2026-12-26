@@ -43,6 +43,9 @@ export interface BrowserOptions {
 export function testSite() {
   const schema = `test_${randomBytes(6).toString('hex')}`;
   let admin: Pool;
+  /** What goes on after the answers, of all browsers of the test. */
+  let work: Promise<void>[] = [];
+  const settled = async (): Promise<void> => void (await Promise.all(work));
   const site = { pool: undefined as unknown as Pool, mails: [] as Mail[], logs: [] as string[], browser };
 
   before(async () => {
@@ -54,16 +57,20 @@ export function testSite() {
     assert.deepEqual(await migrate(site.pool), (await readMigrations()).map((m) => m.name));
   });
   after(async () => {
+    await settled();
     await site.pool?.end();
     await admin?.query(`drop schema if exists ${schema} cascade`);
     await admin?.end();
   });
   beforeEach(async () => {
+    // it still counts in the tables that are emptied here: the database would end one of both (deadlock)
+    await settled();
+    work = [];
     for (const table of ['profiles', 'reports', 'hidings', 'users', 'verifications', 'limits', 'blocked_addresses', 'removals']) await site.pool.query(`delete from ${table}`);
     [site.mails, site.logs] = [[], []];
   });
 
-  /** A browser with its cookies. `settled` is done when the work after the answers is. */
+  /** A browser with its cookies. `settled` is done when the work after the answers is, also of the other browsers. */
   function browser({ ip = '192.0.2.1', rules, sendMail, store, inspect, cleaning, gameUrl, games, draw = async () => undefined }: BrowserOptions = {}) {
     const app = createApp({
       accounts: { settings: { databaseUrl: '', secret: SECRET, origin: ORIGIN, mail: 'console', ...(gameUrl ? { gameUrl } : {}), ...(games ? { games } : {}) }, pool: site.pool, sendMail: sendMail ?? (async (mail) => void site.mails.push(mail)), store, inspect, cleaning, draw },
@@ -71,7 +78,6 @@ export function testSite() {
       refusalMs: 0,
       log: (line) => site.logs.push(line),
     });
-    const work: Promise<void>[] = [];
     const self = {
       routes: app.routes,
       cookie: '',
@@ -93,7 +99,7 @@ export function testSite() {
         if (code) self.codeCookie = code.split(';')[0]!;
         return { status: answer.status, headers: answer.headers, body: (await answer.json()) as Record<string, unknown> };
       },
-      settled: async () => void (await Promise.all(work)),
+      settled,
       async code(email: string): Promise<string> {
         assert.equal((await self.send('POST', '/api/sign-in/code', { email })).status, 202);
         await self.settled();
